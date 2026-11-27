@@ -42,3 +42,18 @@ jobs:
       # 会话恢复依赖检查点，能顺带验证「纯对话轮次也会落盘」这一修复。
       - name: CLI 能力（MCP + 会话恢复）
         run: npm run verify:cli
+
+      # 构建：esbuild 打成单文件。Windows 也要跑，验证产物跨平台可用。
+      - name: 构建
+        run: npm run build
+
+      - name: 构建产物可运行
+        run: npm run verify:build
+
+      # 打包只在 macOS 上做（产物是 .app）。这里只验证「能打出来」，
+      # 不做签名——签名需要 Apple Developer 证书，CI 上没有。
+      - name: 打包（仅 macOS）
+        if: runner.os == 'macOS'
+        run: npx electron-builder --mac --dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
