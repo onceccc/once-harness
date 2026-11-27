@@ -32,6 +32,14 @@ export function wrapForUtf8(
   platform: Platform = process.platform,
 ): string {
   if (platform !== 'win32') return script;
+
+  // PowerShell 7（pwsh）默认就是 UTF-8，不需要任何干预。
+  // 实测（GitHub Actions windows-latest）：设置 [Console]::OutputEncoding 会让
+  // stdout 捕获为空，命令输出完全丢失。这是早期版本「一刀切」包装造成的真实缺陷。
+  if (kind === 'pwsh') return script;
+
   if (kind === 'cmd') return `chcp 65001 > nul & ${script}`;
+
+  // Windows PowerShell 5.1 的默认代码页不是 UTF-8，必须显式设置。
   return `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; ${script}`;
 }

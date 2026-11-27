@@ -157,6 +157,21 @@
 
 ---
 
+## 7.1 开发环境约束（2026-11-27 实测）
+
+| 项 | 现象 | 影响 |
+|---|---|---|
+| github.com HTTPS | 可用但极慢，实测约 44 KB/s | 15 MB 的包需 6 分钟，必须断点续传 |
+| Release CDN | 间歇性 000 超时 | 单次下载易中断 |
+| Homebrew | 要求 git ≥ 2.30，系统为 **2.21.1**，触发「从源码编译 git」 | `brew install` 实际不可用 |
+| `~/.npmrc` 中的 http-proxy | 读到配置但 curl 使用后 exit 5 | 该代理不可用 |
+| SSH (22) 到 github.com | 正常 | `git push` 不受影响 |
+
+**应对**：gh 未走 brew，直接从 v2.106.0 的 `macOS_amd64.zip` 断点续传安装到 `~/.local/bin/gh`。
+后续需要下载 GitHub 资产时，优先考虑国内镜像（清华 TUNA / 中科大 / 腾讯），并分片续传。
+
+---
+
 ## 8. 自行核验方式
 
 ```bash

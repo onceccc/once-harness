@@ -83,8 +83,15 @@ test('darwin 路径匹配正常且拒绝同名前缀', () => {
 });
 
 test('越界路径会被拒绝', () => {
-  assert.throws(() => resolveToolPath('../evil.txt', { cwd: '/repo', restrictToCwd: true }), /越界/);
-  assert.equal(resolveToolPath('src/a.ts', { cwd: '/repo', restrictToCwd: true }), '/repo/src/a.ts');
+  // 显式指定平台，否则在 Windows 上 '/repo' 会被解析成 'D:\\repo'，断言必然失败
+  assert.throws(
+    () => resolveToolPath('../evil.txt', { cwd: '/repo', restrictToCwd: true, platform: 'darwin' }),
+    /越界/,
+  );
+  assert.equal(
+    resolveToolPath('src/a.ts', { cwd: '/repo', restrictToCwd: true, platform: 'darwin' }),
+    '/repo/src/a.ts',
+  );
 });
 
 test('对外路径统一为正斜杠', () => {
@@ -111,10 +118,15 @@ test('CRLF 文件归一为 LF 后可无损还原', () => {
 
 /* ---------------- 编码 ---------------- */
 
-test('win32 下为非 cmd shell 注入 UTF-8 输出设置', () => {
-  const wrapped = wrapForUtf8('dir', 'pwsh', 'win32');
+test('win32 下为 Windows PowerShell 注入 UTF-8 输出设置', () => {
+  const wrapped = wrapForUtf8('dir', 'powershell', 'win32');
   assert.ok(wrapped.startsWith('[Console]::OutputEncoding'));
   assert.ok(wrapped.endsWith('dir'));
+});
+
+test('pwsh 不做编码包装（默认 UTF-8，包装会导致 stdout 丢失）', () => {
+  // 这条来自真实 CI 失败：包装后 bash 工具的 stdout 完全为空
+  assert.equal(wrapForUtf8('dir', 'pwsh', 'win32'), 'dir');
 });
 
 test('win32 下为 cmd 注入代码页切换', () => {
