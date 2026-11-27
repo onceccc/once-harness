@@ -38,9 +38,13 @@ export const bashTool: Tool = {
       const child = spawn(context.shell.executable, context.shell.buildArgs(script), {
         cwd: context.cwd,
         env: buildChildEnv(),
-        // detached 让子进程成为独立进程组，killTree 才能整组清理；
-        // 否则 npm test 之类的孙进程会残留并持续占用端口。
-        detached: true,
+        // POSIX 需要独立进程组，killTree 才能用 `kill(-pid)` 整组清理，
+        // 否则 npm test 之类的孙进程会残留并占用端口。
+        //
+        // Windows 必须为 false：detached 会让子进程获得独立控制台，
+        // 实测（GitHub Actions windows-latest）导致 stdout 捕获为空、退出码丢失。
+        // Windows 的子孙进程清理由 taskkill /T 负责，不依赖 detached。
+        detached: context.shell.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });
