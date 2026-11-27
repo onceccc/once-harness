@@ -13,6 +13,7 @@
     "desktop": "tsx apps/desktop/src/server.ts",
     "demo": "tsx apps/cli/src/main.ts --yes",
     "test": "node --import tsx --test \"packages/**/*.test.ts\"",
+    "verify:desktop": "node scripts/verify-desktop.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "npm run typecheck && npm run test"
   },
