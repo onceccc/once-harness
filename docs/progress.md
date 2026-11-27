@@ -15,7 +15,7 @@
 | **M3** | 桌面 IDE（Electron + Monaco） | 部分 | 95% | 功能齐备且 Electron 已启动验证；仅剩界面视觉走查 |
 | **M4** | 诊断回流 + Diff 审批 + 会话恢复 | 部分 | 90% | 三项均已完成；诊断链路只在 macOS 验证过 |
 | **M5** | 上下文摘要压缩 + MCP + Hooks | 部分 | 85% | 三项均已完成；MCP 只实现了 tools（resources/prompts 未做） |
-| **M6** | 双端打包签名 + 自动更新 | 部分 | 70% | 双平台打包均进 CI 并验证；dmg / portable 安装包、代码签名、自动更新未完成 |
+| **M6** | 双端打包签名 + 自动更新 | 部分 | 85% | 双平台安装包已产出并进 CI（dmg 115 MB / portable 105 MB）；签名、图标、自动更新未完成 |
 
 **整体判断**：已具备可运行的「内核 + CLI + Web 界面」。Electron 外壳与打包尚未验证，因此还不能称为「可分发的跨平台桌面 IDE」。
 
@@ -60,8 +60,8 @@
 | **上下文摘要压缩** | 超预算时自动触发 | 5 个单测覆盖：保留首尾、摘要裁剪、异常降级、工具结果压缩比 |
 | **CLI 能力验证** | `npm run verify:cli` | CI 通过：MCP 工具注册、会话恢复、无效会话被拒绝 |
 | **本地打包** | `npm run build` + `npx electron-builder --mac --dir` | 实跑通过：`release/mac/once-harness.app` 启动后 `state=200` |
-| **打包进 CI** | 双平台各自执行 | CI 通过：macOS 产出 `mac-arm64/once-harness.app`；Windows 产出 `win-unpacked/once-harness.exe`（239 MB） |
-| **产物完整性检查** | `node scripts/check-package.mjs` | CI 通过：自动发现架构目录并断言 asar 存在 |
+| **安装包产出** | CI 双平台各自执行 | CI 通过：macOS `once-harness-0.1.0-arm64.dmg`（115 MB）；Windows `once-harness 0.1.0.exe` portable（105 MB） |
+| **产物完整性检查** | `node scripts/check-package.mjs` | CI 通过：优先发现 dmg/portable，回退到 app/win-unpacked |
 
 ### 2.3 工程与文档
 

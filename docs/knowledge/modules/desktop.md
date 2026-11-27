@@ -223,7 +223,10 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --m
 | 项 | 说明 |
 |---|---|
 | 应用图标 | 当前使用 Electron 默认图标 |
-| 代码签名与公证 | 需 Apple Developer 证书；未签名 app 在他人机器上会被 Gatekeeper 拦截 |
-| dmg 生成 | 配置已就绪，需在 `--mac dmg` 下确认产物 |
+| 代码签名与公证 | 需 Apple Developer 证书 / Windows Authenticode；未签名包在他人机器上会被系统拦截 |
 | 自动更新 | 需发布渠道（GitHub Releases）+ `electron-updater` |
-| 安装包格式 | 目前只产出 `--dir` 的未打包目录；dmg / portable exe / NSIS 安装包未生成 |
+| NSIS 安装器 | 只产出 portable exe，没有安装/卸载流程与开始菜单项 |
+
+**CI 中必须加 `--publish never`**：electron-builder 检测到 CI 环境会自动尝试发布，
+缺少 `GH_TOKEN` 时整个步骤失败——即使 dmg 已经构建成功。这个陷阱排查过一次，
+错误信息是 `GitHub Personal Access Token is not set`，很容易误判为「打包失败」。
