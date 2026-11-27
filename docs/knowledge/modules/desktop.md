@@ -208,6 +208,9 @@ Node 内置模块保留为 external。
 产物：`release/mac/once-harness.app`，`app.asar` 约 106 KB。
 实测启动后 `http://127.0.0.1:4317/api/state` 返回 200。
 
+CI 的 macOS job 会依次执行「构建 → 构建产物可运行 → 打包」，因此**每次推送都会验证产物能打出来**，
+而不是等到发版才发现构建链路断了。Windows job 只跑前两步（打包产物是 .app）。
+
 打包时需带 Electron 镜像，否则会从 GitHub 下载超时：
 
 ```bash
