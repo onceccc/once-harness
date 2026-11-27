@@ -22,7 +22,7 @@ jobs:
             flag: --mac dmg
             pattern: '*.dmg'
           - os: windows-latest
-            flag: --win portable
+            flag: --win nsis
             pattern: '*.exe'
     runs-on: ${{ matrix.os }}
     steps:

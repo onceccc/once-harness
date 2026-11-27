@@ -47,8 +47,18 @@
     "win": {
       "icon": "apps/desktop/build/icon.ico",
       "target": [
-        "portable"
-      ]
+        "nsis"
+      ],
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "once-harness",
+      "deleteAppDataOnUninstall": false
     }
   },
   "devDependencies": {

@@ -65,11 +65,15 @@ function findWindowsUnpacked() {
 let ok = true;
 
 if (isWindows) {
-  const portable = entries.find((name) => name.toLowerCase().endsWith('.exe'));
+  // 优先认 NSIS 安装包（文件名以 -setup.exe 结尾），
+  // 兼容仍有 portable 产物的场景，两者都没有才算失败。
+  const setup = entries.find((name) => /setup.*\.exe$/i.test(name));
+  const anyExe = entries.find((name) => name.toLowerCase().endsWith('.exe'));
+  const installer = setup ?? anyExe;
   const unpacked = findWindowsUnpacked();
 
-  if (portable) {
-    ok = report('便携安装包', join(RELEASE_DIR, portable)) && ok;
+  if (installer) {
+    ok = report(setup ? 'NSIS 安装包' : '便携安装包', join(RELEASE_DIR, installer)) && ok;
   }
 
   if (unpacked) {
@@ -77,8 +81,8 @@ if (isWindows) {
     ok = report('asar 包', unpacked.asar) && ok;
   }
 
-  if (!portable && !unpacked) {
-    console.error('[check-package] 既没有便携安装包，也没有 win-unpacked 目录');
+  if (!installer && !unpacked) {
+    console.error('[check-package] 既没有安装包，也没有 win-unpacked 目录');
     ok = false;
   }
 } else {
