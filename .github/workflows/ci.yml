@@ -37,3 +37,8 @@ jobs:
       # bash 工具的 stdout 捕获是否正常。
       - name: Desktop 服务端链路
         run: npm run verify:desktop
+
+      # CLI 能力：MCP 外部工具接入 + 会话恢复。
+      # 会话恢复依赖检查点，能顺带验证「纯对话轮次也会落盘」这一修复。
+      - name: CLI 能力（MCP + 会话恢复）
+        run: npm run verify:cli

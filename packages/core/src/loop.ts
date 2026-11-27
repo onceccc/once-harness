@@ -155,6 +155,10 @@ export async function runTurn(session: Session, input: string, deps: TurnDeps): 
   }
 
   deps.emit({ type: 'turn.finished', turnId, usage, stopReason });
+
+  // 每轮结束都落检查点。
+  // 早期实现只在「工具执行后」保存，导致纯对话轮次没有检查点、无法 resume —— 这是真实缺陷。
+  await deps.onCheckpoint?.(session);
   await applyTurnEndHook(deps.hooks, { turnId, stopReason, steps, usage }, hookContext);
   return { turnId, stopReason, usage, steps };
 }

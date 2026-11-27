@@ -14,6 +14,7 @@
     "demo": "tsx apps/cli/src/main.ts --yes",
     "test": "node --import tsx --test \"packages/**/*.test.ts\"",
     "verify:desktop": "node scripts/verify-desktop.mjs",
+    "verify:cli": "node scripts/verify-cli.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "npm run typecheck && npm run test"
   },
