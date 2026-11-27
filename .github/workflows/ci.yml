@@ -52,15 +52,18 @@ jobs:
 
       # 各平台产出真实安装包格式，不做签名
       # （macOS 签名需要 Apple Developer 证书，Windows 需要 Authenticode，CI 上都没有）。
+      #
+      # --publish never 必不可少：electron-builder 检测到 CI 环境会自动尝试发布，
+      # 缺少 GH_TOKEN 时整个步骤失败，尽管 dmg 已经构建成功。
       - name: 打包（macOS dmg）
         if: runner.os == 'macOS'
-        run: npx electron-builder --mac dmg
+        run: npx electron-builder --mac dmg --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       - name: 打包（Windows portable）
         if: runner.os == 'Windows'
-        run: npx electron-builder --win portable
+        run: npx electron-builder --win portable --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
