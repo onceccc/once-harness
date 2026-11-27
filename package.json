@@ -39,22 +39,12 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
-        {
-          "target": "dir",
-          "arch": [
-            "x64"
-          ]
-        }
+        "dir"
       ]
     },
     "win": {
       "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
+        "portable"
       ]
     }
   },
