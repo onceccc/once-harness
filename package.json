@@ -10,6 +10,7 @@
   "scripts": {
     "cli": "tsx apps/cli/src/main.ts",
     "build": "node scripts/build.mjs",
+    "make:icons": "node scripts/make-icons.mjs",
     "electron:setup": "node node_modules/electron/install.js",
     "desktop": "tsx apps/desktop/src/server.ts",
     "demo": "tsx apps/cli/src/main.ts --yes",
@@ -38,11 +39,13 @@
     },
     "mac": {
       "category": "public.app-category.developer-tools",
+      "icon": "apps/desktop/build/icon.icns",
       "target": [
         "dir"
       ]
     },
     "win": {
+      "icon": "apps/desktop/build/icon.ico",
       "target": [
         "portable"
       ]

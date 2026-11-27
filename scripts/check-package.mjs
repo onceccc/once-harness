@@ -39,7 +39,7 @@ function report(label, path, kind = 'file') {
   return true;
 }
 
-/** 找到 release/mac* 下的 .app 及其 asar。 */
+/** 找到 release/mac* 下的 .app 及其 asar、图标。 */
 function findMacApp() {
   for (const dir of entries.filter((name) => name.startsWith('mac'))) {
     const appDir = join(RELEASE_DIR, dir, 'once-harness.app');
@@ -47,6 +47,7 @@ function findMacApp() {
     return {
       appDir,
       asar: join(appDir, 'Contents', 'Resources', 'app.asar'),
+      icon: join(appDir, 'Contents', 'Resources', 'icon.icns'),
     };
   }
   return null;
@@ -91,6 +92,9 @@ if (isWindows) {
   if (app) {
     ok = report('应用包', app.appDir, 'dir') && ok;
     ok = report('asar 包', app.asar) && ok;
+    // 图标没进包时 electron-builder 不报错，只在 Dock 上显示默认 Electron 图标。
+    // 这类问题不实际安装看不出来，因此显式断言。
+    ok = report('应用图标', app.icon) && ok;
   }
 
   if (!dmg && !app) {

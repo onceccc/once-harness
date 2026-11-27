@@ -15,7 +15,7 @@
 | **M3** | 桌面 IDE（Electron + Monaco） | 部分 | 95% | 功能齐备且 Electron 已启动验证；仅剩界面视觉走查 |
 | **M4** | 诊断回流 + Diff 审批 + 会话恢复 | 部分 | 90% | 三项均已完成；诊断链路只在 macOS 验证过 |
 | **M5** | 上下文摘要压缩 + MCP + Hooks | 部分 | 85% | 三项均已完成；MCP 只实现了 tools（resources/prompts 未做） |
-| **M6** | 双端打包签名 + 自动更新 | 部分 | 95% | 打包与 GitHub Releases 分发闭环已完成；代码签名、应用图标、自动更新未做 |
+| **M6** | 双端打包签名 + 自动更新 | 部分 | 97% | 打包、图标与 GitHub Releases 分发已完成；仅剩代码签名、自动更新、NSIS 安装器 |
 
 **整体判断**：已具备可运行的「内核 + CLI + Web 界面」。Electron 外壳与打包尚未验证，因此还不能称为「可分发的跨平台桌面 IDE」。
 
@@ -63,6 +63,7 @@
 | **安装包产出** | CI 双平台各自执行 | CI 通过：macOS `once-harness-0.1.0-arm64.dmg`（115 MB）；Windows `once-harness 0.1.0.exe` portable（105 MB） |
 | **产物完整性检查** | `node scripts/check-package.mjs` | CI 通过：优先发现 dmg/portable，回退到 app/win-unpacked |
 | **GitHub Releases 分发** | 打 `v*` tag 触发 `release.yml` | 实跑通过：draft release `v0.1.0`，含 dmg 115 MB + portable 105 MB |
+| **应用图标** | `npm run make:icons` → `apps/desktop/build/icon.{icns,ico}` | 实跑通过：icns 401 KB / ico 38 KB（7 个尺寸）；已进 .app，`Info.plist` 的 `CFBundleIconFile` 指向 `icon.icns`，应用启动后 `state=200` |
 
 ### 2.3 工程与文档
 
@@ -93,8 +94,8 @@
 | MCP 资源与提示词 | 只实现了 tools，resources / prompts 未做 |
 | 模型摘要器 | 接口已留（`Summarizer`），但只实现了提取式；调用模型的版本未做 |
 | 代码签名 | 需 Apple Developer 证书 / Windows Authenticode；未签名包在他人机器上会被系统拦截 |
-| 应用图标 | 当前使用 Electron 默认图标 |
 | 自动更新 | 需 `electron-updater` + 稳定发布渠道；release 目前是 draft |
+| NSIS 安装器 | 只产出 portable exe，无安装/卸载流程与开始菜单项 |
 
 ---
 
@@ -162,7 +163,7 @@
 |---|---|---|
 | P0 | 界面视觉走查（Diff / 文件树 / 审批卡片） | 代码完成但未逐项确认渲染 |
 | P1 | 真实 Provider 端到端验证 | 需 API Key，唯一无法自行补齐的环节 |
-| P1 | 应用图标 | 默认 Electron 图标不适合分发 |
+| P1 | NSIS 安装器 | portable exe 无安装/卸载流程，不适合正式分发 |
 | P2 | `JsonlStore` 接口抽象（A-1） | 兑现扩展点承诺 |
 | P2 | 模型摘要器（`ModelSummarizer`） | 提取式摘要会丢细节 |
 | P3 | 代码签名 + 自动更新 | 需证书与发布渠道，外部依赖 |

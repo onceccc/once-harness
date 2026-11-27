@@ -203,7 +203,31 @@ Node 内置模块保留为 external。
 - `files` 只收 `apps/desktop/dist/**`、`electron-main.cjs`、`package.json`
 - `extraMetadata.main` 指向 `electron-main.cjs`（因为根 package.json 原本没有 main）
 - macOS target 为 `dir`，Windows target 为 `portable`
+- `mac.icon` / `win.icon` 指向 `apps/desktop/build/icon.{icns,ico}`
 - **不配置签名**（无证书）
+
+### 9.3.1 应用图标
+
+源文件是 `apps/desktop/build/icon.svg`（终端提示符 + 光标块，几何图形，16px 下仍可辨认）。
+
+```bash
+npm run make:icons      # 生成 icon.icns 与 icon.ico
+```
+
+生成脚本 `scripts/make-icons.mjs` 依赖 macOS 自带工具链：
+
+| 步骤 | 工具 |
+|---|---|
+| SVG → 1024 PNG | `qlmanage -t -s 1024` |
+| 缩放到各档尺寸 | `sips -z` |
+| 打 icns | `iconutil -c icns` |
+| 打 ico | 脚本内手工拼 ICO 容器（Vista+ 允许内嵌 PNG，无需 BMP 编码） |
+
+**`.icns` 与 `.ico` 必须提交进仓库**：Windows 打包机无法运行这套工具链，只能读取已生成的文件。
+修改 `icon.svg` 后要在 macOS 上重新生成并一并提交，否则 Windows 产物仍是旧图。
+
+图标丢失是静默失败——`electron-builder` 不会因此报错，只会在 Dock/任务栏上显示默认 Electron 图标，
+不实际安装看不出来。因此 `check-package.mjs` 会显式断言 `Contents/Resources/icon.icns` 存在。
 
 产物：`release/mac/once-harness.app`，`app.asar` 约 106 KB。
 实测启动后 `http://127.0.0.1:4317/api/state` 返回 200。
@@ -238,7 +262,6 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --m
 
 | 项 | 说明 |
 |---|---|
-| 应用图标 | 当前使用 Electron 默认图标 |
 | 代码签名与公证 | 需 Apple Developer 证书 / Windows Authenticode；未签名包在他人机器上会被系统拦截 |
 | 自动更新 | 需发布渠道（GitHub Releases）+ `electron-updater` |
 | NSIS 安装器 | 只产出 portable exe，没有安装/卸载流程与开始菜单项 |
