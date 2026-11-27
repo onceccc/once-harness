@@ -202,9 +202,16 @@ Node 内置模块保留为 external。
 
 - `files` 只收 `apps/desktop/dist/**`、`electron-main.cjs`、`package.json`
 - `extraMetadata.main` 指向 `electron-main.cjs`（因为根 package.json 原本没有 main）
-- macOS target 为 `dir`，Windows target 为 `portable`
+- macOS target 为 `dir`，Windows target 为 `nsis`
 - `mac.icon` / `win.icon` 指向 `apps/desktop/build/icon.{icns,ico}`
+- `win.artifactName` 固定为 `${productName}-${version}-setup.${ext}`，便于产物检查断言
 - **不配置签名**（无证书）
+
+**Windows 为什么用 NSIS 而不是 portable**：portable exe 是自解压包，没有安装/卸载流程、
+不创建快捷方式、不会注册到「应用和程序」，用户删除时只能手动找目录。
+NSIS 提供标准安装体验（`oneClick: false` + `allowToChangeInstallationDirectory: true`，允许选目录）。
+
+Side benefit：portable 的自解压打包比 NSIS 慢——实测 Windows job 从 4m8s 降到 2m44s。
 
 ### 9.3.1 应用图标
 
@@ -250,8 +257,11 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --m
 2. `upload-artifact` 汇总产物
 3. `publish` job 用 runner 预装的 `gh release create --draft` 创建草稿 release
 
-实测 `v0.1.0`：macOS 39s / Windows 3m50s / publish 17s。
-产物：`once-harness-0.1.0-arm64.dmg`（115 MB）、`once-harness.0.1.0.exe`（105 MB）。
+实测 `v0.1.0`：macOS 42s / Windows 2m13s / publish 13s。
+产物：`once-harness-0.1.0-arm64.dmg`（115 MB）、`once-harness-0.1.0-setup.exe`（115 MB）。
+
+重复打同一个 tag 前必须先删掉旧 release 与 tag，否则 `gh release create` 会因同名 release 已存在而失败：
+`gh release delete <tag> --yes && git push origin --delete <tag> && git tag -d <tag>`。
 
 **默认生成 draft 而非正式 release**：未签名的安装包在他人机器上会被系统拦截，
 先让人确认再手动发布，避免用户下载到打不开的包。
@@ -263,8 +273,7 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --m
 | 项 | 说明 |
 |---|---|
 | 代码签名与公证 | 需 Apple Developer 证书 / Windows Authenticode；未签名包在他人机器上会被系统拦截 |
-| 自动更新 | 需发布渠道（GitHub Releases）+ `electron-updater` |
-| NSIS 安装器 | 只产出 portable exe，没有安装/卸载流程与开始菜单项 |
+| 自动更新 | 需 `electron-updater` + 稳定更新源；release 目前是 draft，没有可轮询的正式版本 |
 
 **CI 中必须加 `--publish never`**：electron-builder 检测到 CI 环境会自动尝试发布，
 缺少 `GH_TOKEN` 时整个步骤失败——即使 dmg 已经构建成功。这个陷阱排查过一次，
