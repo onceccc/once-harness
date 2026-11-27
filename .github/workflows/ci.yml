@@ -50,10 +50,20 @@ jobs:
       - name: 构建产物可运行
         run: npm run verify:build
 
-      # 打包只在 macOS 上做（产物是 .app）。这里只验证「能打出来」，
-      # 不做签名——签名需要 Apple Developer 证书，CI 上没有。
-      - name: 打包（仅 macOS）
+      # 各平台打包自己的产物，只验证「能打出来」，不做签名
+      # （macOS 签名需要 Apple Developer 证书，Windows 需要 Authenticode，CI 上都没有）。
+      # 用 --dir 而非安装包格式，避免额外下载 NSIS / hdiutil 相关工具。
+      - name: 打包（macOS）
         if: runner.os == 'macOS'
         run: npx electron-builder --mac --dir
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: 打包（Windows）
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win --dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: 打包产物检查
+        run: node scripts/check-package.mjs
