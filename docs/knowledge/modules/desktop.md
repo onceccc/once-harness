@@ -218,7 +218,23 @@ macOS 产出 `.app`（目录名随架构变化，arm64 runner 上是 `mac-arm64`
 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --mac --dir
 ```
 
-### 9.4 待完成
+### 9.4 发布
+
+`.github/workflows/release.yml` 在推送 `v*` tag 时触发：
+
+1. 双平台各自构建安装包（`--publish never`，避免隐式发布）
+2. `upload-artifact` 汇总产物
+3. `publish` job 用 runner 预装的 `gh release create --draft` 创建草稿 release
+
+实测 `v0.1.0`：macOS 39s / Windows 3m50s / publish 17s。
+产物：`once-harness-0.1.0-arm64.dmg`（115 MB）、`once-harness.0.1.0.exe`（105 MB）。
+
+**默认生成 draft 而非正式 release**：未签名的安装包在他人机器上会被系统拦截，
+先让人确认再手动发布，避免用户下载到打不开的包。
+
+日常推送走 `ci.yml`（不打包发布），只有 tag 才触发 `release.yml`，把 CI 分钟数花在必要的地方。
+
+### 9.5 待完成
 
 | 项 | 说明 |
 |---|---|
