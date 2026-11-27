@@ -10,7 +10,7 @@
 
 | 里程碑 | 内容 | 状态 | 完成度 | 卡在哪 |
 |---|---|---|---|---|
-| **M1** | 内核 + 平台层 + CLI + Mock Provider | 部分 | 85% | Windows 未实测（仅配了 CI，从未运行） |
+| **M1** | 内核 + 平台层 + CLI + Mock Provider | 已完成 | 95% | 双平台 CI 通过；仅真实 Provider 调用未验证 |
 | **M2** | 执行器分级并发 + 权限审批 | 部分 | 60% | 终端与 Web 审批可用，Diff 可视化未做 |
 | **M3** | 桌面 IDE（Electron + Monaco） | 部分 | 95% | 功能齐备且 Electron 已启动验证；仅剩界面视觉走查 |
 | **M4** | 诊断回流 + Diff 审批 + 会话恢复 | 部分 | 90% | 三项均已完成；诊断链路只在 macOS 验证过 |
@@ -58,13 +58,14 @@
 | **MCP 外部工具** | `--mcp "node .../mcp-server.mjs"` | **实跑通过**：连接成功，`echo` 与内置工具并列注册 |
 | **Hooks 扩展** | 通过 `TurnDeps.hooks` 注入 | 单测覆盖：提示词改写、工具拒绝/改参/改写结果、异常降级 |
 | **上下文摘要压缩** | 超预算时自动触发 | 5 个单测覆盖：保留首尾、摘要裁剪、异常降级、工具结果压缩比 |
+| **CLI 能力验证** | `npm run verify:cli` | CI 通过：MCP 工具注册、会话恢复、无效会话被拒绝 |
 
 ### 2.3 工程与文档
 
 | 项 | 状态 |
 |---|---|
 | monorepo（npm workspaces，10 个包） | 完成 |
-| CI 配置（macOS + Windows 矩阵） | **双平台通过**（run 46033310124：Windows 1m6s / macOS 9s） |
+| CI 配置（macOS + Windows 矩阵） | **双平台通过**，4 个步骤（run 46034650758：Windows 1m1s / macOS 13s） |
 | 远程仓库 | `git@github.com:onceccc/once-harness.git`，main 已同步 |
 | `docs/requirements.md` | 完成（v0.3） |
 | `docs/knowledge/`（8 份） | 完成 |
@@ -114,8 +115,8 @@
 | Anthropic 协议翻译 | 本地假服务器 | 平台无关 | **未真实调用** |
 | Hooks（提示词/工具/轮次） | 测试通过 | **CI 通过** | — |
 | 上下文摘要压缩 | 测试通过 | **CI 通过** | — |
-| MCP 外部工具接入 | 实跑通过 | 未跑（CI 未覆盖） | — |
-| 会话恢复 | 实跑通过 | 未跑（CI 未覆盖） | — |
+| MCP 外部工具接入 | 实跑通过 | **CI 通过**（`verify:cli`） | — |
+| 会话恢复 | 实跑通过 | **CI 通过** | — |
 | Web 界面接口 + SSE 事件流 | 实跑通过 | **CI 通过**（`verify:desktop`） | — |
 | 界面审批链路 | 实跑通过 | **CI 通过** | — |
 | 界面中断（含打断审批） | 实跑通过 | 未跑（CI 未覆盖） | — |
@@ -145,7 +146,7 @@
 2. 界面视觉走查（Monaco 渲染、Diff 视图、文件树折叠的实际效果）。
 3. Monaco 在无网环境的降级路径。
 4. Electron 在 Windows 上的启动（macOS 已验证）。
-5. CI 未覆盖的部分：MCP 接入、会话恢复、界面中断（这些只在 macOS 手工跑过）。
+5. CI 未覆盖的部分：界面中断、Electron 启动（只在 macOS 手工跑过）。
 
 ---
 
