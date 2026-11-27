@@ -5,8 +5,13 @@
  * electron-builder 在「产物缺失」时未必返回非零码（例如 target 被配置覆盖），
  * 所以这里显式断言关键文件存在，避免 CI 绿灯但实际没打出包。
  *
- * 目录名会随架构变化（`mac` / `mac-arm64` / `win-unpacked`），
+ * 目录名与文件名会随架构、版本、target 变化（`mac` / `mac-arm64` / `*.dmg` / `*.exe`），
  * 因此不写死路径，而是扫描 release/ 发现实际产物。
+ *
+ * 检查优先级：
+ *   macOS  : .dmg 安装包 > .app 目录 + asar
+ *   Windows: 便携 .exe > win-unpacked/ + asar
+ * 这样可以先只产出目录（--dir），后续切成安装包时脚本无需改动。
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -15,33 +20,14 @@ import { join } from 'node:path';
 const RELEASE_DIR = 'release';
 const isWindows = process.platform === 'win32';
 
-function subdirs(prefix) {
-  if (!existsSync(RELEASE_DIR)) return [];
-  return readdirSync(RELEASE_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix))
-    .map((entry) => entry.name);
+if (!existsSync(RELEASE_DIR)) {
+  console.error(`[check-package] 目录不存在：${RELEASE_DIR}`);
+  process.exit(1);
 }
 
-/** 在 release/mac* 下找到 .app 与其内的 app.asar。 */
-function findMacApp() {
-  for (const dir of subdirs('mac')) {
-    const appDir = join(RELEASE_DIR, dir, 'once-harness.app');
-    if (!existsSync(appDir)) continue;
-    const asar = join(appDir, 'Contents', 'Resources', 'app.asar');
-    return { appDir, asar, found: existsSync(asar) };
-  }
-  return null;
-}
+const entries = readdirSync(RELEASE_DIR);
 
-function findWindowsApp() {
-  for (const dir of subdirs('win')) {
-    if (!dir.includes('unpacked')) continue;
-    const exe = join(RELEASE_DIR, dir, 'once-harness.exe');
-    const asar = join(RELEASE_DIR, dir, 'resources', 'app.asar');
-    if (existsSync(exe)) return { exe, asar, found: existsSync(asar) };
-  }
-  return null;
-}
+const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
 function report(label, path, kind = 'file') {
   if (!existsSync(path)) {
@@ -49,30 +35,67 @@ function report(label, path, kind = 'file') {
     return false;
   }
   const stat = statSync(path);
-  const size = kind === 'file' ? ` (${(stat.size / 1024 / 1024).toFixed(2)} MB)` : '';
-  console.log(`[check-package] ${label}: ${path}${size}`);
+  console.log(`[check-package] ${label}: ${path}${kind === 'file' ? ` (${mb(stat.size)})` : ''}`);
   return true;
+}
+
+/** 找到 release/mac* 下的 .app 及其 asar。 */
+function findMacApp() {
+  for (const dir of entries.filter((name) => name.startsWith('mac'))) {
+    const appDir = join(RELEASE_DIR, dir, 'once-harness.app');
+    if (!existsSync(appDir)) continue;
+    return {
+      appDir,
+      asar: join(appDir, 'Contents', 'Resources', 'app.asar'),
+    };
+  }
+  return null;
+}
+
+function findWindowsUnpacked() {
+  for (const dir of entries.filter((name) => name.startsWith('win'))) {
+    const exe = join(RELEASE_DIR, dir, 'once-harness.exe');
+    if (!existsSync(exe)) continue;
+    return { exe, asar: join(RELEASE_DIR, dir, 'resources', 'app.asar') };
+  }
+  return null;
 }
 
 let ok = true;
 
 if (isWindows) {
-  const target = findWindowsApp();
-  if (!target) {
-    console.error(`[check-package] 未在 ${RELEASE_DIR}/win-*/ 下找到 once-harness.exe`);
+  const portable = entries.find((name) => name.toLowerCase().endsWith('.exe'));
+  const unpacked = findWindowsUnpacked();
+
+  if (portable) {
+    ok = report('便携安装包', join(RELEASE_DIR, portable)) && ok;
+  }
+
+  if (unpacked) {
+    ok = report('主程序', unpacked.exe) && ok;
+    ok = report('asar 包', unpacked.asar) && ok;
+  }
+
+  if (!portable && !unpacked) {
+    console.error('[check-package] 既没有便携安装包，也没有 win-unpacked 目录');
     ok = false;
-  } else {
-    ok = report('主程序', target.exe) && ok;
-    ok = report('asar 包', target.asar) && ok;
   }
 } else {
-  const target = findMacApp();
-  if (!target) {
-    console.error(`[check-package] 未在 ${RELEASE_DIR}/mac*/ 下找到 once-harness.app`);
+  const dmg = entries.find((name) => name.toLowerCase().endsWith('.dmg'));
+  const app = findMacApp();
+
+  if (dmg) {
+    ok = report('dmg 安装包', join(RELEASE_DIR, dmg)) && ok;
+  }
+
+  if (app) {
+    ok = report('应用包', app.appDir, 'dir') && ok;
+    ok = report('asar 包', app.asar) && ok;
+  }
+
+  if (!dmg && !app) {
+    console.error('[check-package] 既没有 dmg，也没有 .app 目录');
     ok = false;
-  } else {
-    ok = report('应用包', target.appDir, 'dir') && ok;
-    ok = report('asar 包', target.asar) && ok;
   }
 }
 
