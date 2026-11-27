@@ -6,10 +6,11 @@
  * 不会因为一个原生依赖卡死整块工作。
  *
  * 用 .cjs 而非 .ts：Electron 主进程直接运行 TypeScript 需要构建链，
- * M3 阶段不引入，避免为一个薄壳增加编译步骤。
+ * 而这里的逻辑足够简单，不值得为它引入编译步骤。
  */
 const { app, BrowserWindow, shell } = require('electron');
 const { spawn } = require('node:child_process');
+const { existsSync } = require('node:fs');
 const { resolve } = require('node:path');
 
 const PORT = Number(process.env.ONCE_HARNESS_PORT || 4317);
@@ -17,15 +18,40 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 let backend = null;
 
-function startBackend() {
+/**
+ * 决定用哪个后端入口。
+ *
+ * - 生产/打包：`dist/server.mjs`（esbuild 产物），通过 ELECTRON_RUN_AS_NODE 让
+ *   Electron 自带的二进制以 Node 模式执行，避免依赖用户机器上的 node。
+ * - 开发：直接 tsx 跑 TS 源码，免构建。
+ */
+function resolveBackend() {
   const here = resolve(__dirname);
-  const repoRoot = resolve(here, '../../..');
-  const tsxBin = resolve(repoRoot, 'node_modules/.bin/tsx');
+  const bundled = resolve(here, '../dist/server.mjs');
 
-  backend = spawn(tsxBin, [resolve(here, 'server.ts'), '--port', String(PORT)], {
+  if (existsSync(bundled)) {
+    return {
+      command: process.execPath,
+      args: [bundled, '--port', String(PORT)],
+      nodeMode: true,
+    };
+  }
+
+  const repoRoot = resolve(here, '../../..');
+  return {
+    command: resolve(repoRoot, 'node_modules/.bin/tsx'),
+    args: [resolve(here, 'server.ts'), '--port', String(PORT)],
+    nodeMode: false,
+  };
+}
+
+function startBackend() {
+  const plan = resolveBackend();
+
+  backend = spawn(plan.command, plan.args, {
     cwd: process.cwd(),
     stdio: 'inherit',
-    env: process.env,
+    env: plan.nodeMode ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env,
   });
 
   backend.on('exit', (code) => {

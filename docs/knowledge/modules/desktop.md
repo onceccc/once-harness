@@ -166,3 +166,60 @@ npx electron --version   # 应输出 v45.x
 ```
 
 已实测：v45.5.0 可正常启动，`npx electron apps/desktop` 会拉起后端并开窗（5 个进程，后端端口返回 200）。
+
+---
+
+## 9. 构建与打包
+
+### 9.1 为什么需要构建步骤
+
+Electron 主进程不能直接执行 TypeScript；打包产物里也不能依赖 `tsx` 与 tsconfig paths。
+
+`npm run build`（`scripts/build.mjs`）用 esbuild 做三件事：
+
+1. `apps/desktop/src/server.ts` → `apps/desktop/dist/server.mjs`（约 74 KB 单文件）
+2. `apps/cli/src/main.ts` → `apps/cli/dist/main.mjs`
+3. 复制 `renderer/` 静态资源到 `dist/renderer/`
+
+esbuild 会把 `@once-harness/*` 这些 workspace 包**全部内联**，因此产物不依赖 node_modules 结构。
+Node 内置模块保留为 external。
+
+### 9.2 Electron 如何找到产物
+
+`electron-main.cjs` 的 `resolveBackend()`：
+
+| 条件 | 行为 |
+|---|---|
+| 存在 `dist/server.mjs` | 用 `process.execPath` + `ELECTRON_RUN_AS_NODE=1` 启动 |
+| 不存在 | 回退 `node_modules/.bin/tsx` 跑 TS 源码（开发模式） |
+
+**为什么用 `ELECTRON_RUN_AS_NODE`**：打包后用户机器上不一定有 `node`，
+而 Electron 自带的二进制可以通过该环境变量以纯 Node 模式执行脚本，避免额外依赖。
+
+### 9.3 打包配置
+
+`package.json` 的 `build` 字段：
+
+- `files` 只收 `apps/desktop/dist/**`、`electron-main.cjs`、`package.json`
+- `extraMetadata.main` 指向 `electron-main.cjs`（因为根 package.json 原本没有 main）
+- macOS target 为 `dir`，Windows target 为 `portable`
+- **不配置签名**（无证书）
+
+产物：`release/mac/once-harness.app`，`app.asar` 约 106 KB。
+实测启动后 `http://127.0.0.1:4317/api/state` 返回 200。
+
+打包时需带 Electron 镜像，否则会从 GitHub 下载超时：
+
+```bash
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --mac --dir
+```
+
+### 9.4 待完成
+
+| 项 | 说明 |
+|---|---|
+| 应用图标 | 当前使用 Electron 默认图标 |
+| 代码签名与公证 | 需 Apple Developer 证书；未签名 app 在他人机器上会被 Gatekeeper 拦截 |
+| dmg 生成 | 配置已就绪，需在 `--mac dmg` 下确认产物 |
+| 自动更新 | 需发布渠道（GitHub Releases）+ `electron-updater` |
+| Windows 打包 | 配置已写，从未在 Windows 上执行 |

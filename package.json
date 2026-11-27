@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "cli": "tsx apps/cli/src/main.ts",
+    "build": "node scripts/build.mjs",
     "electron:setup": "node node_modules/electron/install.js",
     "desktop": "tsx apps/desktop/src/server.ts",
     "demo": "tsx apps/cli/src/main.ts --yes",
@@ -18,9 +19,48 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "verify": "npm run typecheck && npm run test"
   },
+  "build": {
+    "appId": "dev.onceharness.app",
+    "productName": "once-harness",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "apps/desktop/dist/**/*",
+      "apps/desktop/src/electron-main.cjs",
+      "package.json",
+      "!**/*.map",
+      "!**/*.test.*"
+    ],
+    "extraMetadata": {
+      "main": "apps/desktop/src/electron-main.cjs"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

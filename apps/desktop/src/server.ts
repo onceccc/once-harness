@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
@@ -24,7 +25,16 @@ import { DefaultPolicy, DefaultToolExecutor, JsonlStore, ToolRegistry } from '@o
 import { builtinTools, walkFiles } from '@once-harness/tools-builtin';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const rendererDir = resolve(here, '../renderer');
+
+/**
+ * renderer 目录解析。
+ * - 开发模式（tsx 直跑）：src/ 的上一级
+ * - 打包后：与 server.mjs 同级的 renderer/
+ * 用「存在 index.html」作为判据，避免依赖运行环境变量。
+ */
+const rendererDir =
+  [resolve(here, 'renderer'), resolve(here, '../renderer')].find((dir) => existsSync(join(dir, 'index.html'))) ??
+  resolve(here, '../renderer');
 
 const SYSTEM_PROMPT = [
   '你是 once-harness 的编码助手，在用户的工作目录中完成任务。',
