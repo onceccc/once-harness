@@ -208,8 +208,9 @@ Node 内置模块保留为 external。
 产物：`release/mac/once-harness.app`，`app.asar` 约 106 KB。
 实测启动后 `http://127.0.0.1:4317/api/state` 返回 200。
 
-CI 的 macOS job 会依次执行「构建 → 构建产物可运行 → 打包」，因此**每次推送都会验证产物能打出来**，
-而不是等到发版才发现构建链路断了。Windows job 只跑前两步（打包产物是 .app）。
+CI 的两个 job 都会依次执行「构建 → 构建产物可运行 → 打包 → 产物检查」，
+因此**每次推送都会验证产物能打出来**，而不是等到发版才发现构建链路断了。
+macOS 产出 `.app`（目录名随架构变化，arm64 runner 上是 `mac-arm64`），Windows 产出 `win-unpacked/`。
 
 打包时需带 Electron 镜像，否则会从 GitHub 下载超时：
 
@@ -225,4 +226,4 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npx electron-builder --m
 | 代码签名与公证 | 需 Apple Developer 证书；未签名 app 在他人机器上会被 Gatekeeper 拦截 |
 | dmg 生成 | 配置已就绪，需在 `--mac dmg` 下确认产物 |
 | 自动更新 | 需发布渠道（GitHub Releases）+ `electron-updater` |
-| Windows 打包 | 配置已写，从未在 Windows 上执行 |
+| 安装包格式 | 目前只产出 `--dir` 的未打包目录；dmg / portable exe / NSIS 安装包未生成 |
