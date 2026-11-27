@@ -112,6 +112,9 @@ Monaco 内置 TS 语言服务产出 markers
 ## 6. 验证方式
 
 ```bash
+# 自动化端到端（CI 双平台也在跑这一步）
+npm run verify:desktop
+
 # 启动（浏览器访问 http://127.0.0.1:4317）
 npx tsx apps/desktop/src/server.ts --cwd . --port 4317
 
