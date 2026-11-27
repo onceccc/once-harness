@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@once-harness/core": ["packages/core/src/index.ts"],
+      "@once-harness/platform": ["packages/platform/src/index.ts"],
+      "@once-harness/runtime": ["packages/runtime/src/index.ts"],
+      "@once-harness/tools-builtin": ["packages/tools-builtin/src/index.ts"],
+      "@once-harness/provider-mock": ["packages/provider-mock/src/index.ts"],
+      "@once-harness/provider-common": ["packages/provider-common/src/index.ts"],
+      "@once-harness/provider-openai": ["packages/provider-openai/src/index.ts"],
+      "@once-harness/provider-anthropic": ["packages/provider-anthropic/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "apps/*/src/**/*.ts"]
+}

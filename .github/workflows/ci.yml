@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 类型检查 + 内核测试
+        run: npm run verify
+
+      # 端到端演示：覆盖 read_file / edit_file / bash 三个工具与审批路径。
+      # 在 Windows 上会走 PowerShell 分支，是双平台能力的主要回归手段。
+      - name: 端到端演示
+        run: npm run demo

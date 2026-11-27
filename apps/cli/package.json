@@ -1,0 +1,16 @@
+{
+  "name": "@once-harness/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/main.ts",
+  "dependencies": {
+    "@once-harness/core": "*",
+    "@once-harness/platform": "*",
+    "@once-harness/provider-anthropic": "*",
+    "@once-harness/provider-mock": "*",
+    "@once-harness/provider-openai": "*",
+    "@once-harness/runtime": "*",
+    "@once-harness/tools-builtin": "*"
+  }
+}

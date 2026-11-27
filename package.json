@@ -1,0 +1,25 @@
+{
+  "name": "once-harness",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "cli": "tsx apps/cli/src/main.ts",
+    "electron:setup": "node node_modules/electron/install.js",
+    "desktop": "tsx apps/desktop/src/server.ts",
+    "demo": "tsx apps/cli/src/main.ts --yes",
+    "test": "node --import tsx --test \"packages/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "verify": "npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "electron": "^45.5.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
