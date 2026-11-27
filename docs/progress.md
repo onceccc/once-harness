@@ -64,7 +64,8 @@
 | 项 | 状态 |
 |---|---|
 | monorepo（npm workspaces，10 个包） | 完成 |
-| CI 配置（macOS + Windows 矩阵） | 已写，**从未在 GitHub 上运行过** |
+| CI 配置（macOS + Windows 矩阵） | 已推送至 `onceccc/once-harness`，**首次运行结果待确认** |
+| 远程仓库 | `git@github.com:onceccc/once-harness.git`，main 已同步（898301f） |
 | `docs/requirements.md` | 完成（v0.3） |
 | `docs/knowledge/`（8 份） | 完成 |
 | `docs/progress.md`（本文） | 完成 |
