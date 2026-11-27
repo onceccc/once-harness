@@ -40,6 +40,7 @@
 | 整文件 diff 爆炸 | 编辑 CRLF 文件时按 LF 写回 | 改一行显示全文件改动，代码评审无法进行 | 写回前 `detectEol` + `applyEol` |
 | 编辑匹配永远失败 | 模型给的 `old_string` 是 LF，文件是 CRLF | `edit_file` 报「未找到」，模型反复重试 | 匹配前统一 `toLf`（见 `tools-builtin/edit.ts`） |
 | 输出乱码 | Windows 下执行 python/go，控制台代码页非 UTF-8 | 内核收到乱码，模型无法理解 | `buildChildEnv` 强制 UTF-8 + `wrapForUtf8` 切代码页 |
+| **stdout 完全为空** | 给 pwsh 加 `[Console]::OutputEncoding=...` 前缀 | 命令有退出码但没有任何输出（CI 实测） | pwsh 默认 UTF-8，**不要包装**；只对 `powershell`(5.1) 和 `cmd` 包装 |
 | 路径越界误判 | Windows 下比较 `C:\Repo` 与 `c:\repo\x` | 合法路径被判为越界，工具随机失败 | `isInside` 在 Windows 下先转小写 |
 | 找不到 zsh | 目标是 macOS 但镜像/容器里没有 zsh | 启动失败 | 当前硬编码 `/bin/zsh`，如遇缺失需回退 `/bin/bash`（已知限制） |
 

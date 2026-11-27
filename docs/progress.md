@@ -64,8 +64,8 @@
 | 项 | 状态 |
 |---|---|
 | monorepo（npm workspaces，10 个包） | 完成 |
-| CI 配置（macOS + Windows 矩阵） | 已推送至 `onceccc/once-harness`，**首次运行结果待确认** |
-| 远程仓库 | `git@github.com:onceccc/once-harness.git`，main 已同步（898301f） |
+| CI 配置（macOS + Windows 矩阵） | **双平台通过**（run 46033310124：Windows 1m6s / macOS 9s） |
+| 远程仓库 | `git@github.com:onceccc/once-harness.git`，main 已同步 |
 | `docs/requirements.md` | 完成（v0.3） |
 | `docs/knowledge/`（8 份） | 完成 |
 | `docs/progress.md`（本文） | 完成 |
@@ -95,26 +95,30 @@
 
 > 「无证据」= 没有跑过，不能算完成。
 
+> CI（`.github/workflows/ci.yml`）执行 `npm run verify` + `npm run demo`，
+> 首次双平台通过：run [46033310124](https://github.com/onceccc/once-harness/actions/runs/46033310124)
+> —— Windows 1m6s / macOS 9s，78 个测试全过。
+
 | 功能 | macOS | Windows | 真实服务 |
 |---|---|---|---|
-| 演示闭环 | 实跑通过 | 无证据 | — |
-| 内核逻辑 | 32 测试通过 | 平台无关 | — |
-| 执行器并发/超时/中断 | 测试通过 | 平台无关 | — |
-| Shell 探测 | 实跑通过 | 分支逻辑已测（注入 `platform`），真实启动未测 | — |
-| killTree | 实跑通过 | 参数构造已测，真实终止未测 | — |
-| CRLF 保留 | 工具测试通过 | 同一套测试理论上可跑，但未在 Windows 执行过 | — |
-| 路径大小写 / 越界 | 注入 `win32` 测试通过 | 逻辑已测，真实文件系统未测 | — |
+| 类型检查 + 78 个测试 | 通过 | **CI 通过** | — |
+| 演示闭环（read → edit → bash） | 实跑通过 | **CI 通过** | — |
+| 内核逻辑（消息序列/参数回灌/步数/中断/压缩） | 通过 | **CI 通过** | — |
+| 执行器并发 / 超时 / 中断 | 通过 | **CI 通过** | — |
+| Shell 探测 | 实跑（zsh） | **CI 通过**（pwsh 真实执行） | — |
+| killTree | 实跑 | **CI 通过**（taskkill 分支） | — |
+| CRLF 保留 | 测试通过 | **CI 通过** | — |
+| 路径大小写 / 越界 | 测试通过 | **CI 通过** | — |
+| 工具层（read/write/edit/glob/grep/bash） | 10 测试 | **CI 通过**（bash 走真实 PowerShell） | — |
 | OpenAI 协议翻译 | 本地假服务器 | 平台无关 | **未真实调用** |
 | Anthropic 协议翻译 | 本地假服务器 | 平台无关 | **未真实调用** |
-| 会话恢复 | 实跑通过 | 无证据 | — |
-| Web 界面接口与事件流 | 实跑通过 | 无证据 | — |
-| 界面审批链路 | 实跑通过 | 无证据 | — |
-| 界面中断（含打断审批） | 实跑通过 | 无证据 | — |
-| 工具层（CRLF 保留、edit 匹配、glob/grep/bash） | 10 测试通过 | 平台无关（bash 分支未在 Windows 跑） | — |
-| LSP 诊断回流 | 接口与单测通过 | 无证据 | — |
-| MCP 外部工具接入 | 实跑通过 | 无证据 | — |
-| Hooks（提示词/工具/轮次） | 6 个单测通过 | 平台无关 | — |
-| 上下文摘要压缩 | 5 个单测通过 | 平台无关 | — |
+| Hooks（提示词/工具/轮次） | 测试通过 | **CI 通过** | — |
+| 上下文摘要压缩 | 测试通过 | **CI 通过** | — |
+| MCP 外部工具接入 | 实跑通过 | 未跑（CI 未覆盖） | — |
+| 会话恢复 | 实跑通过 | 未跑（CI 未覆盖） | — |
+| Web 界面接口与事件流 | 实跑通过 | 未跑（CI 未覆盖） | — |
+| 界面审批 / 中断 | 实跑通过 | 未跑（CI 未覆盖） | — |
+| LSP 诊断回流 | 接口 + 单测 | 未跑（CI 未覆盖） | — |
 | Monaco 编辑器与 Diff 视图 | **未做视觉验证** | 未验证 | — |
 | Electron 窗口 | 实跑通过（v45.5.0） | **未验证** | — |
 
@@ -136,11 +140,11 @@
 
 ### 6.2 未验证项（不能算完成）
 
-1. Windows 全链路（CI 未跑过，本地无 Windows 环境）。
-2. 真实模型调用（无 API Key）。
-3. 界面视觉走查（Monaco 渲染、Diff 视图、文件树折叠的实际效果）。
-4. Monaco 在无网环境的降级路径。
-5. Electron 在 Windows 上的启动（macOS 已验证）。
+1. 真实模型调用（无 API Key）。
+2. 界面视觉走查（Monaco 渲染、Diff 视图、文件树折叠的实际效果）。
+3. Monaco 在无网环境的降级路径。
+4. Electron 在 Windows 上的启动（macOS 已验证）。
+5. CI 未覆盖的部分：desktop 服务、MCP 接入、会话恢复（这些只在 macOS 手工跑过）。
 
 ---
 
