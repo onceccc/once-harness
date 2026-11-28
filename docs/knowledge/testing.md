@@ -75,6 +75,7 @@ packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/
 packages/host/test/lifecycle.test.ts                M2-01 drain/超时/迟到注册/store force/plugins.changed
 packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn
 packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plugin.*/通知/错误码
+packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知
 ```
 
 ---
@@ -121,9 +122,9 @@ eventsOfType(events, 'tool.completed');
 1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
 2. `packages/kernel/package.json` 禁止任何运行时依赖。
 3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
-4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 800、cli ≤ 800、每个默认插件 ≤ 800。
+4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 1400、cli ≤ 800、每个默认插件 ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
-6. protocol 只依赖 `@once/host`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
+6. protocol 只依赖 `@once/host` 与 `ws`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
 
 `scripts/check-knowledge.mjs`：
 
@@ -189,6 +190,19 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-04 WS 守护进程与 attach
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| endpoint 写入/读取、0600、关闭删除 | `packages/protocol/test/transport.test.ts` |
+| token 缺失/错误在握手拒绝 | 同上 |
+| 本机 Origin 允许、外部 Origin 拒绝 | 同上 |
+| initialize + plugin.* 经 WS 可用 | 同上 |
+| `plugins.changed` 推送 | 同上 |
+| 同一数据目录第二个宿主被拒绝 | 同上 |
+| CLI `serve` / `attach` 参数 | `apps/cli/test/args.test.ts` |
+| CLI 真实子进程 serve → attach | 本地冒烟（CI 由协议传输测试覆盖） |
 
 ### M2-03 插件管理协议
 

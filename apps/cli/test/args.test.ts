@@ -63,6 +63,30 @@ test('session list / resume', () => {
   assert.equal(resume.task, '继续 修复');
 });
 
+test('serve 解析端口与公共选项', () => {
+  assert.deepEqual(parseArgs(['serve', '--port', '8080', '--no-config']), {
+    kind: 'serve',
+    port: 8080,
+    yes: false,
+    noConfig: true,
+    plugins: [],
+  });
+  const ephemeral = parseArgs(['serve']);
+  assert.equal(ephemeral.kind, 'serve');
+  if (ephemeral.kind === 'serve') assert.equal(ephemeral.port, undefined);
+});
+
+test('attach 解析 URL 与 token', () => {
+  assert.deepEqual(parseArgs(['attach', 'ws://127.0.0.1:9000', '--token', 'secret']), {
+    kind: 'attach',
+    url: 'ws://127.0.0.1:9000',
+    token: 'secret',
+    yes: false,
+    noConfig: false,
+    plugins: [],
+  });
+});
+
 test('帮助与版本', () => {
   assert.equal(parseArgs(['--help']).kind, 'help');
   assert.equal(parseArgs(['-v']).kind, 'version');
@@ -79,4 +103,10 @@ test('非法输入抛 UsageError', () => {
   assert.throws(() => parseArgs(['session', 'resume']), UsageError);
   assert.throws(() => parseArgs(['session', 'list', 'extra']), UsageError);
   assert.throws(() => parseArgs(['chat', '--plugin=']), UsageError);
+  assert.throws(() => parseArgs(['serve', 'extra']), UsageError);
+  assert.throws(() => parseArgs(['serve', '--port', '70000']), UsageError);
+  assert.throws(() => parseArgs(['serve', '--token', 'x']), UsageError);
+  assert.throws(() => parseArgs(['attach']), UsageError);
+  assert.throws(() => parseArgs(['attach', 'ws://x', '--port', '1']), UsageError);
+  assert.throws(() => parseArgs(['attach', 'ws://x', 'extra']), UsageError);
 });

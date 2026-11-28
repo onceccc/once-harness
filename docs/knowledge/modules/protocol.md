@@ -4,9 +4,9 @@
 
 - 源码：`packages/protocol/src`
 - 公开入口：`@once/protocol`
-- 体量预算：≤ 800 行
-- 依赖：只依赖 `@once/host`；**host / kernel 不得 import protocol**
-- 状态：**M2-03 已实现**方法层与通知；WS/stdio 传输属于 M2-04，会话订阅与审批路由属于 M2-05
+- 体量预算：≤ 1400 行（当前 1016 行）
+- 依赖：只依赖 `@once/host` 与 `ws`；**host / kernel 不得 import protocol**
+- 状态：**M2-03 / M2-04 已实现**：方法层、通知、WebSocket 守护进程与客户端；会话订阅与审批路由属于 M2-05
 
 ---
 
@@ -18,6 +18,9 @@
 | `connection.ts` | 单连接状态：`initialize` 必须先调用、capabilities 保存、admin 判定 |
 | `methods.ts` | `plugin.*` / `config.*` 分发与宿主错误映射 |
 | `server.ts` | `createProtocolServer(host)`、`plugins.changed` 通知扇出 |
+| `endpoint.ts` | `host.json`（0600）读写、陈旧 pid 检测、单写者保护 |
+| `ws.ts` | WebSocket 守护进程：127.0.0.1、token、Origin、连接管理 |
+| `client.ts` | WebSocket 客户端：连接、initialize、请求/响应与通知订阅 |
 | `types.ts` | 客户端可见的结果类型（`PluginStatus`、`InitializeResult` 等） |
 
 ---
@@ -106,7 +109,39 @@ const response = await connection.handle({
 
 ---
 
-## 5. 错误码
+## 5. WebSocket 传输（M2-04）
+
+```ts
+const server = await createWsServer({
+  host,
+  dataDir: host.config.dataDir,
+  port: 0,                 // 0 = 随机端口
+  serverVersion: '0.0.0',
+});
+// server.url / server.token / server.endpointPath
+
+const client = await ProtocolClient.connect(server.url, {
+  token: server.token,
+  client: { name: 'once-cli', capabilities: ['admin'] },
+});
+client.initialized;        // connect 已完成 initialize
+await client.request('plugin.list', {});
+client.onNotification((message) => { /* plugins.changed */ });
+await client.close();
+```
+
+- 默认只监听 `127.0.0.1`，端口 0；支持显式 `port` / `hostname`（不建议对外）。
+- endpoint 写入 `<dataDir>/run/host.json`，内容 `{ url, token, pid, startedAt }`，文件权限 0600；关闭时只删除 token 匹配的文件。
+- 启动前读取 endpoint：同 pid + 不同 token，或不同 pid 仍存活 → `EndpointInUseError`；陈旧 pid 自动接管。
+- token：32 字节随机 base64url；支持 `Authorization: Bearer`、`X-Once-Token` 或 `?token=`（浏览器）。
+- Origin：允许无 Origin（Node 客户端）、`http(s)://localhost` / `127.0.0.1` / `::1`、`file:`、`app://once`、`null`，以及显式 `allowedOrigins`；其它在握手阶段拒绝。
+- 每个 socket 一个 `ProtocolConnection`；只有已 initialize 的连接会收到 `plugins.changed` 通知。
+- `close()` 先停通知订阅与协议服务，终止连接，关闭 WS 服务，再删除自己的 endpoint。
+- 单写者：WS endpoint 锁与 store 的 JSONL 写锁共同保证同一数据目录只有一个宿主；WS 层负责在启动阶段尽早拒绝。
+
+---
+
+## 6. 错误码
 
 | 名称 | 值 | 场景 |
 | --- | ---: | --- |
@@ -124,18 +159,19 @@ const response = await connection.handle({
 
 ---
 
-## 6. 安全边界
+## 7. 安全边界
 
 - 只有声明 `admin` 的客户端可以启停/重载插件、写配置、安装/删除插件；只读客户端只能 `plugin.list`。
 - 协议层不执行代码、不读写安装目录；安装边界与 lockfile 在 M2-06 实现。
 - 错误消息可以包含插件 id、状态与宿主错误文本，但不得包含插件配置中的机密；`config.get` 因此要求 admin。
-- 传输层（M2-04）负责 token、Origin、单写者与 `host.json`；协议层不假设连接来源可信。
+- WS 握手校验随机 token 与 Origin；token 只存在于内存、启动输出与 0600 的 endpoint 文件，不写入会话日志。
+- 协议层不假设连接来源可信；未来对外监听必须经过显式安全评审。
 
 ---
 
-## 7. 测试
+## 8. 测试
 
-`packages/protocol/test/protocol.test.ts`：
+`packages/protocol/test/protocol.test.ts`（方法层）：
 
 | 覆盖 |
 | --- |
@@ -147,4 +183,15 @@ const response = await connection.handle({
 | `plugins.changed` 通知内容 |
 | 非法信封、未知方法、客户端通知不产生响应 |
 
-双平台 CI 执行；协议层不依赖平台能力。
+`packages/protocol/test/transport.test.ts`（WS 与 endpoint）：
+
+| 覆盖 |
+| --- |
+| endpoint 写入/读取、0600 权限、关闭后删除 |
+| 客户端 initialize 后调用 `plugin.*` |
+| 错误/缺失 token 拒绝 |
+| 本机 Origin 允许、外部 Origin 拒绝 |
+| `plugins.changed` 推送 |
+| 同一数据目录第二个宿主被拒绝 |
+
+CLI `serve` / `attach` 由 `apps/cli/test/args.test.ts` 覆盖参数解析，并在本地做过真实子进程冒烟。双平台 CI 执行全部测试。

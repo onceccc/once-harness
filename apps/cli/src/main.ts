@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /** once CLI：内嵌宿主、默认发行版、会话列表与恢复。 */
 
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import {
   createHost,
@@ -12,6 +14,13 @@ import {
   type SessionView,
 } from '@once/host';
 import {
+  ProtocolClient,
+  createWsServer,
+  defaultEndpointPath,
+  readHostEndpoint,
+  type WsServer,
+} from '@once/protocol';
+import {
   createDemoToolsPlugin,
   createMockProviderPlugin,
   MOCK_MODEL_ID,
@@ -22,7 +31,7 @@ import { HELP_TEXT, UsageError, parseArgs, type CliCommand, type CommonOptions }
 import { createRenderer } from './renderer.js';
 
 const DEFAULT_MODEL = `${MOCK_PROVIDER_ID}/${MOCK_MODEL_ID}`;
-const VERSION = '0.0.0 (M1)';
+const VERSION = '0.0.0 (M2)';
 const POLICY_PLUGIN = '@once/plugin-policy-default';
 const STORE_PLUGIN = '@once/plugin-store-jsonl';
 const DEFAULT_PLUGINS = [
@@ -61,33 +70,58 @@ async function main(): Promise<void> {
   const renderer = createRenderer();
   let host: Host | undefined;
   let session: SessionHandle | undefined;
+  let wsServer: WsServer | undefined;
+  let client: ProtocolClient | undefined;
+  let stopServing: (() => void) | undefined;
 
   const shutdown = async (): Promise<void> => {
-    prompter.close();
+    await client?.close();
+    client = undefined;
+    await wsServer?.close();
+    wsServer = undefined;
     await host?.close();
+    prompter.close();
   };
 
   process.on('SIGINT', () => {
+    if (stopServing) {
+      stopServing();
+      return;
+    }
     if (session?.cancel()) return;
     void shutdown().finally(() => {
       process.exitCode = 130;
       process.exit();
     });
   });
+  process.on('SIGTERM', () => {
+    if (stopServing) {
+      stopServing();
+      return;
+    }
+    void shutdown().finally(() => process.exit());
+  });
 
   try {
-    host = await createCliHost(command, prompter, renderer.onEvent);
+    // attach 只作为协议客户端，不能启动内嵌宿主（会争抢同一数据目录的写锁）。
+    if (command.kind !== 'attach') {
+      host = await createCliHost(command, prompter, renderer.onEvent);
+    }
+    const embedded = (): Host => {
+      if (!host) throw new Error('内嵌宿主未启动');
+      return host;
+    };
 
     switch (command.kind) {
       case 'chat': {
-        session = await host.createSession({
+        session = await embedded().createSession({
           ...(command.sessionId ? { id: command.sessionId } : {}),
         });
         await chatLoop(session, prompter);
         break;
       }
       case 'run': {
-        session = await host.createSession({
+        session = await embedded().createSession({
           ...(command.sessionId ? { id: command.sessionId } : {}),
         });
         const result = await session.run(command.task);
@@ -95,21 +129,21 @@ async function main(): Promise<void> {
         break;
       }
       case 'session-list': {
-        if (!host.hasStore()) {
+        if (!embedded().hasStore()) {
           process.stderr.write('once: 会话存储不可用（未配置或 store 插件未启用）\n');
           process.exitCode = 1;
           break;
         }
-        printSessions(await host.listSessions());
+        printSessions(await embedded().listSessions());
         break;
       }
       case 'session-resume': {
-        if (!host.hasStore()) {
+        if (!embedded().hasStore()) {
           process.stderr.write('once: 会话存储不可用，无法恢复\n');
           process.exitCode = 1;
           break;
         }
-        session = await host.resumeSession(command.resumeId);
+        session = await embedded().resumeSession(command.resumeId);
         printHistory(session.view());
         if (command.task) {
           const result = await session.run(command.task);
@@ -117,6 +151,51 @@ async function main(): Promise<void> {
         } else {
           await chatLoop(session, prompter);
         }
+        break;
+      }
+      case 'serve': {
+        wsServer = await createWsServer({
+          host: embedded(),
+          dataDir: embedded().config.dataDir,
+          ...(command.port !== undefined ? { port: command.port } : {}),
+          serverVersion: VERSION,
+        });
+        process.stdout.write(`once serve listening on ${wsServer.url}\n`);
+        process.stdout.write(`token: ${wsServer.token}\n`);
+        process.stdout.write(`endpoint: ${wsServer.endpointPath}\n`);
+        await new Promise<void>((resolve) => {
+          let stopped = false;
+          const stop = (): void => {
+            if (stopped) return;
+            stopped = true;
+            stopServing = undefined;
+            process.off('SIGTERM', stop);
+            resolve();
+          };
+          stopServing = stop;
+          process.once('SIGTERM', stop);
+        });
+        break;
+      }
+      case 'attach': {
+        const token = command.token ?? (await endpointToken(command));
+        if (!token) {
+          throw new UsageError(
+            'attach 需要 --token，或先在数据目录启动 once serve 以读取 host.json',
+          );
+        }
+        client = await ProtocolClient.connect(command.url, {
+          token,
+          client: { name: 'once-cli', version: VERSION, capabilities: ['admin'] },
+        });
+        printAttached(client.initialized);
+        client.onNotification((message) => {
+          if (message.method !== 'plugins.changed') return;
+          const params = message.params as { id?: unknown; state?: unknown } | undefined;
+          process.stdout.write(`plugin ${String(params?.id)} -> ${String(params?.state)}\n`);
+        });
+        process.stdout.write('已连接；Ctrl+C 退出\n');
+        await new Promise<void>(() => undefined);
         break;
       }
     }
@@ -212,6 +291,33 @@ function describe(blocks: readonly ContentBlock[]): string {
 function oneLine(text: string, max: number): string {
   const flat = text.replace(/\s*\n\s*/g, ' ↵ ').trim();
   return flat.length <= max ? flat : `${flat.slice(0, max)}…`;
+}
+
+async function endpointToken(command: { dataDir?: string }): Promise<string | undefined> {
+  const dataDir = command.dataDir ?? join(homedir(), '.once');
+  const endpoint = await readHostEndpoint(defaultEndpointPath(dataDir)).catch(() => undefined);
+  return endpoint?.token;
+}
+
+function printAttached(result: import('@once/protocol').InitializeResult | undefined): void {
+  if (!result) return;
+  process.stdout.write(
+    `已连接 ${result.server.name} ${result.server.version}（协议 ${result.protocolVersion}）\n`,
+  );
+  if (result.plugins.length === 0) {
+    process.stdout.write('  没有插件\n');
+  } else {
+    for (const plugin of result.plugins) {
+      process.stdout.write(
+        `  ${plugin.id}\t${plugin.state}${plugin.lastError ? `\t${plugin.lastError}` : ''}\n`,
+      );
+    }
+  }
+  process.stdout.write(
+    `能力：${result.capabilities.tools.length} 工具 / ` +
+      `${result.capabilities.providers.length} Provider / ` +
+      `${result.capabilities.commands.length} 命令\n`,
+  );
 }
 
 function exitCodeFor(reason: string): number {
