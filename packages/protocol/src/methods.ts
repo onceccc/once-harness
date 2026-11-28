@@ -1,0 +1,173 @@
+/** 方法分发：initialize 之外的所有协议方法。传输层不关心方法语义。 */
+
+import { PluginLifecycleError, type Host, type PluginState } from '@once/host';
+import { JsonRpcErrorCode, ProtocolError, isRecord } from './jsonrpc.js';
+import type { CapabilitySnapshot, PluginActionResult, PluginListResult, PluginStatus } from './types.js';
+
+export interface MethodContext {
+  readonly capabilities: ReadonlySet<string>;
+}
+
+export async function dispatchMethod(
+  host: Host,
+  method: string,
+  params: unknown,
+  ctx: MethodContext,
+): Promise<unknown> {
+  switch (method) {
+    case 'plugin.list':
+      return pluginList(host);
+    case 'plugin.enable':
+      requireAdmin(method, ctx);
+      return pluginAction(host, await host.enablePlugin(requireId(params)));
+    case 'plugin.disable': {
+      requireAdmin(method, ctx);
+      const options = parseDrainOptions(params);
+      return pluginAction(host, await host.disablePlugin(requireId(params), options));
+    }
+    case 'plugin.reload': {
+      requireAdmin(method, ctx);
+      const options = parseReloadOptions(params);
+      return pluginAction(host, await host.reloadPlugin(requireId(params), options));
+    }
+    case 'plugin.install':
+      requireAdmin(method, ctx);
+      throw unsupported(
+        'install_not_supported',
+        '插件安装将在 M2-06（安装边界与 lockfile）提供；当前请通过配置或命令行声明插件',
+      );
+    case 'plugin.remove':
+      requireAdmin(method, ctx);
+      throw unsupported(
+        'remove_not_supported',
+        '插件删除将在 M2-06（安装边界与 lockfile）提供',
+      );
+    case 'config.get':
+      requireAdmin(method, ctx);
+      return { config: host.config };
+    case 'config.set':
+      requireAdmin(method, ctx);
+      throw unsupported(
+        'config_write_not_supported',
+        '配置写入将在 M2-06（配置信任边界）提供；修改插件配置后使用 plugin.reload 生效',
+      );
+    default:
+      throw new ProtocolError(JsonRpcErrorCode.methodNotFound, `未知方法: ${method}`);
+  }
+}
+
+export function pluginList(host: Host): PluginListResult {
+  return {
+    plugins: pluginStatuses(host),
+    capabilities: capabilitySnapshot(host),
+  };
+}
+
+export function pluginStatuses(host: Host): PluginStatus[] {
+  return host.pluginStates().map(toStatus);
+}
+
+export function capabilitySnapshot(host: Host): CapabilitySnapshot {
+  const snapshot = host.harness.registry.snapshot();
+  return {
+    tools: snapshot.tools.map((tool) => tool.name),
+    providers: [...snapshot.providers],
+    commands: [...snapshot.commands],
+  };
+}
+
+function pluginAction(host: Host, state: PluginState): PluginActionResult {
+  return {
+    state: state.state,
+    plugin: toStatus(state),
+    capabilities: capabilitySnapshot(host),
+  };
+}
+
+function toStatus(state: PluginState): PluginStatus {
+  return {
+    id: state.id,
+    state: state.state,
+    ...(state.source ? { source: state.source } : {}),
+    ...(state.lastError ? { lastError: state.lastError } : {}),
+  };
+}
+
+function requireAdmin(method: string, ctx: MethodContext): void {
+  if (!ctx.capabilities.has('admin')) {
+    throw new ProtocolError(
+      JsonRpcErrorCode.adminRequired,
+      `方法 ${method} 需要 admin 能力`,
+      { code: 'admin_required' },
+    );
+  }
+}
+
+function requireParams(params: unknown): Record<string, unknown> {
+  if (!isRecord(params)) {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params 必须是对象');
+  }
+  return params;
+}
+
+function requireId(params: unknown): string {
+  const value = requireParams(params)['id'];
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params.id 必须是非空字符串');
+  }
+  return value;
+}
+
+function parseDrainOptions(params: unknown): { mode?: 'wait' | 'abort'; timeoutMs?: number; force?: boolean } {
+  const value = requireParams(params);
+  const mode = value['mode'];
+  if (mode !== undefined && mode !== 'wait' && mode !== 'abort') {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params.mode 必须是 wait 或 abort');
+  }
+  const timeoutMs = optionalNonNegative(value['timeoutMs'], 'params.timeoutMs');
+  const force = optionalBoolean(value['force'], 'params.force');
+  return {
+    ...(mode !== undefined ? { mode } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(force !== undefined ? { force } : {}),
+  };
+}
+
+function parseReloadOptions(params: unknown): { force?: boolean; timeoutMs?: number } {
+  const value = requireParams(params);
+  const force = optionalBoolean(value['force'], 'params.force');
+  const timeoutMs = optionalNonNegative(value['timeoutMs'], 'params.timeoutMs');
+  return {
+    ...(force !== undefined ? { force } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  };
+}
+
+function optionalBoolean(value: unknown, name: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, `${name} 必须是布尔值`);
+  }
+  return value;
+}
+
+function optionalNonNegative(value: unknown, name: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, `${name} 必须是非负有限数字`);
+  }
+  return Math.floor(value);
+}
+
+function unsupported(code: string, message: string): ProtocolError {
+  return new ProtocolError(JsonRpcErrorCode.unsupported, message, { code });
+}
+
+export function mapHostError(error: unknown): ProtocolError {
+  if (error instanceof ProtocolError) return error;
+  if (error instanceof PluginLifecycleError) {
+    return new ProtocolError(JsonRpcErrorCode.pluginError, error.message, { code: error.code });
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return new ProtocolError(JsonRpcErrorCode.internalError, message);
+}

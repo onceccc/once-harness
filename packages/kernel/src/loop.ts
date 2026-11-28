@@ -4,6 +4,7 @@ import { dispatchCalls, type ApprovalHandler } from './dispatch.js';
 import type { EmitEvent } from './events.js';
 import type { HookBus } from './hooks.js';
 import type { ContentBlock, Message, TurnEndReason, Usage, UserInput } from './messages.js';
+import type { PluginOperations } from './operations.js';
 import type { ChatRequest, Provider, ProviderEvent } from './provider.js';
 import type { Registry } from './registry.js';
 import type { Session } from './session.js';
@@ -25,6 +26,7 @@ export interface TurnDeps {
   model: string;
   defaultProviderId?: string;
   approve: ApprovalHandler;
+  operations: PluginOperations;
 }
 
 export interface TurnOutcome {
@@ -52,6 +54,7 @@ export async function runTurn(
   let usage: Usage | undefined;
   let reason: TurnEndReason = 'max_steps';
   let error: string | undefined;
+  let activeSignal = signal;
 
   try {
     for (let step = 0; step < deps.limits.maxSteps; step++) {
@@ -65,7 +68,10 @@ export async function runTurn(
 
       const resolved = deps.registry.resolveProvider(deps.model, deps.defaultProviderId);
       if (!resolved) {
-        throw new HarnessError('no_provider', `没有可用的 Provider: ${deps.model}`);
+        throw new HarnessError(
+          'no_provider',
+          `没有可用的 Provider: ${deps.model}（可能未装载或已卸载）`,
+        );
       }
 
       const request: ChatRequest = {
@@ -74,14 +80,23 @@ export async function runTurn(
         messages: draft.messages,
         tools: draft.tools,
       };
-      const assistant = await collectAssistant(resolved.provider, request, signal, {
-        sessionId: session.id,
-        turnId,
-        emit: deps.emit,
-      });
+      const operation = deps.operations.begin(resolved.owner, 'provider');
+      const combined = combineSignals(signal, operation.signal);
+      let assistant;
+      try {
+        activeSignal = combined.signal;
+        assistant = await collectAssistant(resolved.provider, request, activeSignal, {
+          sessionId: session.id,
+          turnId,
+          emit: deps.emit,
+        });
+      } finally {
+        combined.dispose();
+        operation.end();
+      }
       usage = mergeUsage(usage, assistant.usage);
 
-      if (signal.aborted) {
+      if (activeSignal.aborted) {
         reason = 'aborted';
         break;
       }
@@ -111,6 +126,7 @@ export async function runTurn(
           emit: deps.emit,
           limits: deps.limits,
           approve: deps.approve,
+          operations: deps.operations,
         },
         calls,
         {
@@ -122,6 +138,7 @@ export async function runTurn(
           log: deps.log,
         },
       );
+      activeSignal = signal;
 
       for (const outcome of outcomes) {
         const completed = deps.emit({
@@ -143,7 +160,7 @@ export async function runTurn(
       }
     }
   } catch (err) {
-    if (signal.aborted || isAbortError(err)) {
+    if (signal.aborted || activeSignal.aborted || isAbortError(err)) {
       reason = 'aborted';
     } else {
       reason = 'error';
@@ -308,6 +325,29 @@ export async function collectAssistant(
   return {
     message: { role: 'assistant', blocks },
     ...(usage ? { usage } : {}),
+  };
+}
+
+interface CombinedSignal {
+  signal: AbortSignal;
+  dispose(): void;
+}
+
+/** 合并 turn 信号与插件操作信号；调用方负责 dispose 监听器。 */
+function combineSignals(turn: AbortSignal, plugin: AbortSignal): CombinedSignal {
+  if (turn.aborted || plugin.aborted) {
+    return { signal: turn.aborted ? turn : plugin, dispose: () => undefined };
+  }
+  const controller = new AbortController();
+  const onAbort = (): void => controller.abort(turn.aborted ? turn.reason : plugin.reason);
+  turn.addEventListener('abort', onAbort, { once: true });
+  plugin.addEventListener('abort', onAbort, { once: true });
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      turn.removeEventListener('abort', onAbort);
+      plugin.removeEventListener('abort', onAbort);
+    },
   };
 }
 

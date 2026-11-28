@@ -4,7 +4,7 @@
 
 - 插件作者只需要依赖 **`@once/plugin-sdk`**。
 - 插件在宿主进程内运行，拥有完整 Node 权限；**安装插件等同于安装本地程序**，不要运行不可信插件。不可信能力走 MCP（M2）。
-- 本文描述的是已实现契约（M0 + M1-10）。配置驱动的 ESM 动态装载与 manifest 校验（`apiVersion` / `main` / `platforms` / `requires`）已可用；npm 安装、一致性测试与运行中热插拔属于 **M2 计划**。仓库内测试与演示仍可使用对象插件直接装载。
+- 本文描述的是已实现契约（M0 + M1 + M2-01/02）。配置驱动的 ESM 动态装载与 manifest 校验（`apiVersion` / `main` / `platforms` / `requires`）、插件 drain 与在途操作 wait/abort、宿主级 enable/disable/reload 已可用；npm 安装、协议层与一致性测试属于 **M2 后续**。仓库内测试与演示仍可使用对象插件直接装载。
 
 ---
 
@@ -261,24 +261,30 @@ ctx.emit('plugin:@once/plugin-mine:progress', { done: 3, total: 10 }, {
 
 ## 8. 生命周期、冲突与热插拔
 
-M0 已有：
+已实现（M2-01）：
 
 - 三处暂存（能力 / 钩子 / 订阅），`commit` 原子提交，冲突整体失败；
 - `revoke` 原子撤销并反序执行 `onDispose`；
-- `suspend` 让插件立即退出解析与钩子聚合。
+- `suspend` 让插件立即退出解析与钩子聚合；
+- 宿主状态机 `discovered → loading → active → draining → unloaded`，失败进入 `failed`；
+- `drainPlugin(id, { mode, timeoutMs, force })`：wait 等待在途工具/Provider/命令/钩子，超时自动 abort；abort 模式触发工具/Provider/命令的 `AbortSignal`；
+- `dispose` 默认 2s 超时，超时后强制撤销并记录疑似资源泄漏；`setup` 默认 5s；
+- store 插件有活跃会话时默认拒绝卸载，`force` 会先 flush 再关闭。
 
-M2 计划：
+M2-02 已实现：
 
-- 运行中 `enable` / `disable` / `reload`，`draining` 状态与在途调用 wait/abort；
-- 动态 ESM 装载、清单校验、`apiVersion`；
+- 宿主级 `enablePlugin` / `disablePlugin` / `reloadPlugin`；reload = drain + 重新 setup；
+- 包/路径插件重新 import 时入口 URL 附加 mtime，文件变化后加载新代码；
+- 默认拒绝活跃 turn 中 reload；`force` 会先中止活跃 turn 再 drain；
 - 插件之间仍不建立硬依赖；缺能力时用 `inspect()` 降级。
+- 协议层 `plugin.*` 与 CLI 插件命令在 M2-03 / M2-09。
 
 插件应假设自己随时可能被停用：
 
 - 卸载后继续使用 `ctx` 注册工具/钩子/订阅或发事件会抛 `plugin_unloaded`；插件代码不能靠迟到回调“复活”。
 - 每次使用前 `ctx.inspect()` 查询同伴能力，不要 setup 时缓存后假设永久有效。
-- 在途工具/Provider 应响应 abort。
-- `dispose` 与 `onDispose` 要幂等、快速、释放子进程/定时器/文件句柄。
+- 在途工具/Provider/命令应响应 abort（工具与 Provider 收到 `signal`，命令收到 `ctx.signal`）。
+- `dispose` 与 `onDispose` 要幂等、快速、释放子进程/定时器/文件句柄；超过插件级 `disposeTimeoutMs` 会被强制撤销。
 - 需要跨 reload 的状态写 `ctx.dataDir`，不要依赖内存。
 
 ---

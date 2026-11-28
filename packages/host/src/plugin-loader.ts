@@ -33,6 +33,8 @@ export interface LoadPluginModuleOptions {
   platform?: string;
   apiVersion?: number;
   importModule?: (url: string) => Promise<unknown>;
+  /** 入口 URL 附加 mtime 查询参数，避免 ESM 缓存返回旧代码（reload 用）。 */
+  cacheBust?: boolean;
 }
 
 export interface LoadedPluginModule {
@@ -65,7 +67,7 @@ export async function loadPluginModule(
     harnessVersion: options.harnessVersion,
   });
 
-  const entryUrl = pathToFileURL(resolve(pkg.dir, manifest.main)).href;
+  const entryUrl = await entryUrlFor(resolve(pkg.dir, manifest.main), options.cacheBust === true, specifier);
   let module: unknown;
   try {
     module = await importModule(entryUrl);
@@ -81,6 +83,18 @@ export async function loadPluginModule(
 
   options.logger?.debug(`已加载插件模块: ${specifier}`, { id: plugin.id, entry: entryUrl });
   return { specifier, plugin, manifest, packageDir: pkg.dir };
+}
+
+async function entryUrlFor(path: string, cacheBust: boolean, specifier: string): Promise<string> {
+  const url = pathToFileURL(path);
+  if (!cacheBust) return url.href;
+  try {
+    const info = await stat(path);
+    url.searchParams.set('v', String(Math.floor(info.mtimeMs)));
+  } catch (err) {
+    throw new PluginLoadError(`读取插件入口失败 ${specifier}: ${errorMessage(err)}`, { cause: err });
+  }
+  return url.href;
 }
 
 interface Resolution {

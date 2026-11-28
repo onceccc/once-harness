@@ -12,7 +12,8 @@
 | --- | --- | --- | --- |
 | 内核 | `@once/kernel` | 消息、事件、钩子、注册表、调度、循环、会话折叠 | 不可替换 |
 | 插件 SDK | `@once/plugin-sdk` | 对插件作者的唯一出口：契约 re-export、`definePlugin` | 契约稳定后只增不改 |
-| 宿主 | `@once/host` | 配置、插件装载、审批桥、日志、ID/时间注入 | 可整体替换 |
+| 宿主 | `@once/host` | 配置、插件装载、生命周期/drain、审批桥、日志、ID/时间注入 | 可整体替换 |
+| 协议 | `@once/protocol` | JSON-RPC、initialize/admin、插件管理、后续会话订阅与审批路由 | 可换传输/客户端 |
 | 发行版 | 当前为 `@once/host/demo` 的内存发行版；M1 起是 `plugins/*` 组合 | 一组默认插件 + 默认配置 | 可定制 |
 | 客户端 | `@once/cli`；M3 桌面 | 提交输入、展示事件、响应审批 | 任意多个 |
 
@@ -23,14 +24,16 @@
 ## 2. 分层与依赖
 
 ```text
-apps/cli ──▶ packages/host ──▶ packages/kernel
-                │                     ▲
-                ├──▶ packages/platform │
-                └──▶ packages/host/demo┘（M0 演示插件，直接使用内核契约）
+apps/cli / desktop ──▶ packages/protocol ──▶ packages/host ──▶ packages/kernel
+                                                   │                 ▲
+                                                   ├──▶ packages/platform
+                                                   └──▶ packages/host/demo（M0 演示插件）
 
 插件（M1 起） ──▶ packages/plugin-sdk ──▶ packages/kernel
              └──▶ packages/platform
 ```
+
+内嵌模式（当前 CLI）可以直接使用宿主；远程/桌面客户端只通过协议。host / kernel 不得 import protocol。
 
 硬规则：
 
@@ -73,7 +76,7 @@ client.submit(text)
 ## 4. 事件与状态
 
 - **唯一事实来源**是 durable 事件：`session.created`、`turn.started`、`message.committed`、`tool.requested`、`tool.decided`、`tool.completed`、`turn.finished`。
-- transient 事件只服务 UI：`text.delta`、`reasoning.delta`、`tool_call.start`、`tool_call.delta`，以及插件自定义的 `plugin:*`（durable 与否由插件声明）。
+- transient 事件只服务 UI：`text.delta`、`reasoning.delta`、`tool_call.start`、`tool_call.delta`，插件自定义的 `plugin:*`（durable 与否由插件声明），以及宿主级的 `plugins.changed`（`sessionId` 为空串，携带插件状态与当前能力名）。
 - 每个事件带 `seq`（会话内单调）、`at`、`sessionId`、可选 `turnId`、`durable`。
 - 会话消息历史 = durable 事件的折叠结果。重放按 `seq` 排序，未知类型忽略。
 - 半截 turn（有 assistant 工具调用但没有 `tool.completed`）在重放时补 `isError` 结果，不自动重试工具。
@@ -118,14 +121,21 @@ client.submit(text)
 4. `revokePlugin(id)` 撤销全部贡献并反序执行 `onDispose`。
 5. `suspendPlugin(id, true)` 让工具解析、钩子、订阅立即忽略该插件（M2 drain 的基础）。
 
-宿主负责生命周期策略（M0）：
+宿主负责生命周期策略（M2-01）：
 
 ```text
-装载 → setup（可超时）→ 成功则 active；失败/超时/冲突则 failed
-关闭 → dispose() → revokePlugin（onDispose）→ unloaded
+discovered → loading → active → draining → unloaded
+                  ↘ failed
+
+drain：suspend → 等待/中止在途（tool/provider/command/hook）
+     → plugin.dispose() → revokePlugin（onDispose）→ unloaded
 ```
 
-M2 将补上运行中 enable/disable/reload/drain，内核机制不变。插件之间没有硬依赖；缺同伴时通过 `ctx.inspect()` 发现并降级。
+- 内核只计数在途操作并发 abort 信号（`PluginOperations`）；wait/abort 的选择、超时与 store 特例都在宿主。
+- 每个阶段都可按插件覆写 `setupTimeoutMs` / `drainTimeoutMs` / `disposeTimeoutMs`。
+- `enable` / `disable` / `reload` 已在宿主实现（M2-02）：disable = drain；enable 复用装载来源重新 setup；reload 默认拒绝活跃 turn，`force` 先中止 turn 再重载；包插件通过入口 URL 的 mtime 查询刷新 ESM 缓存。
+- JSON-RPC 的 `plugin.*` 方法推送属于 M2-03；CLI 插件命令属于 M2-09。
+- 插件之间没有硬依赖；缺同伴时通过 `ctx.inspect()` 发现并降级。
 
 ---
 
@@ -164,11 +174,14 @@ M2 将补上运行中 enable/disable/reload/drain，内核机制不变。插件�
 - **M1-02 / M1-03**：Anthropic 与 OpenAI 兼容 Provider（SSE、工具/推理增量、usage、abort）。
 - **M1-08**：上下文预算（提取式压缩视图、按 seq 缓存、日志不变）。
 - **M1-12**：端到端验收（真实工具读改测、拒绝、崩溃修复、压缩、缺插件降级）。
+- **M2-01**：插件生命周期与 drain —— 状态机、setup/dispose 超时、迟到注册隔离、在途工具/Provider/命令的 wait/abort、store flush 与 force、`plugins.changed` 事件。
+- **M2-02**：热启停与 reload —— `enablePlugin` / `disablePlugin` / `reloadPlugin`、活跃 turn 默认拒绝与 force 中止、ESM 入口 mtime 刷新、store reload 重新 init。
+- **M2-03**：`@once/protocol` —— JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误，留给 M2-06。
 
 尚未实现（不要当成可用能力）：
 
-- M1 功能已完整；真实 API 实跑需要密钥。运行中热插拔、MCP、JSON-RPC 与 SDK 一致性测试属于 M2。
-- 运行时热插拔、MCP、JSON-RPC 协议、SDK 一致性测试（M2）。
+- M1 功能已完整；真实 API 实跑需要密钥。WS/stdio 传输（M2-04）、会话订阅与审批路由（M2-05）、MCP 与 SDK 一致性测试属于 M2 后续。
+- `plugin.install/remove`、`config.set` 与 CLI 插件命令（M2-06 / M2-09）。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。
 

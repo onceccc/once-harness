@@ -1,0 +1,45 @@
+/** 协议方法的结果类型；客户端只依赖这些类型与 JSON-RPC 信封。 */
+
+import type { PluginState } from '@once/host';
+
+export interface PluginStatus {
+  id: string;
+  state: PluginState['state'];
+  source?: string;
+  lastError?: string;
+}
+
+export interface CapabilitySnapshot {
+  tools: string[];
+  providers: string[];
+  commands: string[];
+}
+
+export interface InitializeResult {
+  protocolVersion: number;
+  server: { name: string; version: string };
+  plugins: PluginStatus[];
+  capabilities: CapabilitySnapshot;
+}
+
+export interface PluginListResult {
+  plugins: PluginStatus[];
+  capabilities: CapabilitySnapshot;
+}
+
+export interface PluginActionResult {
+  state: PluginState['state'];
+  plugin: PluginStatus;
+  capabilities: CapabilitySnapshot;
+}
+
+export interface ClientInfo {
+  name: string;
+  version?: string;
+  capabilities?: string[];
+}
+
+export interface InitializeParams {
+  protocolVersion: number;
+  client?: ClientInfo;
+}

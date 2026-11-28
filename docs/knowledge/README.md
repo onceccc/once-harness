@@ -28,6 +28,7 @@
 | 修改内核 / 调度 / 事件 | [modules/kernel.md](modules/kernel.md) → [plugin-api-reference.md](plugin-api-reference.md) → [testing.md](testing.md) |
 | 接入真实模型 / 工具 / 存储 | [plugin-development.md](plugin-development.md) → [plugin-api-reference.md](plugin-api-reference.md) |
 | 改宿主、配置、CLI | [modules/host.md](modules/host.md) → [modules/cli.md](modules/cli.md) |
+| 改协议 / 客户端 / 传输 | [modules/protocol.md](modules/protocol.md) → [modules/host.md](modules/host.md) |
 | 做跨平台能力 | [modules/platform.md](modules/platform.md) → [testing.md](testing.md) 的双平台小节 |
 | 排查运行问题 | [operations.md](operations.md) |
 
@@ -38,8 +39,9 @@
 | 文件 | 内容 | 对应源码 |
 | --- | --- | --- |
 | [overview.md](overview.md) | 系统模型、四层概念、依赖方向、事件/钩子/插件总览、不变量 | 全局 |
-| [modules/kernel.md](modules/kernel.md) | `@once/kernel` 源文件地图、turn 时序、调度、会话重放、注册表、钩子总线、预算与门禁 | `packages/kernel` |
-| [modules/host.md](modules/host.md) | `@once/host`：配置分层/信任边界、manifest 装载、store 落盘与 resume、失败隔离 | `packages/host` |
+| [modules/kernel.md](modules/kernel.md) | `@once/kernel` 源文件地图、turn 时序、调度、会话重放、注册表、钩子总线、在途操作、预算与门禁 | `packages/kernel` |
+| [modules/host.md](modules/host.md) | `@once/host`：配置分层/信任边界、manifest 装载、生命周期与 drain、store 落盘与 resume、失败隔离 | `packages/host` |
+| [modules/protocol.md](modules/protocol.md) | `@once/protocol`：JSON-RPC 信封、initialize/admin、插件管理方法、通知与错误码 | `packages/protocol` |
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
 | [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |
@@ -60,6 +62,7 @@
 - `@once/kernel` → [modules/kernel.md](modules/kernel.md)、[plugin-api-reference.md](plugin-api-reference.md)
 - `@once/plugin-sdk` → [plugin-development.md](plugin-development.md)
 - `@once/host` → [modules/host.md](modules/host.md)
+- `@once/protocol` → [modules/protocol.md](modules/protocol.md)
 - `@once/platform` → [modules/platform.md](modules/platform.md)
 - `@once/cli` → [modules/cli.md](modules/cli.md)
 - `@once/plugin-store-jsonl` → [modules/store-jsonl.md](modules/store-jsonl.md)
@@ -92,6 +95,7 @@
 | 钩子列表、事件类型、字段、durable 语义 | architecture.md §4.6 / §4.7 → 两个 API 文档 → progress.md |
 | 调度顺序、审批/超时/截断、错误码 | architecture.md §4.5 / §10 → `modules/kernel.md` → `plugin-api-reference.md` → progress.md |
 | 插件生命周期、SDK 导出、definePlugin | architecture.md §5 → `plugin-development.md` → progress.md |
+| 协议方法、错误码、admin/initialize | architecture.md §6 / §11 → `modules/protocol.md` → progress.md |
 | 宿主装载流程、配置优先级、失败隔离 | architecture.md §5.6 / §6.3 → `modules/host.md` → progress.md |
 | CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |

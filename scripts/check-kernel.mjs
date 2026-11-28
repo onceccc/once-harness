@@ -13,9 +13,11 @@ checkKernelImports();
 checkKernelDependencies();
 checkKernelDependents();
 checkLineBudget('packages/kernel/src', 2500, 'kernel');
+checkProtocolDependencies();
 checkLineBudget('packages/plugin-sdk/src', 400, 'plugin-sdk');
 checkLineBudget('packages/platform/src', 500, 'platform');
 checkLineBudget('packages/host/src', 2000, 'host');
+checkLineBudget('packages/protocol/src', 800, 'protocol');
 checkLineBudget('apps/cli/src', 800, 'cli');
 checkPluginBudgets();
 checkPlatformBranches();
@@ -80,6 +82,41 @@ function checkKernelDependents() {
     }
   }
   summary.push('kernel dependents: 仅 host / plugin-sdk');
+}
+
+function checkProtocolDependencies() {
+  const pkgPath = join(root, 'packages/protocol/package.json');
+  if (!existsSync(pkgPath)) return;
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+  const deps = {
+    ...(pkg.dependencies ?? {}),
+    ...(pkg.peerDependencies ?? {}),
+    ...(pkg.optionalDependencies ?? {}),
+  };
+  for (const dep of Object.keys(deps)) {
+    if (dep !== '@once/host') problems.push(`protocol 只允许依赖 @once/host，发现 ${dep}`);
+  }
+  const allowed = new Set(['@once/cli', '@once/desktop']);
+  for (const area of ['packages', 'apps', 'plugins']) {
+    const areaPath = join(root, area);
+    if (!isDirectory(areaPath)) continue;
+    for (const entry of readdirSync(areaPath, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const path = join(areaPath, entry.name, 'package.json');
+      if (!existsSync(path)) continue;
+      const other = JSON.parse(readFileSync(path, 'utf8'));
+      if (other.name === '@once/protocol') continue;
+      const otherDeps = {
+        ...(other.dependencies ?? {}),
+        ...(other.peerDependencies ?? {}),
+        ...(other.optionalDependencies ?? {}),
+      };
+      if (otherDeps['@once/protocol'] && !allowed.has(other.name)) {
+        problems.push(`${other.name}: 只有 cli / desktop 可以依赖 @once/protocol`);
+      }
+    }
+  }
+  summary.push('protocol dependents: 仅 cli / desktop；依赖仅 host');
 }
 
 function checkPluginBudgets() {

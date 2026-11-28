@@ -38,6 +38,7 @@ interface Harness {
   readonly events: EventBus;
   readonly registry: Registry;
   readonly hooks: HookBus;
+  readonly operations: PluginOperations; // 在途操作计数与 abort
   readonly limits: Limits;
 
   subscribe(handler: (event: HarnessEvent) => void): () => void;
@@ -45,6 +46,7 @@ interface Harness {
   replaySession(events: readonly StoredEvent[], fallback: SessionFallback): Promise<SessionHandle>;
   runTurn(sessionId: string, input: UserInput | string): Promise<TurnResult>;
   cancelTurn(turnId: string): boolean;
+  activeTurnIds(): string[];       // reload 默认拒绝 / force 中止的依据
   invokeCommand(sessionId: string, name: string, args: string): Promise<{ content?: string; submit?: string }>;
 
   createPluginContext(opts: {
@@ -54,7 +56,7 @@ interface Harness {
     logger?: Logger;
   }): PluginContext;
   commitPlugin(owner: string): void;
-  revokePlugin(owner: string): Promise<void>;
+  revokePlugin(owner: string, opts?: { timeoutMs?: number }): Promise<void>;
   suspendPlugin(owner: string, suspended: boolean): void;
   setPluginIds(ids: readonly string[]): void;
   setApprovalHandler(handler: ApprovalHandler): void;
@@ -78,6 +80,30 @@ type TurnResult = {
 ```
 
 宿主/测试直接使用；插件作者通常只接触 `PluginContext`。
+
+`PluginOperations`（宿主 drain 用）：
+
+```ts
+type PluginOperationKind = 'tool' | 'provider' | 'command' | 'hook';
+
+interface PluginOperation {
+  readonly owner: string;
+  readonly kind: PluginOperationKind;
+  readonly signal: AbortSignal;
+  end(): void;                     // 幂等
+}
+
+interface PluginOperations {
+  begin(owner: string, kind: PluginOperationKind): PluginOperation;
+  count(owner: string, kinds?: readonly PluginOperationKind[]): number;
+  snapshot(owner: string): { total: number; tool: number; provider: number; command: number; hook: number };
+  abort(owner: string, reason?: unknown): number;
+  wait(owner: string, opts?: { timeoutMs?: number; kinds?: readonly PluginOperationKind[] }): Promise<boolean>;
+  revoke(owner: string): void;
+}
+```
+
+`wait` 的超时返回 `false`；`timeoutMs <= 0` 表示不设超时。Provider/命令被 abort 时以 `aborted` 结束；工具被 abort 时回灌 `[aborted]` 错误，turn 继续。
 
 ---
 
@@ -315,6 +341,7 @@ interface BaseEvent {
 | `tool_call.start` | ❌ | `index`、`id`、`name` |
 | `tool_call.delta` | ❌ | `index`、`id`、`json` |
 | `plugin:<id>:<name>` | 插件声明 | `data` |
+| `plugins.changed` | ❌ | `id`、`state`（含 `draining`/`failed`）、`lastError?`、`tools`/`providers`/`commands` 名列表；`sessionId` 为空串 |
 
 - 折叠：`turn.started` → user 消息；`message.committed` → assistant；`tool.completed` → tool；`turn.finished` → 状态。
 - 未知事件类型：存储重放忽略；实时总线只产生已知事件。
@@ -375,6 +402,7 @@ interface CommandContext {
   readonly session: SessionView;
   readonly args: string;
   readonly log: Logger;
+  readonly signal?: AbortSignal;   // 插件 drain abort 模式触发
 }
 
 interface Command {
@@ -444,6 +472,7 @@ interface SessionView {
 | `maxParallelTools` | 4 |
 | `setupTimeoutMs` | 5000 |
 | `drainTimeoutMs` | 30000 |
+| `disposeTimeoutMs` | 2000 |
 
 ```ts
 class HarnessError extends Error {
@@ -481,7 +510,7 @@ type ApprovalHandler = (
 
 `@once/kernel` 与 `@once/plugin-sdk` 当前导出（节选）：
 
-- 类型与接口：`ContentBlock`、`Message`、`SessionView`、`Usage`、`TurnEndReason`、`HarnessEvent`、`StoredEvent`、`Decision`、`ApprovalResponse`、`ContextDraft`、`HookMap`、`Tool`、`ToolSpec`、`ToolContext`、`ToolResult`、`ToolPreview`、`Provider`、`ProviderEvent`、`ChatRequest`、`ModelInfo`、`Command`、`SessionStore`、`Plugin`、`PluginContext`、`PluginManifest`、`Limits`、`Logger`。
+- 类型与接口：`ContentBlock`、`Message`、`SessionView`、`Usage`、`TurnEndReason`、`HarnessEvent`、`StoredEvent`、`PluginStateName`、`Decision`、`ApprovalResponse`、`ContextDraft`、`HookMap`、`Tool`、`ToolSpec`、`ToolContext`、`ToolResult`、`ToolPreview`、`Provider`、`ProviderEvent`、`ChatRequest`、`ModelInfo`、`Command`、`SessionStore`、`Plugin`、`PluginContext`、`PluginManifest`、`PluginOperations`、`PluginOperation`、`PluginBusySnapshot`、`Limits`、`Logger`。
 - 值：`API_VERSION`、`createHarness`、`HookBus`、`EventBus`、`Registry`、`Session`、`dispatchCalls`、`collectAssistant`、`foldSessionEvents`、`validateValue`、`truncateResult`、`resolveLimits`、`DEFAULT_LIMITS`、`silentLogger`、`HarnessError`、`RegistryConflictError`、`definePlugin`。
 
 > `definePlugin` 只存在于 `@once/plugin-sdk`；`createTestKernel` / `runPluginConformanceTests` 是 M2-07 计划。

@@ -25,6 +25,7 @@ export interface Limits {
   maxParallelTools: number;
   setupTimeoutMs: number;
   drainTimeoutMs: number;
+  disposeTimeoutMs: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -35,6 +36,7 @@ export const DEFAULT_LIMITS: Limits = {
   maxParallelTools: 4,
   setupTimeoutMs: 5_000,
   drainTimeoutMs: 30_000,
+  disposeTimeoutMs: 2_000,
 };
 
 export function resolveLimits(partial: Partial<Limits> | undefined): Limits {
@@ -59,6 +61,11 @@ export function resolveLimits(partial: Partial<Limits> | undefined): Limits {
     ),
     setupTimeoutMs: integerAtLeast(merged.setupTimeoutMs, DEFAULT_LIMITS.setupTimeoutMs, 0),
     drainTimeoutMs: integerAtLeast(merged.drainTimeoutMs, DEFAULT_LIMITS.drainTimeoutMs, 0),
+    disposeTimeoutMs: integerAtLeast(
+      merged.disposeTimeoutMs,
+      DEFAULT_LIMITS.disposeTimeoutMs,
+      0,
+    ),
   };
 }
 

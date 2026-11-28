@@ -103,6 +103,28 @@ export interface PluginEvent extends BaseEvent {
   readonly data: unknown;
 }
 
+export type PluginStateName =
+  | 'discovered'
+  | 'loading'
+  | 'active'
+  | 'draining'
+  | 'unloaded'
+  | 'failed'
+  | 'skipped';
+
+/** 宿主级通知：插件启停/失败后推送，客户端据此刷新能力列表。 */
+export interface PluginsChangedEvent extends BaseEvent {
+  readonly type: 'plugins.changed';
+  readonly sessionId: '';
+  readonly durable: false;
+  readonly id: string;
+  readonly state: PluginStateName;
+  readonly lastError?: string;
+  readonly tools: readonly string[];
+  readonly providers: readonly string[];
+  readonly commands: readonly string[];
+}
+
 export type KnownEvent =
   | SessionCreatedEvent
   | TurnStartedEvent
@@ -115,7 +137,8 @@ export type KnownEvent =
   | ReasoningDeltaEvent
   | ToolCallStartEvent
   | ToolCallDeltaEvent
-  | PluginEvent;
+  | PluginEvent
+  | PluginsChangedEvent;
 
 /** 旧日志或新版本事件：消费者必须忽略未知类型。仅出现在存储/重放边界。 */
 export interface UnknownHarnessEvent extends BaseEvent {}

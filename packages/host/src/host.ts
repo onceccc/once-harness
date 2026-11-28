@@ -1,4 +1,4 @@
-/** 宿主：配置分层、插件解析/装载、store 落盘与恢复、审批与事件桥。 */
+/** 宿主：配置分层、插件生命周期、store 落盘与恢复、审批与事件桥。 */
 
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -24,6 +24,12 @@ import {
 } from './config.js';
 import { createConsoleLogger } from './logger.js';
 import { EventPersister } from './persistence.js';
+import {
+  PluginLifecycle,
+  PluginLifecycleError,
+  type DrainPluginOptions,
+  type PluginState,
+} from './plugin-lifecycle.js';
 import { PluginSkippedError, PluginLoadError, loadPluginModule } from './plugin-loader.js';
 
 export const HOST_VERSION = '0.0.0';
@@ -60,13 +66,11 @@ export class HostError extends Error {
   }
 }
 
-export type HostPluginState = 'active' | 'failed' | 'skipped' | 'unloaded';
-
-export interface PluginState {
-  id: string;
-  state: HostPluginState;
-  lastError?: string;
-  source?: string;
+export interface ReloadPluginOptions {
+  /** 活跃 turn 中强制 reload：先中止受影响 turn，再 abort 在途操作。 */
+  force?: boolean;
+  /** 覆盖该插件的 drain 超时。 */
+  timeoutMs?: number;
 }
 
 export interface Host {
@@ -82,15 +86,23 @@ export interface Host {
     opts?: { cwd?: string; model?: string },
   ): Promise<SessionHandle>;
   listSessions(): Promise<SessionSummary[]>;
+  /** 卸载单个插件；支持 wait/abort 与 store 的 force 特例。 */
+  drainPlugin(id: string, options?: DrainPluginOptions): Promise<PluginState>;
+  /** 重新启用 unloaded / failed / skipped 插件；已 active 时原样返回。 */
+  enablePlugin(id: string): Promise<PluginState>;
+  /** disable = drain。 */
+  disablePlugin(id: string, options?: DrainPluginOptions): Promise<PluginState>;
+  /** reload = drain + 重新 import/setup；默认拒绝活跃 turn。 */
+  reloadPlugin(id: string, options?: ReloadPluginOptions): Promise<PluginState>;
+  liveSessionIds(): string[];
   flush(): Promise<void>;
   hasStore(): boolean;
   close(): Promise<void>;
 }
 
-interface LoadedPlugin {
-  plugin: Plugin;
-  state: PluginState;
-}
+type PluginActivation =
+  | { kind: 'inline'; plugin: Plugin; source: string }
+  | { kind: 'spec'; spec: string; source: string };
 
 export async function createHost(options: HostOptions): Promise<Host> {
   const logger = options.logger ?? createConsoleLogger();
@@ -118,61 +130,55 @@ export async function createHost(options: HostOptions): Promise<Host> {
 
   if (options.onEvent) harness.subscribe(options.onEvent);
 
-  const loaded: LoadedPlugin[] = [];
-  const states: PluginState[] = [];
+  const sessions = new Set<string>();
+  const activations = new Map<string, PluginActivation>();
+  let selectedStore: SessionStore | undefined;
+  let persister: EventPersister | undefined;
+  let storeSubscription: (() => void) | undefined;
   let closed = false;
 
-  const recordFailure = (id: string, source: string, err: unknown): void => {
-    const message = errorMessage(err);
-    logger.error(`插件装载失败: ${id}`, { error: message, source });
-    states.push({ id, state: 'failed', lastError: message, source });
+  const detachStore = async (): Promise<void> => {
+    storeSubscription?.();
+    storeSubscription = undefined;
+    await persister?.close();
+    persister = undefined;
   };
 
-  const loadOne = async (plugin: Plugin, source: string): Promise<void> => {
-    const id = typeof plugin.id === 'string' ? plugin.id : '';
-    if (!id) {
-      states.push({ id: '<unnamed>', state: 'failed', lastError: '插件缺少 id', source });
-      return;
-    }
-    if (states.some((item) => item.id === id)) {
-      states.push({ id, state: 'failed', lastError: '插件 id 重复', source });
-      return;
-    }
+  const lifecycle = new PluginLifecycle({
+    harness,
+    logger,
+    defaults: {
+      setupTimeoutMs: harness.limits.setupTimeoutMs,
+      drainTimeoutMs: harness.limits.drainTimeoutMs,
+      disposeTimeoutMs: harness.limits.disposeTimeoutMs,
+    },
+    pluginsConfig: config.pluginsConfig,
+    isStoreOwner: (id) => harness.registry.getStoreOwner() === id,
+    liveSessionCount: () => sessions.size,
+    beforeStoreUnload: detachStore,
+    afterStoreUnload: () => {
+      selectedStore = undefined;
+    },
+  });
 
+  const pluginOptionsFor = (id: string): { config: Record<string, unknown>; dataDir: string } => {
     const pluginConfig: Record<string, unknown> = { ...(config.pluginsConfig[id] ?? {}) };
     // 选中的 store 插件默认把 root 指向宿主数据目录，得到 <dataDir>/sessions。
     if (config.store === id && pluginConfig['root'] === undefined) {
       pluginConfig['root'] = config.dataDir;
     }
+    return {
+      config: pluginConfig,
+      dataDir: join(config.dataDir, 'plugins', safeDirName(id)),
+    };
+  };
 
-    let contextCreated = false;
-    try {
-      const ctx = harness.createPluginContext({
-        id,
-        dataDir: join(config.dataDir, 'plugins', safeDirName(id)),
-        config: pluginConfig,
-        logger,
-      });
-      contextCreated = true;
-      await withTimeout(
-        Promise.resolve(plugin.setup(ctx)),
-        harness.limits.setupTimeoutMs,
-        `插件 ${id} setup`,
-      );
-      harness.commitPlugin(id);
-      const state: PluginState = { id, state: 'active', source };
-      states.push(state);
-      loaded.push({ plugin, state });
-    } catch (err) {
-      if (contextCreated) {
-        try {
-          await harness.revokePlugin(id);
-        } catch (rollbackError) {
-          logger.warn(`插件回滚失败: ${id}`, { error: rollbackError });
-        }
-      }
-      recordFailure(id, source, err);
+  const loadOne = async (plugin: Plugin, source: string): Promise<void> => {
+    const id = typeof plugin.id === 'string' ? plugin.id : '';
+    if (id && !activations.has(id)) {
+      activations.set(id, { kind: 'inline', plugin, source });
     }
+    await lifecycle.activate(plugin, source, pluginOptionsFor(id));
   };
 
   const loadSpec = async (spec: string, source: string): Promise<void> => {
@@ -181,16 +187,22 @@ export async function createHost(options: HostOptions): Promise<Host> {
         cwd: config.cwd,
         harnessVersion,
         logger,
+        cacheBust: true,
       });
-      await loadOne(module.plugin, `${source}:${spec}`);
+      const label = `${source}:${spec}`;
+      const id = module.plugin.id;
+      if (!activations.has(id)) {
+        activations.set(id, { kind: 'spec', spec, source: label });
+      }
+      await loadOne(module.plugin, label);
     } catch (err) {
       if (err instanceof PluginSkippedError) {
         logger.warn(err.message);
-        states.push({ id: spec, state: 'skipped', lastError: err.message, source });
+        lifecycle.markSkipped(spec, err.message, source);
       } else if (err instanceof PluginLoadError) {
-        recordFailure(spec, source, err);
+        lifecycle.markFailed(spec, err, source);
       } else {
-        recordFailure(spec, source, err);
+        lifecycle.markFailed(spec, err, source);
       }
     }
   };
@@ -199,82 +211,164 @@ export async function createHost(options: HostOptions): Promise<Host> {
   for (const plugin of options.plugins ?? []) await loadOne(plugin, 'inline');
   for (const spec of options.pluginSpecs ?? []) await loadSpec(spec, 'cli');
 
-  const activeIds = (): string[] =>
-    loaded.filter((item) => item.state.state === 'active').map((item) => item.state.id);
-  harness.setPluginIds(activeIds());
+  harness.setPluginIds(lifecycle.activeIds());
 
-  const unloadAll = async (): Promise<void> => {
-    for (let index = loaded.length - 1; index >= 0; index--) {
-      const item = loaded[index];
-      if (!item || item.state.state !== 'active') continue;
-      try {
-        await item.plugin.dispose?.();
-      } catch (err) {
-        logger.warn(`插件 dispose 失败: ${item.state.id}`, { error: err });
+  async function attachStore(mode: 'startup' | 'refresh'): Promise<void> {
+    const registered = harness.registry.getStore();
+    const owner = harness.registry.getStoreOwner();
+    if (!registered) {
+      if (mode === 'startup' && config.store) {
+        logger.warn(`配置的 store 插件未注册 store: ${config.store}；使用内存会话，resume 不可用`);
       }
-      try {
-        await harness.revokePlugin(item.state.id);
-      } catch (err) {
-        logger.warn(`插件撤销失败: ${item.state.id}`, { error: err });
-      }
-      item.state.state = 'unloaded';
+      return;
     }
-    harness.setPluginIds([]);
-  };
-
-  const registeredStore: SessionStore | undefined = harness.registry.getStore();
-  const storeOwner = harness.registry.getStoreOwner();
-  let selectedStore: SessionStore | undefined;
-  if (registeredStore) {
     if (config.store === undefined) {
-      selectedStore = registeredStore;
-      logger.info(`自动选择会话存储: ${storeOwner ?? '<unknown>'}`);
-    } else if (storeOwner === config.store) {
-      selectedStore = registeredStore;
-    } else {
-      logger.warn(
-        `config.store=${config.store} 与注册 store 的插件 ${storeOwner ?? '<unknown>'} 不一致；使用内存会话`,
-      );
+      if (mode === 'startup') logger.info(`自动选择会话存储: ${owner ?? '<unknown>'}`);
+    } else if (owner !== config.store) {
+      if (mode === 'startup') {
+        logger.warn(
+          `config.store=${config.store} 与注册 store 的插件 ${owner ?? '<unknown>'} 不一致；使用内存会话`,
+        );
+      }
+      return;
     }
-  } else if (config.store) {
-    logger.warn(`配置的 store 插件未注册 store: ${config.store}；使用内存会话，resume 不可用`);
-  }
+    if (selectedStore === registered && persister) return;
 
-  if (selectedStore) {
+    selectedStore = registered;
     try {
-      await selectedStore.init();
+      await registered.init();
     } catch (err) {
-      await unloadAll();
-      throw new HostError('store_init_failed', `会话存储初始化失败: ${errorMessage(err)}`, {
-        cause: err,
-      });
+      selectedStore = undefined;
+      if (mode === 'startup') {
+        await lifecycle.unloadAll({ mode: 'abort', force: true });
+        throw new HostError('store_init_failed', `会话存储初始化失败: ${errorMessage(err)}`, {
+          cause: err,
+        });
+      }
+      logger.error(`会话存储重新初始化失败: ${errorMessage(err)}`);
+      return;
     }
-  }
-
-  const persister = selectedStore ? new EventPersister(selectedStore, logger) : undefined;
-  if (persister) {
-    harness.subscribe((event) => {
-      if (event.durable) persister.add(event);
+    persister = new EventPersister(registered, logger);
+    storeSubscription = harness.subscribe((event) => {
+      if (event.durable) persister?.add(event);
     });
   }
+
+  await attachStore('startup');
+
+  const activateFromActivation = async (id: string): Promise<PluginState> => {
+    const activation = activations.get(id);
+    if (!activation) {
+      throw new PluginLifecycleError(
+        'unknown_plugin',
+        `插件 ${id} 没有可用的装载来源（可能在首次装载时失败）`,
+      );
+    }
+    if (activation.kind === 'inline') {
+      return lifecycle.activate(activation.plugin, activation.source, {
+        ...pluginOptionsFor(id),
+        reuse: true,
+      });
+    }
+    try {
+      const module = await loadPluginModule(activation.spec, {
+        cwd: config.cwd,
+        harnessVersion,
+        logger,
+        cacheBust: true,
+      });
+      if (module.plugin.id !== id) {
+        return lifecycle.markFailed(
+          id,
+          new Error(`插件 id 在 reload 后变化: ${id} -> ${module.plugin.id}`),
+          activation.source,
+        );
+      }
+      return await lifecycle.activate(module.plugin, activation.source, {
+        ...pluginOptionsFor(id),
+        reuse: true,
+      });
+    } catch (err) {
+      if (err instanceof PluginSkippedError) {
+        return lifecycle.markSkipped(id, err.message, activation.source);
+      }
+      return lifecycle.markFailed(id, err, activation.source);
+    }
+  };
+
+  const enablePlugin = async (id: string): Promise<PluginState> => {
+    if (!activations.has(id)) {
+      throw new PluginLifecycleError('unknown_plugin', `未知插件: ${id}`);
+    }
+    const current = lifecycle.get(id);
+    if (current?.state === 'active') return current;
+    if (current?.state === 'loading' || current?.state === 'draining') {
+      throw new PluginLifecycleError('plugin_busy', `插件 ${id} 正在装载或卸载`);
+    }
+    const state = await activateFromActivation(id);
+    if (state.state === 'active') await attachStore('refresh');
+    return state;
+  };
+
+  const reloadPlugin = async (
+    id: string,
+    reloadOptions: ReloadPluginOptions = {},
+  ): Promise<PluginState> => {
+    if (!activations.has(id)) {
+      throw new PluginLifecycleError('unknown_plugin', `未知插件: ${id}`);
+    }
+    const current = lifecycle.get(id);
+    if (current?.state === 'loading' || current?.state === 'draining') {
+      throw new PluginLifecycleError('plugin_busy', `插件 ${id} 正在装载或卸载`);
+    }
+    if (current?.state === 'active') {
+      const turns = harness.activeTurnIds();
+      if (!reloadOptions.force && (turns.length > 0 || harness.operations.count(id) > 0)) {
+        throw new PluginLifecycleError(
+          'plugin_busy',
+          `插件 ${id} 在活跃 turn 中，reload 需要 force`,
+        );
+      }
+      if (reloadOptions.force) {
+        for (const turnId of turns) harness.cancelTurn(turnId);
+      }
+      await lifecycle.drain(id, {
+        mode: reloadOptions.force ? 'abort' : 'wait',
+        force: reloadOptions.force === true,
+        ...(reloadOptions.timeoutMs !== undefined
+          ? { timeoutMs: reloadOptions.timeoutMs }
+          : {}),
+      });
+    }
+    const state = await activateFromActivation(id);
+    if (state.state === 'active') await attachStore('refresh');
+    return state;
+  };
+
+  const trackSession = (handle: SessionHandle): SessionHandle => {
+    sessions.add(handle.id);
+    return handle;
+  };
 
   return {
     harness,
     config,
-    pluginStates: () => states.map((state) => ({ ...state })),
-    activePluginIds: activeIds,
+    pluginStates: () => lifecycle.states(),
+    activePluginIds: () => lifecycle.activeIds(),
     warnings: () => [...loadedConfig.warnings],
 
-    createSession(input) {
-      return harness.createSession({
-        cwd: input?.cwd ?? config.cwd,
-        model: input?.model ?? config.model,
-        ...(input?.id ? { id: input.id } : {}),
-      });
+    async createSession(input) {
+      return trackSession(
+        await harness.createSession({
+          cwd: input?.cwd ?? config.cwd,
+          model: input?.model ?? config.model,
+          ...(input?.id ? { id: input.id } : {}),
+        }),
+      );
     },
 
-    replaySession(events, fallback) {
-      return harness.replaySession(events, fallback);
+    async replaySession(events, fallback) {
+      return trackSession(await harness.replaySession(events, fallback));
     },
 
     async resumeSession(sessionId, opts = {}) {
@@ -282,15 +376,37 @@ export async function createHost(options: HostOptions): Promise<Host> {
         throw new HostError('store_unavailable', '会话存储不可用（未配置或未启用 store）');
       }
       const events = await selectedStore.load(sessionId);
-      return harness.replaySession(events, {
-        id: sessionId,
-        cwd: opts.cwd ?? config.cwd,
-        model: opts.model ?? config.model,
-      });
+      return trackSession(
+        await harness.replaySession(events, {
+          id: sessionId,
+          cwd: opts.cwd ?? config.cwd,
+          model: opts.model ?? config.model,
+        }),
+      );
     },
 
     async listSessions() {
       return selectedStore ? selectedStore.list() : [];
+    },
+
+    async drainPlugin(id, drainOptions) {
+      return lifecycle.drain(id, drainOptions);
+    },
+
+    async enablePlugin(id) {
+      return enablePlugin(id);
+    },
+
+    async disablePlugin(id, drainOptions) {
+      return lifecycle.drain(id, drainOptions);
+    },
+
+    async reloadPlugin(id, reloadOptions) {
+      return reloadPlugin(id, reloadOptions);
+    },
+
+    liveSessionIds() {
+      return [...sessions];
     },
 
     async flush() {
@@ -304,27 +420,13 @@ export async function createHost(options: HostOptions): Promise<Host> {
     async close() {
       if (closed) return;
       closed = true;
-      await persister?.close();
-      await unloadAll();
+      await detachStore();
+      await lifecycle.unloadAll({ mode: 'abort', force: true });
+      harness.setPluginIds([]);
     },
   };
 }
 
 function safeDirName(id: string): string {
   return id.replace(/[^A-Za-z0-9._-]+/g, '_');
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  if (ms <= 0) return promise;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} 超时（${ms}ms）`)), ms);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
 }

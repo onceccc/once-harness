@@ -3,6 +3,7 @@
 import type { EmitEvent } from './events.js';
 import type { ApprovalResponse, HookContext } from './hooks.js';
 import type { HookBus } from './hooks.js';
+import type { PluginOperations } from './operations.js';
 import type { Registry } from './registry.js';
 import { validateValue, type JsonSchema } from './schema.js';
 import type { Tool, ToolCall, ToolContext, ToolPreview, ToolResult, ToolSpec } from './tool.js';
@@ -38,6 +39,8 @@ export interface DispatchDeps {
   emit: EmitEvent;
   limits: Limits;
   approve: ApprovalHandler;
+  /** 省略时不做在途操作跟踪（直接调用 dispatchCalls 的测试场景）。 */
+  operations?: PluginOperations;
 }
 
 export interface ToolOutcome {
@@ -49,6 +52,7 @@ export interface ToolOutcome {
 interface ExecutablePlan {
   kind: 'tool';
   tool: Tool;
+  owner: string;
   spec: ToolSpec;
   call: ToolCall;
   readOnly: boolean;
@@ -153,14 +157,15 @@ async function planCall(deps: DispatchDeps, call: ToolCall, ctx: DispatchContext
       result: failure('tool_not_allowed', `工具 ${call.name} 不在本轮白名单内`),
     };
   }
-  const tool = deps.registry.resolveTool(call.name);
-  if (!tool) {
+  const resolved = deps.registry.resolveToolWithOwner(call.name);
+  if (!resolved) {
     return {
       kind: 'result',
       call,
       result: failure('tool_unavailable', `工具 ${call.name} 已卸载或不可用`),
     };
   }
+  const { tool } = resolved;
 
   const validation = validateInput(tool.inputSchema, call.input);
   if (validation) return { kind: 'result', call, result: validation };
@@ -210,6 +215,7 @@ async function planCall(deps: DispatchDeps, call: ToolCall, ctx: DispatchContext
   return {
     kind: 'tool',
     tool,
+    owner: resolved.owner,
     spec,
     call,
     readOnly: tool.annotations?.readOnly === true,
@@ -289,10 +295,13 @@ async function executeTool(
   ctx: DispatchContext,
 ): Promise<ToolResult> {
   if (ctx.signal.aborted) return failure('aborted', '工具调用已取消');
+  const operation = deps.operations?.begin(plan.owner, 'tool');
   const controller = new AbortController();
   let timedOut = false;
   const onAbort = (): void => controller.abort(ctx.signal.reason);
+  const onPluginAbort = (): void => controller.abort(operation?.signal.reason);
   ctx.signal.addEventListener('abort', onAbort, { once: true });
+  operation?.signal.addEventListener('abort', onPluginAbort, { once: true });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   if (deps.limits.toolTimeoutMs > 0) {
@@ -330,6 +339,9 @@ async function executeTool(
     if (timedOut) {
       return failure('tool_timeout', `工具 ${plan.call.name} 执行超时（${deps.limits.toolTimeoutMs}ms）`);
     }
+    if (operation?.signal.aborted) {
+      return failure('aborted', `工具 ${plan.call.name} 随插件卸载中止`);
+    }
     if (ctx.signal.aborted || isAbortError(err)) {
       return failure('aborted', '工具调用已取消');
     }
@@ -337,6 +349,8 @@ async function executeTool(
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     ctx.signal.removeEventListener('abort', onAbort);
+    operation?.signal.removeEventListener('abort', onPluginAbort);
+    operation?.end();
   }
 }
 

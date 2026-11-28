@@ -17,6 +17,7 @@
       "@once/plugin-context-budget": ["plugins/context-budget/src/index.ts"],
       "@once/host": ["packages/host/src/index.ts"],
       "@once/host/demo": ["packages/host/src/demo/index.ts"],
+      "@once/protocol": ["packages/protocol/src/index.ts"],
       "@once/platform": ["packages/platform/src/index.ts"]
     }
   },
