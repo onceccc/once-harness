@@ -1,8 +1,9 @@
 /** 协议服务入口：创建连接、推送宿主级 plugins.changed 通知。 */
 
-import type { Host } from '@once/host';
+import type { Host, Logger } from '@once/host';
 import { ProtocolConnection, type ServerIdentity } from './connection.js';
 import { notification, type JsonRpcNotification } from './jsonrpc.js';
+import { SessionHub } from './sessions.js';
 
 export const PROTOCOL_VERSION = 1;
 export const SERVER_NAME = 'once-harness';
@@ -11,6 +12,7 @@ export interface ProtocolServerOptions {
   serverName?: string;
   serverVersion?: string;
   protocolVersion?: number;
+  logger?: Logger;
 }
 
 export interface ProtocolServer {
@@ -30,6 +32,8 @@ export function createProtocolServer(
     version: options.serverVersion ?? '0.0.0',
     protocolVersion: options.protocolVersion ?? PROTOCOL_VERSION,
   };
+  const hub = new SessionHub(host, options.logger);
+  host.harness.setApprovalHandler(hub.approve);
   const notificationHandlers = new Set<(message: JsonRpcNotification) => void>();
   const unsubscribe = host.harness.subscribe((event) => {
     if (event.type !== 'plugins.changed') return;
@@ -55,7 +59,7 @@ export function createProtocolServer(
     protocolVersion: identity.protocolVersion,
     createConnection() {
       if (closed) throw new Error('协议服务已关闭');
-      return new ProtocolConnection(host, identity);
+      return new ProtocolConnection(host, identity, hub);
     },
     subscribeNotifications(handler) {
       notificationHandlers.add(handler);
@@ -65,6 +69,7 @@ export function createProtocolServer(
       if (closed) return;
       closed = true;
       unsubscribe();
+      hub.close();
       notificationHandlers.clear();
     },
   };

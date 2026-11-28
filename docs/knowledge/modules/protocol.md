@@ -4,9 +4,9 @@
 
 - 源码：`packages/protocol/src`
 - 公开入口：`@once/protocol`
-- 体量预算：≤ 1400 行（当前 1016 行）
+- 体量预算：≤ 1800 行（当前 1590 行）
 - 依赖：只依赖 `@once/host` 与 `ws`；**host / kernel 不得 import protocol**
-- 状态：**M2-03 / M2-04 已实现**：方法层、通知、WebSocket 守护进程与客户端；会话订阅与审批路由属于 M2-05
+- 状态：**M2-03 / M2-04 / M2-05 已实现**：方法层、通知、WS 守护进程/客户端、会话订阅与审批路由
 
 ---
 
@@ -19,8 +19,10 @@
 | `methods.ts` | `plugin.*` / `config.*` 分发与宿主错误映射 |
 | `server.ts` | `createProtocolServer(host)`、`plugins.changed` 通知扇出 |
 | `endpoint.ts` | `host.json`（0600）读写、陈旧 pid 检测、单写者保护 |
-| `ws.ts` | WebSocket 守护进程：127.0.0.1、token、Origin、连接管理 |
-| `client.ts` | WebSocket 客户端：连接、initialize、请求/响应与通知订阅 |
+| `peer.ts` | 传输无关的对端接口：通知 + 服务端请求（审批） |
+| `sessions.ts` | 会话注册、订阅快照、事件扇出、审批路由 |
+| `ws.ts` | WebSocket 守护进程：127.0.0.1、token、Origin、连接管理、服务端请求回包 |
+| `client.ts` | WebSocket 客户端：连接、请求/通知、服务端请求处理 |
 | `types.ts` | 客户端可见的结果类型（`PluginStatus`、`InitializeResult` 等） |
 
 ---
@@ -74,13 +76,22 @@ const response = await connection.handle({
 | `plugin.remove` | `{ id }` | **暂不支持**：`code: remove_not_supported`（M2-06） |
 | `config.get` | `{}` | `{ config }`；需要 admin（配置可能含已插值的机密） |
 | `config.set` | `{ key, value }` | **暂不支持**：`code: config_write_not_supported`（M2-06） |
+| `session.create` | `{ cwd? }` | `{ sessionId }` |
+| `session.resume` | `{ sessionId }` | `{ sessionId, messages, seq, model }` |
+| `session.list` | `{}` | `{ sessions }` |
+| `session.subscribe` | `{ sessionId }` | `{ snapshot, tools, model }`；快照含 `pendingApproval?` |
+| `session.unsubscribe` | `{ sessionId }` | `{}` |
+| `turn.submit` | `{ sessionId, input }` | `{ turnId }`；在 `turn.started` 后返回 |
+| `turn.cancel` | `{ turnId }` | `{}` |
+| `tools.list` | `{ sessionId? }` | `{ tools }` |
+| `command.invoke` | `{ sessionId, name, args? }` | `{ content?, submit? }` |
 
 说明：
 
 - `plugin.*` 直接调用宿主 `enablePlugin` / `disablePlugin` / `reloadPlugin`，因此完整继承 drain、活跃 turn 拒绝、store 特例与 `plugins.changed` 行为。
-- `session.*`、`turn.*`、`tools.list`、`command.invoke` 在 M2-04/M2-05 接入；未实现前返回 `method_not_found`（-32601）。
+- 会话只登记通过协议 `session.create` / `session.resume` 创建的句柄；未知会话返回 `invalid_params`，`data.code = unknown_session`。
 - `config.get` 比 architecture 更保守：当前也要求 admin，避免把插件配置中的机密暴露给只读客户端。
-- 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010），`data.code` 为 `unknown_plugin` / `plugin_busy` / `store_in_use` 等。
+- 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010）；宿主存储/初始化错误 → `host_error`（-32013），`data.code` 为 `store_unavailable` 等。
 
 ---
 
@@ -109,7 +120,38 @@ const response = await connection.handle({
 
 ---
 
-## 5. WebSocket 传输（M2-04）
+## 5. 会话订阅与审批路由（M2-05）
+
+### 订阅与事件
+
+- `session.create` / `session.resume` 把 `SessionHandle` 登记到 `SessionHub`。
+- `session.subscribe` 返回 `{ snapshot: { messages, status, seq, pendingApproval? }, tools, model }`；
+  之后的事件从 `seq + 1` 开始以 `event` 通知推送。
+- 只有订阅了该会话的连接收到事件；`session.unsubscribe` 立即停止推送。
+- 不补发断线期间的 transient delta；客户端用快照对齐已提交消息，再继续接收增量。
+- `turn.submit` 先订阅 `turn.started` 再启动 turn，取得 `turnId` 后立即返回；`turn.cancel` 直接调用内核取消。
+- `tools.list` 返回注册表当前工具；`command.invoke` 只允许用户触发，模型不能调用。
+
+### 审批
+
+```text
+kernel approve(req)
+  → SessionHub 找到订阅该会话且声明 approval 的客户端
+  → 向每个客户端发 approval.request（服务端 JSON-RPC 请求）
+  → 第一个合法响应获胜；其余收到 approval.cancelled
+  → 无客户端 / 全部断开 / 超时 / turn 取消 → 拒绝（kernel 回灌结构化错误）
+```
+
+- `approval.request` 的 `params` 与 `ApprovalRequest` 一致，另带 `requestId`（`approval-N`）。
+- 客户端用同一 JSON-RPC id 回包 `{ allowed, scope?, reason? }`；非法响应视为该客户端不可用。
+- 快照中的 `pendingApproval` 让断线/后订阅客户端接上同一逻辑审批；新订阅者会收到新的 `approval.request`。
+- 全部审批客户端断开时按拒绝处理；kernel 的 `approvalTimeoutMs` 同样由 Hub 兜底，避免请求悬挂。
+- `approval.cancelled` 携带 `{ requestId, reason }`；获胜客户端不收到该通知。
+- Hub 在 `createProtocolServer` 中通过 `harness.setApprovalHandler` 安装；没有协议客户端时默认拒绝。
+
+---
+
+## 6. WebSocket 传输（M2-04）
 
 ```ts
 const server = await createWsServer({
@@ -141,7 +183,7 @@ await client.close();
 
 ---
 
-## 6. 错误码
+## 7. 错误码
 
 | 名称 | 值 | 场景 |
 | --- | ---: | --- |
@@ -156,12 +198,14 @@ await client.close();
 | `pluginError` | -32010 | 宿主生命周期错误；`data.code` 细分 |
 | `unsupported` | -32011 | install/remove/config.set 暂未实现 |
 | `versionMismatch` | -32012 | `protocolVersion` 不匹配 |
+| `hostError` | -32013 | 宿主存储/初始化错误；`data.code` 细分 |
 
 ---
 
-## 7. 安全边界
+## 8. 安全边界
 
 - 只有声明 `admin` 的客户端可以启停/重载插件、写配置、安装/删除插件；只读客户端只能 `plugin.list`。
+- 审批只发给订阅该会话且声明 `approval` 的客户端；客户端只负责展示与回包，不做权限判定（判定在策略插件与内核）。
 - 协议层不执行代码、不读写安装目录；安装边界与 lockfile 在 M2-06 实现。
 - 错误消息可以包含插件 id、状态与宿主错误文本，但不得包含插件配置中的机密；`config.get` 因此要求 admin。
 - WS 握手校验随机 token 与 Origin；token 只存在于内存、启动输出与 0600 的 endpoint 文件，不写入会话日志。
@@ -169,7 +213,7 @@ await client.close();
 
 ---
 
-## 8. 测试
+## 9. 测试
 
 `packages/protocol/test/protocol.test.ts`（方法层）：
 
@@ -192,6 +236,19 @@ await client.close();
 | 错误/缺失 token 拒绝 |
 | 本机 Origin 允许、外部 Origin 拒绝 |
 | `plugins.changed` 推送 |
+| WS 审批请求 → 客户端响应 → turn 继续 |
 | 同一数据目录第二个宿主被拒绝 |
+
+`packages/protocol/test/sessions.test.ts`（订阅与审批）：
+
+| 覆盖 |
+| --- |
+| session.create/subscribe 快照、turn.submit 事件顺序与 seq |
+| session.unsubscribe 后不再推送 |
+| turn.cancel → aborted |
+| tools.list / command.invoke |
+| 多客户端审批首响获胜、其余 cancelled |
+| 无 approval 客户端 / 全部断开 → 拒绝且 turn 继续 |
+| 后订阅客户端从快照拿到 pendingApproval 并响应 |
 
 CLI `serve` / `attach` 由 `apps/cli/test/args.test.ts` 覆盖参数解析，并在本地做过真实子进程冒烟。双平台 CI 执行全部测试。

@@ -43,7 +43,8 @@ once --version | -v
 - `once attach <url>` **不启动内嵌宿主**，只作为协议客户端连接；token 可显式传入，否则读取 `host.json`。
 - attach 完成 `initialize`（admin 能力）后打印服务端/插件/能力快照，并持续打印 `plugins.changed`；Ctrl+C 退出。
 - 同一数据目录已有存活宿主时，`serve` 因 endpoint 锁或 store 写锁拒绝启动。
-- 会话提交、订阅与审批路由在 M2-05；当前 attach 只覆盖 initialize 与插件管理。
+- `serve` 的审批由协议 Hub 路由给订阅会话且声明 `approval` 的客户端；没有客户端时按拒绝处理。
+- 会话订阅、远程 turn 与审批路由已在协议层可用（M2-05）；CLI 的交互式远程会话/审批界面留到桌面客户端（M3）。
 
 ---
 

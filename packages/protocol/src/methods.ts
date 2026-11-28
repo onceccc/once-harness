@@ -1,11 +1,21 @@
 /** 方法分发：initialize 之外的所有协议方法。传输层不关心方法语义。 */
 
-import { PluginLifecycleError, type Host, type PluginState } from '@once/host';
+import {
+  HostError,
+  PluginLifecycleError,
+  type Host,
+  type PluginState,
+  type UserInput,
+} from '@once/host';
+import type { ProtocolConnection } from './connection.js';
 import { JsonRpcErrorCode, ProtocolError, isRecord } from './jsonrpc.js';
+import type { SessionHub } from './sessions.js';
 import type { CapabilitySnapshot, PluginActionResult, PluginListResult, PluginStatus } from './types.js';
 
 export interface MethodContext {
   readonly capabilities: ReadonlySet<string>;
+  readonly connection: ProtocolConnection;
+  readonly hub: SessionHub;
 }
 
 export async function dispatchMethod(
@@ -15,6 +25,45 @@ export async function dispatchMethod(
   ctx: MethodContext,
 ): Promise<unknown> {
   switch (method) {
+    case 'session.create': {
+      const value = paramsObject(params);
+      const cwd = optionalString(value['cwd'], 'params.cwd');
+      return ctx.hub.createSession(cwd !== undefined ? { cwd } : {});
+    }
+    case 'session.resume':
+      return ctx.hub.resumeSession(requireString(params, 'sessionId'));
+    case 'session.list':
+      return { sessions: await ctx.hub.listSessions() };
+    case 'session.subscribe':
+      return ctx.hub.subscribe(ctx.connection, requireString(params, 'sessionId'));
+    case 'session.unsubscribe':
+      ctx.hub.unsubscribe(ctx.connection, requireString(params, 'sessionId'));
+      return {};
+    case 'turn.submit': {
+      const value = paramsObject(params);
+      const sessionId = requireString(value, 'sessionId');
+      const input = parseInput(value['input']);
+      return ctx.hub.submitTurn(sessionId, input);
+    }
+    case 'turn.cancel': {
+      const turnId = requireString(params, 'turnId');
+      ctx.hub.cancelTurn(turnId);
+      return {};
+    }
+    case 'tools.list': {
+      const value = paramsObject(params);
+      if (value['sessionId'] !== undefined) {
+        optionalString(value['sessionId'], 'params.sessionId');
+      }
+      return { tools: ctx.hub.tools() };
+    }
+    case 'command.invoke': {
+      const value = paramsObject(params);
+      const sessionId = requireString(value, 'sessionId');
+      const name = requireString(value, 'name');
+      const args = optionalString(value['args'], 'params.args') ?? '';
+      return ctx.hub.invokeCommand(sessionId, name, args);
+    }
     case 'plugin.list':
       return pluginList(host);
     case 'plugin.enable':
@@ -110,12 +159,43 @@ function requireParams(params: unknown): Record<string, unknown> {
   return params;
 }
 
+function paramsObject(params: unknown): Record<string, unknown> {
+  if (params === undefined || params === null) return {};
+  return requireParams(params);
+}
+
 function requireId(params: unknown): string {
-  const value = requireParams(params)['id'];
+  return requireString(params, 'id');
+}
+
+function requireString(params: unknown, field: string): string {
+  const value = paramsObject(params)[field];
   if (typeof value !== 'string' || value.length === 0) {
-    throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params.id 必须是非空字符串');
+    throw new ProtocolError(
+      JsonRpcErrorCode.invalidParams,
+      `params.${field} 必须是非空字符串`,
+    );
   }
   return value;
+}
+
+function optionalString(value: unknown, name: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, `${name} 必须是字符串`);
+  }
+  return value;
+}
+
+function parseInput(value: unknown): UserInput {
+  if (typeof value === 'string' && value.length > 0) return { text: value };
+  if (isRecord(value) && typeof value['text'] === 'string' && value['text'].length > 0) {
+    return { text: value['text'] };
+  }
+  throw new ProtocolError(
+    JsonRpcErrorCode.invalidParams,
+    'params.input 必须是非空字符串或 { text }',
+  );
 }
 
 function parseDrainOptions(params: unknown): { mode?: 'wait' | 'abort'; timeoutMs?: number; force?: boolean } {
@@ -167,6 +247,9 @@ export function mapHostError(error: unknown): ProtocolError {
   if (error instanceof ProtocolError) return error;
   if (error instanceof PluginLifecycleError) {
     return new ProtocolError(JsonRpcErrorCode.pluginError, error.message, { code: error.code });
+  }
+  if (error instanceof HostError) {
+    return new ProtocolError(JsonRpcErrorCode.hostError, error.message, { code: error.code });
   }
   const message = error instanceof Error ? error.message : String(error);
   return new ProtocolError(JsonRpcErrorCode.internalError, message);

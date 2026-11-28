@@ -49,6 +49,7 @@ export const JsonRpcErrorCode = {
   pluginError: -32010,
   unsupported: -32011,
   versionMismatch: -32012,
+  hostError: -32013,
 } as const;
 
 export class ProtocolError extends Error {

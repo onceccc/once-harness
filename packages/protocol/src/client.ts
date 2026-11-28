@@ -18,6 +18,16 @@ export interface ProtocolClientOptions {
   origin?: string;
 }
 
+export interface ServerRequest {
+  id: string | number;
+  method: string;
+  params?: unknown;
+}
+
+export type ServerRequestHandler = (
+  request: ServerRequest,
+) => unknown | Promise<unknown>;
+
 export class ProtocolClientError extends Error {
   readonly code: number;
   readonly data?: unknown;
@@ -40,6 +50,7 @@ export class ProtocolClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly notificationHandlers = new Set<(message: JsonRpcNotification) => void>();
+  private readonly requestHandlers = new Set<ServerRequestHandler>();
   private result: InitializeResult | undefined;
   private closed = false;
 
@@ -144,6 +155,12 @@ export class ProtocolClient {
     return () => this.notificationHandlers.delete(handler);
   }
 
+  /** 响应服务端请求（如 approval.request）；第一个 handler 负责回包。 */
+  onRequest(handler: ServerRequestHandler): () => void {
+    this.requestHandlers.add(handler);
+    return () => this.requestHandlers.delete(handler);
+  }
+
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();
     this.closed = true;
@@ -187,7 +204,40 @@ export class ProtocolClient {
           // 通知消费者异常不能中断连接。
         }
       }
+      return;
     }
+    if (typeof method === 'string' && (typeof id === 'string' || typeof id === 'number')) {
+      void this.handleServerRequest({ id, method, params: record['params'] });
+    }
+  }
+
+  private async handleServerRequest(request: ServerRequest): Promise<void> {
+    const handler = [...this.requestHandlers][0];
+    if (!handler) {
+      this.sendMessage({
+        jsonrpc: JSONRPC_VERSION,
+        id: request.id,
+        error: { code: -32601, message: `客户端不支持 ${request.method}` },
+      });
+      return;
+    }
+    try {
+      const result = await handler(request);
+      this.sendMessage({ jsonrpc: JSONRPC_VERSION, id: request.id, result });
+    } catch (err) {
+      this.sendMessage({
+        jsonrpc: JSONRPC_VERSION,
+        id: request.id,
+        error: {
+          code: -32603,
+          message: err instanceof Error ? err.message : String(err),
+        },
+      });
+    }
+  }
+
+  private sendMessage(message: unknown): void {
+    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
   private settle(id: number, response: JsonRpcResponse): void {
