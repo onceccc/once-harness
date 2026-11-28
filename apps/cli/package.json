@@ -8,7 +8,12 @@
     "once": "./dist/main.js"
   },
   "dependencies": {
-    "@once/host": "0.0.0"
+    "@once/host": "0.0.0",
+    "@once/plugin-policy-default": "0.0.0",
+    "@once/plugin-prompt-default": "0.0.0",
+    "@once/plugin-store-jsonl": "0.0.0",
+    "@once/plugin-tools-fs": "0.0.0",
+    "@once/plugin-tools-shell": "0.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

@@ -186,6 +186,7 @@ interface ContextDraft {
   system: PromptSection[];
   messages: Message[];
   tools: ToolSpec[];
+  cwd?: string;   // 内核填充；提示词插件可展示工作目录
 }
 ```
 

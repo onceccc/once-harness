@@ -26,14 +26,15 @@
 ### 来源与优先级
 
 ```text
-内置默认值 < 用户 ~/.once/config.json < 项目 <cwd>/.once/config.json < CLI 覆盖
+内置默认值（HostOptions.defaults） < 用户 ~/.once/config.json < 项目 <cwd>/.once/config.json < CLI 覆盖
 ```
 
 `HostOptions`：
 
 ```ts
 const host = await createHost({
-  config: { model: 'mock/scripted' },     // CLI 覆盖（最高）
+  defaults: { model: 'mock/scripted', plugins: [...] }, // 发行版内置默认
+  config: { model: 'vendor/model' },       // CLI 覆盖（最高）
   configFiles: false,                     // 关闭文件；默认读取上面两个路径
   cwd: '/work',
   homeDir, env,                           // 可注入，测试用
@@ -58,12 +59,13 @@ const host = await createHost({
 
 ### 信任边界（M1）
 
+- 内置默认层由发行版/CLI 提供，可声明默认插件集与 store；用户配置的 `plugins` 会替换它。
 - **用户配置**可以声明插件包、本地路径、store、插件配置。
 - **项目配置**只能：
   - 把 `plugins` 收紧为用户已声明插件的子集（等于禁用其余插件）；
   - 在用户已声明的插件中选择 `store`；
   - 覆盖 `model`、`limits`、`defaultProviderId`。
-- 项目配置中的**新包名、本地路径、未声明 store 一律忽略并告警**。
+- “已声明插件”在无用户 `plugins` 时来自内置默认层；项目配置不能新增。项目配置中的**新包名、本地路径、未声明 store 一律忽略并告警**。
 - 项目配置的 `dataDir` / `cwd` 忽略并告警。
 - **M1 保守策略**：项目配置的 `pluginsConfig` 整体忽略并告警。原因：没有插件级“收紧 schema”时，项目可以通过配置放宽策略（例如把审批模式改为 allow）；等 M2-06 引入插件配置约束后再放开。
 - CLI 覆盖（`config`、`pluginSpecs`）受信任；`--plugin` 本地路径每次启动都需重新声明。
@@ -199,8 +201,8 @@ interface Host {
 
 ## 6. 当前限制
 
-- CLI 在 M1-10 暂时传 `configFiles: false`，避免演示发行版与真实配置混用；M1-11 接入文件配置与 `--plugin`。
 - 项目 `pluginsConfig` 被整体忽略（M1 保守策略，M2-06 细化）。
+- CLI 已接入文件配置、`--plugin`、`--no-config` 与 `--data-dir`；默认发行版通过 `defaults` 层提供。
 - 只支持一个活跃 store；多 store 选择/冲突检测在 M2。
 - npm 安装、lockfile、`plugin add/remove`、运行中 reload 属于 M2。
 - 对象插件（`HostOptions.plugins`）不需要 manifest，仅用于测试与内嵌发行版；通过配置装载的插件必须带 manifest。

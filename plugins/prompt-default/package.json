@@ -1,0 +1,26 @@
+{
+  "name": "@once/plugin-prompt-default",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "默认提示词：系统段、工作目录、平台与工具使用约束",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/platform": "0.0.0",
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

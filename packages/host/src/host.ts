@@ -33,6 +33,8 @@ export interface HostOptions {
   config?: HostConfigInput;
   /** 默认读取 ~/.once/config.json 与 <cwd>/.once/config.json；false 关闭。 */
   configFiles?: false | ConfigFilePaths;
+  /** 发行版内置默认层（最低优先级）。 */
+  defaults?: HostConfigInput;
   cwd?: string;
   homeDir?: string;
   env?: NodeJS.ProcessEnv;
@@ -95,6 +97,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const loadedConfig = await loadHostConfig({
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.config ? { overrides: options.config } : {}),
+    ...(options.defaults ? { defaults: options.defaults } : {}),
     ...(options.configFiles !== undefined ? { files: options.configFiles } : {}),
     ...(options.homeDir ? { homeDir: options.homeDir } : {}),
     ...(options.env ? { env: options.env } : {}),

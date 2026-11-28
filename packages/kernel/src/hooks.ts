@@ -20,6 +20,7 @@ export interface ContextDraft {
   system: PromptSection[];
   messages: Message[];
   tools: ToolSpec[];
+  cwd?: string;
 }
 
 export interface HookMap {

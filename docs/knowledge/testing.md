@@ -66,6 +66,7 @@ plugins/store-jsonl/test/store.test.ts  JSONL 存储、锁、崩溃恢复
 plugins/tools-fs/test/tools-fs.test.ts    文件工具、路径防护、EOL/BOM、glob/grep
 plugins/tools-shell/test/tools-shell.test.ts Shell 真实执行、UTF-8、退出码、超时、cwd
 plugins/policy-default/test/policy.test.ts  策略模式、高危命令、会话授权
+plugins/prompt-default/test/prompt.test.ts  系统段、cwd/平台、可移除
 ```
 
 ---
@@ -176,6 +177,16 @@ Windows 重点检查：
 | durable 落盘、flush、resume、继续对话 | `host-store.test.ts` |
 | 双写者拒绝、store 不一致退化 | 同上 |
 | setup 隔离、审批桥、close 顺序 | `host.test.ts` |
+
+### M1-07 默认提示词 / M1-11 CLI
+
+| 验收点 | 测试 |
+| --- | --- |
+| 系统段、cwd、平台注入且不进入消息历史 | `plugins/prompt-default/test/prompt.test.ts` |
+| 移除提示词插件后循环正常 | 同上 |
+| CLI 参数（chat/run/session/list/resume/plugin/data-dir） | `apps/cli/test/args.test.ts` |
+| 默认发行版 + 真实 store 闭环 | `scripts/smoke-cli.mjs` |
+| session list / resume 继续对话 | 同上 |
 
 ### M1-05 Shell 工具 / M1-06 默认策略
 

@@ -371,6 +371,7 @@ export interface ContextDraft {
   system: PromptSection[];
   messages: Message[];
   tools: ToolSpec[];             // 插件可按 turn 过滤可用工具
+  cwd?: string;                  // 内核填充，供提示词插件展示工作目录
 }
 ```
 

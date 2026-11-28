@@ -245,6 +245,7 @@ export class Session {
   buildContextDraft(tools: readonly ToolSpec[]): ContextDraft {
     return {
       system: [],
+      cwd: this.cwd,
       messages: this.messages.map(cloneMessage),
       tools: tools.map((tool) => ({
         ...tool,

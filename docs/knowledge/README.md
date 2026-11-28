@@ -46,6 +46,7 @@
 | [modules/tools-fs.md](modules/tools-fs.md) | 文件工具：read/write/edit/glob/grep、路径防护、EOL/BOM、diff preview | `plugins/tools-fs` |
 | [modules/tools-shell.md](modules/tools-shell.md) | Shell 工具：探测、UTF-8、退出码、超时与进程树终止 | `plugins/tools-shell` |
 | [modules/policy-default.md](modules/policy-default.md) | 默认策略：ask/allow/deny、高危拒绝、按会话授权 | `plugins/policy-default` |
+| [modules/prompt-default.md](modules/prompt-default.md) | 默认提示词：系统段、工作目录、平台、可移除性 | `plugins/prompt-default` |
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
@@ -62,6 +63,7 @@
 - `@once/plugin-tools-fs` → [modules/tools-fs.md](modules/tools-fs.md)
 - `@once/plugin-tools-shell` → [modules/tools-shell.md](modules/tools-shell.md)
 - `@once/plugin-policy-default` → [modules/policy-default.md](modules/policy-default.md)
+- `@once/plugin-prompt-default` → [modules/prompt-default.md](modules/prompt-default.md)
 
 ---
 

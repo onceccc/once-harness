@@ -209,3 +209,55 @@ async function withTemp(run: (root: string) => Promise<void>): Promise<void> {
     await rm(root, { recursive: true, force: true });
   }
 }
+
+test('defaults 为最低优先级；用户 plugins 覆盖 defaults.plugins', async () => {
+  await withTemp(async (root) => {
+    const user = join(root, 'user.json');
+    const project = join(root, 'project.json');
+    await writeConfig(user, {
+      model: 'user/model',
+      plugins: ['u1', 'u2'],
+      store: 'u1',
+      limits: { maxSteps: 5 },
+      pluginsConfig: { u1: { b: 2 } },
+    });
+    await writeConfig(project, { plugins: ['u1'], limits: { toolTimeoutMs: 100 } });
+
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: {},
+      files: { user, project },
+      defaults: {
+        model: 'default/model',
+        plugins: ['d1', 'd2'],
+        store: 'd2',
+        limits: { maxSteps: 9 },
+        pluginsConfig: { d1: { a: 1 } },
+      },
+      overrides: { model: 'cli/model', dataDir: root },
+    });
+
+    assert.deepEqual(loaded.config.plugins, ['u1']);
+    assert.equal(loaded.config.store, 'u1');
+    assert.equal(loaded.config.model, 'cli/model');
+    assert.deepEqual(loaded.config.limits, { maxSteps: 5, toolTimeoutMs: 100 });
+    assert.deepEqual(loaded.config.pluginsConfig, { d1: { a: 1 }, u1: { b: 2 } });
+    assert.equal(loaded.config.dataDir, root);
+  });
+});
+
+test('没有用户配置时 defaults 提供发行版默认插件集', async () => {
+  await withTemp(async (root) => {
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: {},
+      files: false,
+      defaults: { model: 'default/model', plugins: ['d1', 'd2'], store: 'd2' },
+    });
+    assert.deepEqual(loaded.config.plugins, ['d1', 'd2']);
+    assert.equal(loaded.config.store, 'd2');
+    assert.equal(loaded.config.model, 'default/model');
+  });
+});

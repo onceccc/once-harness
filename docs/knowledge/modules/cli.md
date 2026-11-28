@@ -1,131 +1,127 @@
 # CLI 模块（`@once/cli`）
 
-CLI 是 M0 的协议客户端与宿主入口：创建宿主、提交输入、渲染事件、响应审批。它不包含业务逻辑；权限、工具、模型全部来自插件。
+CLI 是宿主入口与协议客户端：加载配置、装配默认发行版、提交 turn、渲染事件、响应审批、列出/恢复会话。
 
 - 源码：`apps/cli/src`
 - 入口：`dist/main.js`（`once` bin）
-- 预算：≤ 800 行，只使用 `node:*` 与 workspace 包
-- 当前命令面：`chat` / `run`；M2 加入 `serve` / `attach` / `plugin` / `session`
+- 体量预算：≤ 800 行（当前 471 行）
+- 状态：**M1-11 已实现**；`serve` / `attach` / `plugin` 命令属于 M2
 
 ---
 
-## 1. 命令与参数
+## 1. 命令与选项
 
 ```text
-once chat [--yes] [--model <id>] [--cwd <path>]
-once run "<task>" [--yes] [--model <id>] [--cwd <path>]
+once chat [options]
+once run "<task>" [options]
+once session list [options]
+once session resume <id> ["<task>"] [options]
 once --help | -h
 once --version | -v
 ```
 
 | 选项 | 作用 |
 | --- | --- |
-| `--yes` / `-y` | 非交互：把演示策略切到 `allow`。**不是内核旁路**，仍会产生 `tool.decided` |
-| `--model <id>` | 覆盖模型，格式 `<providerId>/<modelId>`；默认 `mock/scripted` |
-| `--cwd <path>` | 会话工作目录；默认当前目录 |
-| `--model=value` / `--cwd=value` | 等号形式等价 |
+| `--yes` / `-y` | 默认策略切到 `allow`；高危命令与 destructive 仍拒绝，内核无旁路 |
+| `--model <id>` | 覆盖模型，默认 `mock/scripted` |
+| `--cwd <path>` | 工作目录，默认当前目录 |
+| `--data-dir <path>` | 数据目录，默认 `~/.once` |
+| `--session <id>` | 新建会话使用指定 id（便于脚本化） |
+| `--plugin <path>` | 额外本地插件，可重复；参与 manifest 校验 |
+| `--no-config` | 不读取 `~/.once/config.json` 与 `<cwd>/.once/config.json` |
+| `--model=value` 等 | 等号形式等价 |
 
-`run` 的多个位置参数会合并为任务文本；`chat` 不接受额外位置参数。
+`run` 的多个位置参数合并为任务文本；`session resume` 的第三个及之后参数合并为可选任务文本。
 
 ---
 
-## 2. 运行流程
+## 2. 默认发行版
+
+CLI 通过 `HostOptions.defaults` 提供内置默认层（低于用户配置）：
+
+```ts
+{
+  model: 'mock/scripted',
+  plugins: [
+    '@once/plugin-prompt-default',
+    '@once/plugin-tools-fs',
+    '@once/plugin-tools-shell',
+    '@once/plugin-policy-default',
+    '@once/plugin-store-jsonl',
+  ],
+  store: '@once/plugin-store-jsonl',
+  pluginsConfig: { '@once/plugin-policy-default': { mode: 'ask' } },
+}
+```
+
+- 插件通过宿主 ESM 装载，校验 `package.json.harness`。
+- 额外以内联对象装载 mock Provider 与演示工具（`echo` / `demo_write`），因为真实 Provider 属于 M1-02 / M1-03。
+- 用户配置的 `plugins` 会替换默认插件集；项目配置只能收紧。
+- `--yes` 只覆盖策略插件 mode；`--plugin` 以显式 CLI 路径传入。
+- 会话持久化到 `<data-dir>/sessions`；store 锁冲突时 CLI 启动失败并提示。
+
+---
+
+## 3. 运行流程
 
 ```text
 parseArgs
-  └─ createHost({ config, plugins: createMemoryDistribution(), approve, onEvent })
-       └─ createSession()
-            ├─ run: 执行一次 turn，按 reason 设置退出码
-            └─ chat: readline 循环，每行提交一次 turn，exit/quit 退出
+  → createHost({ defaults, config: CLI 覆盖, configFiles, plugins: [mock, demo tools], pluginSpecs, approve, onEvent })
+       → createSession / resumeSession
+            → chat / run / session list / session resume
 ```
 
-- `SIGINT`：有活跃 turn → `session.cancel()`；空闲 → 关闭宿主并以 130 退出。
-- `--yes` 同时把 `pluginsConfig['@once/plugin-demo-policy'].mode` 设为 `allow`，保证配置优先级可见。
-- 退出码：
-
-| 码 | 含义 |
-| ---: | --- |
-| 0 | turn 以 `stop` 结束 |
-| 1 | turn 以 `error` 结束，或启动异常 |
-| 2 | 参数错误（打印帮助） |
-| 130 | 用户取消（aborted 或 SIGINT） |
+- 配置默认启用：用户 `~/.once/config.json` < 项目 `.once/config.json` < CLI 覆盖。
+- `--no-config` 用于脚本/冒烟与隔离环境。
+- `SIGINT`：有活跃 turn → cancel；空闲 → 关闭宿主，退出码 130。
+- 每次退出都 `host.close()`：先 flush 事件，再卸载插件（store 释放锁）。
 
 ---
 
-## 3. 审批交互
-
-由 `approval.ts` 实现，只在 `interactive`（默认 stdin 是 TTY）时询问；非交互且没有 `--yes` 时直接拒绝。
+## 4. 会话列表与恢复
 
 ```text
-⚠ 审批请求: 修改 demo.txt
-  写入 12 字符
-  --- a/demo.txt
-  +++ b/demo.txt
-  +hello
-  风险: medium
-允许执行？[y] 本次 / [s] 本会话 / [N] 拒绝:
+$ once session list
+ID              UPDATED                     MODEL              CWD
+sess-1          2026-11-29T...Z             mock/scripted      /work
 ```
 
-- `y` → `{ allowed: true, scope: 'once' }`
-- `s` → `{ allowed: true, scope: 'session' }`，策略插件收到 `approval.resolved` 后记住该工具
-- 其它 → 拒绝，模型收到 `[permission_denied] 用户拒绝`
-- 审批输入被关闭/异常 → 拒绝，不挂住循环
-
-审批展示只读取 `ToolSpec` / `ToolPreview`；不要在这里做策略判断。
-
----
-
-## 4. 渲染器
-
-`renderer.ts` 只消费事件：
-
-| 事件 | 输出 |
-| --- | --- |
-| `text.delta` | 原样流式输出 |
-| `tool_call.start` | `⚙ <tool>` |
-| `tool.completed` | `✓/✗ <tool>: <单行摘要>`，默认截断 400 字符 |
-| `message.committed` | 若流式 delta 已输出则不重复；否则补打文本 |
-| `turn.finished` | 换行；error 打印错误；aborted / max_steps 打印原因 |
-| `reasoning.delta` | 忽略（M1 可做折叠展示） |
-| 其它 | 忽略 |
-
-所有输出走 stdout；宿主日志走 stderr，避免污染。
+- 需要可用 store；否则明确报错并退出 1。
+- `once session resume <id>` 打印最近 12 条消息摘要（省略更早消息）后进入 chat。
+- `once session resume <id> "<task>"` 打印历史后执行一次 turn 并退出，便于脚本化验证。
+- 恢复使用 `store.load` → `harness.replaySession`：内核折叠事件、修复半截 turn，seq 继续递增。
+- 默认沿用 `session.created` 的 model，可用 `--model` 覆盖。
 
 ---
 
-## 5. 演示行为
+## 5. 审批与渲染
 
-默认使用 `createMemoryDistribution()` 与 `mock/scripted`：
+- 审批走 `createTerminalApprover`：`y` 本次 / `s` 本会话 / 其它拒绝；非 TTY 直接拒绝。
+- 写工具 `preview()` 提供统一 diff，审批界面逐行展示。
+- 渲染器消费事件：`text.delta` 流式文本；`tool_call.start` / `tool.completed` 工具卡片；`turn.finished` 原因与错误。
+- stdout 只输出渲染与命令结果；宿主日志走 stderr。
 
-```bash
-npm run build
-node apps/cli/dist/main.js run "hello" --yes
-#  ⚙ echo
-#    ✓ echo: hello
-#  已完成工具调用。结果：hello
-
-node apps/cli/dist/main.js run "write: demo content" --yes
-#  ⚙ demo_write
-#    ✓ demo_write: 已模拟写入 demo.txt：demo content（演示工具不落盘）
-```
-
-不加 `--yes` 时，`write:` 会触发终端审批；`hello` 走 echo（只读）不询问。
+退出码：0 stop / 1 error / 2 参数错误 / 130 取消。
 
 ---
 
-## 6. 冒烟与测试
+## 6. 测试
 
-- `scripts/smoke-cli.mjs`：真实子进程跑两条路径（echo 闭环、`--yes` 写入放行），断言退出码与关键输出。
-- `apps/cli/test/args.test.ts`：参数解析、帮助/版本、非法输入。
-- `npm run verify` 已包含 build + smoke。
+- `apps/cli/test/args.test.ts`（7 个）：命令、选项、插件重复、session 子命令、非法输入。
+- `scripts/smoke-cli.mjs`（真实子进程 + 临时数据目录）：
+  1. `run hello` 闭环；
+  2. `--yes` 写入放行；
+  3. `session list` 能看到会话；
+  4. `session resume <id> "hello again"` 恢复历史并继续对话。
 
-跨平台注意：不要在脚本里硬编码 `/bin/sh`；冒烟通过 `process.execPath` 启动 Node，避免 shell 差异。Windows 控制台编码由 Node 的 UTF-8 stdout 处理，M1 引入真实进程工具后再验证 GBK 场景。
+双平台 CI 执行；`--no-config --data-dir <temp>` 保证不读取用户配置、不污染真实数据目录。
 
 ---
 
-## 7. M0 限制与后续
+## 7. M1 限制
 
-- 没有 `session list/resume`、`plugin ...`、`serve`、`attach`（M2）。
-- 没有持久化：退出即丢失会话；M1-09 接入 JSONL store 后补恢复体验。
-- 所有业务动作目前通过宿主对象调用；M2 改为 JSON-RPC 后，CLI 变为纯协议客户端，审批与事件路径保持不变。
-- 桌面端不复用本 CLI 的渲染器，而是按同一协议实现自己的客户端（M3）。
+- Provider 仍是脚本化 mock；无法真正编码。真实 Provider 在 M1-02 / M1-03。
+- 默认插件里的文件/Shell 工具已装载，但 mock Provider 只调用 `echo` / `demo_write`；真实工具驱动在 M1-12 端到端。
+- `serve` / `attach` / `json-rpc` / `plugin` 管理命令属于 M2。
+- 不支持在 chat 中切换 model/插件；修改配置后需重启（M2 reload）。
+- 桌面客户端不复用本 CLI 渲染器（M3）。

@@ -40,6 +40,8 @@ export interface ConfigFilePaths {
 
 export interface LoadHostConfigOptions {
   cwd?: string;
+  /** 内置默认层（低于用户配置），用于发行版默认插件集。 */
+  defaults?: HostConfigInput;
   overrides?: HostConfigInput;
   files?: false | ConfigFilePaths;
   homeDir?: string;
@@ -90,11 +92,14 @@ export async function loadHostConfig(options: LoadHostConfigOptions = {}): Promi
 
   const user = userRaw?.layer;
   const project = projectRaw?.layer;
+  const defaults = options.defaults
+    ? validateLayer(interpolate(options.defaults, env, '<defaults>'), '<defaults>')
+    : undefined;
   const overrides = options.overrides
     ? validateLayer(interpolate(options.overrides, env, '<overrides>'), '<overrides>')
     : undefined;
 
-  const declaredPlugins = dedupe(user?.plugins ?? []);
+  const declaredPlugins = dedupe(user?.plugins ?? defaults?.plugins ?? []);
   const declared = new Set(declaredPlugins);
 
   let plugins = [...declaredPlugins];
@@ -120,17 +125,22 @@ export async function loadHostConfig(options: LoadHostConfigOptions = {}): Promi
   if (project?.dataDir) warnings.push('项目配置忽略 dataDir');
   if (project?.cwd) warnings.push('项目配置忽略 cwd');
 
-  let store = user?.store;
+  let store = user?.store ?? defaults?.store;
   if (project?.store !== undefined) {
     if (declared.has(project.store)) store = project.store;
     else warnings.push(`项目配置忽略未声明的 store: ${project.store}`);
   }
 
-  let model = project?.model ?? user?.model;
-  let defaultProviderId = project?.defaultProviderId ?? user?.defaultProviderId;
-  let limits = { ...(user?.limits ?? {}), ...(project?.limits ?? {}) };
-  let pluginsConfig = mergePluginsConfig(user?.pluginsConfig, undefined);
-  let dataDir = user?.dataDir;
+  let model = project?.model ?? user?.model ?? defaults?.model;
+  let defaultProviderId =
+    project?.defaultProviderId ?? user?.defaultProviderId ?? defaults?.defaultProviderId;
+  let limits = {
+    ...(defaults?.limits ?? {}),
+    ...(user?.limits ?? {}),
+    ...(project?.limits ?? {}),
+  };
+  let pluginsConfig = mergePluginsConfig(defaults?.pluginsConfig, user?.pluginsConfig);
+  let dataDir = user?.dataDir ?? defaults?.dataDir;
 
   if (overrides) {
     if (overrides.plugins !== undefined) plugins = dedupe(overrides.plugins);

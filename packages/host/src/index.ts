@@ -20,6 +20,7 @@ export type {
   Plugin,
   Provider,
   SessionHandle,
+  SessionSummary,
   SessionView,
   Tool,
   ToolResult,
