@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2-01/M2-02/M2-03 已实现（本地全绿，待双平台 CI） |
+| 当前阶段 | M2-01/M2-02/M2-03 已完成并通过双平台 CI |
 | 下一阶段 | M2-04 WS 守护进程与 attach |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -85,9 +85,9 @@
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
-| M2-01 | 插件生命周期与 drain | 🟡 | 状态机、setup/dispose 超时、迟到注册隔离、在途 tool/provider/command/hook 计数、drain wait/abort、store flush/force、`plugins.changed`；13 个新测试；本地 `npm run verify` 全部通过，待双平台 CI |
-| M2-02 | 热启停与 reload | 🟡 | `enablePlugin`/`disablePlugin`/`reloadPlugin`、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload；7 个新测试；本地 `npm run verify` 全部通过，待双平台 CI |
-| M2-03 | 插件管理协议 | 🟡 | 新增 `@once/protocol`：JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误；7 个测试；本地全绿，待双平台 CI |
+| M2-01 | 插件生命周期与 drain | ✅ | 状态机、setup/dispose 超时、迟到注册隔离、在途 tool/provider/command/hook 计数、drain wait/abort、store flush/force、`plugins.changed`；13 个新测试；[CI run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) 双平台通过 |
+| M2-02 | 热启停与 reload | ✅ | `enablePlugin`/`disablePlugin`/`reloadPlugin`、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload；7 个新测试；[CI run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) 双平台通过 |
+| M2-03 | 插件管理协议 | ✅ | 新增 `@once/protocol`：JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误；7 个测试；[CI run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) 双平台通过 |
 | M2-04 | WS 守护进程与 attach | ⬜ | — |
 | M2-05 | 会话订阅与审批路由 | ⬜ | — |
 | M2-06 | 配置信任与安装边界 | ⬜ | — |
@@ -117,6 +117,7 @@
 | GitHub Actions [run 46170868154](https://github.com/onceccc/once-harness/actions/runs/46170868154) | ✅ M1-10 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46173216343](https://github.com/onceccc/once-harness/actions/runs/46173216343) | ✅ M1-07/M1-11 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780) | ✅ Provider/预算/端到端双平台 `npm run verify` 通过（macOS 20s、Windows 55s） |
+| GitHub Actions [run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) | ✅ M2-01..M2-03 双平台 `npm run verify` 通过（macOS 18s、Windows 1m15s） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -295,6 +296,7 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M2-01 插件生命周期与 drain | `knowledge/modules/kernel.md`、`host.md`、`plugin-development.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M2-02 热启停与 reload | `knowledge/modules/kernel.md`、`host.md`、`plugin-development.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M2-03 协议包与插件管理 | 新增 `knowledge/modules/protocol.md`；`README.md`、`overview.md`、`host.md`、`testing.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M2-01..M2-03 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -319,3 +321,4 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M2-01 插件生命周期与 drain（状态机、在途操作、wait/abort、dispose 超时、store force、`plugins.changed`），新增 13 个测试；本地 `npm run verify` 全绿，待双平台 CI。
 - **2026-11-29**：完成 M2-02 热启停与 reload（enable/disable/reload、活跃 turn force、ESM mtime 刷新、store reload），新增 7 个测试；本地 178 个测试全绿。
 - **2026-11-29**：新增 `@once/protocol` 并完成 M2-03 插件管理协议（initialize/admin、plugin.*、通知、错误码），新增 7 个测试；本地 185 个测试全绿。
+- **2026-11-29**：M2-01..M2-03 双平台 CI 通过（[run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685)），三项状态转为 ✅。
