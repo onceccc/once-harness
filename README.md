@@ -8,12 +8,13 @@
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 157 个测试 + CLI 冒烟
+npm run verify                       # typecheck + 门禁 + 158 个测试 + CLI 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
 # 真实模型验收（可选，需要 API key）：
 ANTHROPIC_API_KEY=... npm run smoke:real
+DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
 ```
 
 ## 文档

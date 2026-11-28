@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHarness, silentLogger } from '@once/plugin-sdk';
 import type { ChatRequest, Provider, ProviderEvent } from '@once/plugin-sdk';
 import openaiPlugin, {
+  buildOpenAIRequest,
   createOpenAIProvider,
   OPENAI_PROVIDER_ID,
 } from '@once/plugin-provider-openai';
@@ -186,6 +187,13 @@ test('请求翻译：system 合并、assistant tool_calls、tool 角色', async 
     type: 'object',
     properties: { path: { type: 'string' } },
   });
+});
+
+test('includeUsage=false 时省略 stream_options（兼容部分网关）', () => {
+  const body = buildOpenAIRequest(request(), 100, false);
+  assert.equal('stream_options' in body, false);
+  const withUsage = buildOpenAIRequest(request(), 100, true);
+  assert.deepEqual(withUsage.stream_options, { include_usage: true });
 });
 
 test('HTTP 错误映射且不泄露 key', async () => {

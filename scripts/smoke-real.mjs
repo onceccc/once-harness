@@ -27,20 +27,34 @@ const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const cliArgs = process.argv.slice(2);
 const providerArg = flag('--provider');
 const modelArg = flag('--model');
+const baseUrlArg = flag('--base-url');
 
 const provider =
   providerArg ??
-  (process.env.ANTHROPIC_API_KEY ? 'anthropic' : process.env.OPENAI_API_KEY ? 'openai' : undefined);
-if (provider !== 'anthropic' && provider !== 'openai') {
-  console.error('需要 --provider anthropic|openai，或设置 ANTHROPIC_API_KEY / OPENAI_API_KEY');
+  (process.env.ANTHROPIC_API_KEY
+    ? 'anthropic'
+    : process.env.OPENAI_API_KEY
+      ? 'openai'
+      : process.env.DEEPSEEK_API_KEY
+        ? 'deepseek'
+        : undefined);
+if (provider !== 'anthropic' && provider !== 'openai' && provider !== 'deepseek') {
+  console.error(
+    '需要 --provider anthropic|openai|deepseek，或设置 ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY',
+  );
   process.exit(2);
 }
-if (provider === 'anthropic' && !process.env.ANTHROPIC_API_KEY) {
-  console.error('缺少 ANTHROPIC_API_KEY');
-  process.exit(2);
-}
-if (provider === 'openai' && !process.env.OPENAI_API_KEY) {
-  console.error('缺少 OPENAI_API_KEY');
+
+const apiKey =
+  provider === 'anthropic'
+    ? process.env.ANTHROPIC_API_KEY
+    : provider === 'openai'
+      ? process.env.OPENAI_API_KEY
+      : process.env.DEEPSEEK_API_KEY;
+if (!apiKey) {
+  console.error(
+    `缺少 ${provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : provider === 'openai' ? 'OPENAI_API_KEY' : 'DEEPSEEK_API_KEY'}`,
+  );
   process.exit(2);
 }
 if (!existsSync(join(rootDir, 'apps/cli/dist/main.js'))) {
@@ -48,8 +62,14 @@ if (!existsSync(join(rootDir, 'apps/cli/dist/main.js'))) {
   process.exit(2);
 }
 
-const model =
-  modelArg ?? (provider === 'anthropic' ? 'anthropic/claude-sonnet-5-5' : 'openai/gpt-4.1');
+const defaultModel =
+  provider === 'anthropic'
+    ? 'anthropic/claude-sonnet-5-5'
+    : provider === 'deepseek'
+      ? 'openai/deepseek-chat'
+      : 'openai/gpt-4.1';
+const model = modelArg ?? defaultModel;
+const baseUrl = baseUrlArg ?? (provider === 'deepseek' ? 'https://api.deepseek.com' : undefined);
 const providerPlugin = provider === 'anthropic' ? anthropicPlugin : openaiPlugin;
 
 const workspace = await mkdtemp(join(tmpdir(), 'once-real-'));
@@ -75,7 +95,14 @@ try {
       dataDir: workspace,
       store: storePlugin.id,
       limits: { maxSteps: 20 },
-      pluginsConfig: { [policyPlugin.id]: { mode: 'allow' } },
+      pluginsConfig: {
+        [policyPlugin.id]: { mode: 'allow' },
+        [providerPlugin.id]: {
+          apiKey,
+          ...(baseUrl ? { baseUrl } : {}),
+          ...(provider === 'deepseek' ? { includeUsage: false } : {}),
+        },
+      },
     },
     configFiles: false,
     plugins: [
@@ -122,6 +149,7 @@ try {
 
   console.log('\n--- 验收 ---');
   console.log(`模型: ${model}`);
+  console.log(`provider: ${provider}${baseUrl ? ` @ ${baseUrl}` : ''}`);
   console.log(`turn: ${result.reason}`);
   console.log(`使用工具: ${[...usedTools].join(', ') || '(none)'}`);
   console.log(`value 已更新: ${/value = 2/.test(finalSource)}`);

@@ -129,6 +129,7 @@ console.log(events.map((event) => event.type));
 ```bash
 ANTHROPIC_API_KEY=... npm run smoke:real
 OPENAI_API_KEY=... npm run smoke:real -- --provider openai
+DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
 npm run smoke:real -- --model anthropic/claude-opus-5-5
 ```
 
@@ -145,6 +146,7 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - 会向所选模型厂商发送工作区内容；仅在确认后运行。
 - 策略使用 `allow`（高危命令仍拒绝），因此不需要交互审批。
 - 数据目录是临时目录，结束后删除；不读取用户配置（`configFiles: false`）。
+- DeepSeek 使用 OpenAI 兼容 Provider：默认 `openai/deepseek-chat`，baseUrl `https://api.deepseek.com`，并关闭 `stream_options` 以兼容网关。
 - 无密钥时脚本以退出码 2 提前终止，不会发起请求。
 
 ## 9. M0/M1 能力提醒

@@ -18,6 +18,8 @@ export interface OpenAIProviderOptions {
   models?: ModelInfo[];
   fetchImpl?: typeof fetch;
   headers?: Readonly<Record<string, string>>;
+  /** 部分兼容网关不支持 stream_options.include_usage；默认 true。 */
+  includeUsage?: boolean;
 }
 
 export const OPENAI_PROVIDER_ID = 'openai';
@@ -44,6 +46,7 @@ export function createOpenAIProvider(options: OpenAIProviderOptions = {}): Provi
   const baseUrl = (options.baseUrl ?? 'https://api.openai.com/v1').replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
   const maxTokens = options.maxTokens ?? 8192;
+  const includeUsage = options.includeUsage ?? true;
 
   return {
     id: OPENAI_PROVIDER_ID,
@@ -64,7 +67,7 @@ export function createOpenAIProvider(options: OpenAIProviderOptions = {}): Provi
             authorization: `Bearer ${apiKey}`,
             ...(options.headers ?? {}),
           },
-          body: JSON.stringify(buildOpenAIRequest(req, maxTokens)),
+          body: JSON.stringify(buildOpenAIRequest(req, maxTokens, includeUsage)),
           signal,
         });
       } catch (err) {
@@ -166,7 +169,11 @@ export function createOpenAIProvider(options: OpenAIProviderOptions = {}): Provi
   };
 }
 
-export function buildOpenAIRequest(req: ChatRequest, maxTokens: number): Record<string, unknown> {
+export function buildOpenAIRequest(
+  req: ChatRequest,
+  maxTokens: number,
+  includeUsage = true,
+): Record<string, unknown> {
   const messages: Array<Record<string, unknown>> = [];
   const systemText = req.system.map((section) => section.text).join('\n\n');
   if (systemText) messages.push({ role: 'system', content: systemText });
@@ -185,7 +192,7 @@ export function buildOpenAIRequest(req: ChatRequest, maxTokens: number): Record<
     model: req.model,
     messages,
     stream: true,
-    stream_options: { include_usage: true },
+    ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
     ...(maxTokens > 0 ? { max_tokens: maxTokens } : {}),
     ...(tools.length > 0 ? { tools } : {}),
   };
@@ -246,6 +253,9 @@ export function createOpenAIPlugin(options: OpenAIProviderOptions = {}): Plugin 
         ...(typeof config['baseUrl'] === 'string' ? { baseUrl: config['baseUrl'] } : {}),
         ...(typeof config['maxTokens'] === 'number' ? { maxTokens: config['maxTokens'] } : {}),
         ...(Array.isArray(config['models']) ? { models: config['models'] as ModelInfo[] } : {}),
+        ...(typeof config['includeUsage'] === 'boolean'
+          ? { includeUsage: config['includeUsage'] }
+          : {}),
       });
       ctx.registerProvider(provider);
     },

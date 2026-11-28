@@ -31,8 +31,36 @@
 | `maxTokens` | 8192 | `max_tokens` |
 | `models` | 内置 gpt-4.1 / gpt-4o | `listModels()` 可覆盖 |
 | `headers` | — | 额外请求头（工厂参数） |
+| `includeUsage` | true | 是否发送 `stream_options.include_usage`；部分网关不支持时置 false |
 
 Provider id 为 `openai`，模型解析使用 `openai/<modelId>`。
+
+### DeepSeek（OpenAI 兼容）
+
+DeepSeek 可直接复用本 Provider：
+
+```json
+{
+  "model": "openai/deepseek-chat",
+  "pluginsConfig": {
+    "@once/plugin-provider-openai": {
+      "apiKey": "${env:DEEPSEEK_API_KEY}",
+      "baseUrl": "https://api.deepseek.com",
+      "includeUsage": false
+    }
+  }
+}
+```
+
+- 默认模型 `deepseek-chat` 支持工具调用；`deepseek-reasoner` 会通过 `reasoning_content` 映射为推理增量（工具支持随官方版本变化）。
+- `baseUrl` 不含 `/v1`；Provider 会追加 `/chat/completions`。
+- 如网关支持 usage，可去掉 `includeUsage: false`。
+
+真实模型验收：
+
+```bash
+DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
+```
 
 ---
 
@@ -73,7 +101,7 @@ Provider id 为 `openai`，模型解析使用 `openai/<modelId>`。
 
 ## 4. 测试
 
-`plugins/provider-openai/test/openai.test.ts`（7 个，录制 SSE + mock fetch）：
+`plugins/provider-openai/test/openai.test.ts`（8 个，录制 SSE + mock fetch）：
 
 - 文本流、usage、stop、请求头/URL/body、跨 chunk；
 - 工具调用分片、index 映射、`tool_calls`；
@@ -81,7 +109,8 @@ Provider id 为 `openai`，模型解析使用 `openai/<modelId>`。
 - 请求翻译（system 合并、assistant tool_calls、tool role、tools）；
 - 429 错误映射且不泄露 key；
 - abort；
-- 缺少 key 与插件注册。
+- 缺少 key 与插件注册；
+- `includeUsage=false` 省略 `stream_options`。
 
 ---
 

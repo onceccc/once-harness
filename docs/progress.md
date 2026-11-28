@@ -57,7 +57,7 @@
 | --- | --- | --- | --- |
 | M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；[CI run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) 双平台通过 |
 | M1-02 | Anthropic Provider | ✅ | Messages API SSE、工具/推理增量、usage、错误映射、abort；8 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 API 实跑待密钥 |
-| M1-03 | OpenAI 兼容 Provider | ✅ | Chat Completions SSE、工具调用、本地网关、error/abort；7 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 API 实跑待密钥 |
+| M1-03 | OpenAI 兼容 Provider | ✅ | Chat Completions SSE、工具调用、本地网关（含 DeepSeek）、`includeUsage`、error/abort；8 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 API 实跑待密钥 |
 | M1-04 | 文件工具插件 | ✅ | read/write/edit/glob/grep；路径词法+realpath 防护、EOL/BOM、diff preview、大小/二进制上限；7 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46171422670) 双平台通过 |
 | M1-05 | Shell 工具插件 | ✅ | 自动 shell、UTF-8、PowerShell 退出码映射、超时/取消终止进程树、cwd 防护、输出上限；7 个真实子进程测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
 | M1-06 | 默认策略插件 | ✅ | 只读放行/写入询问/高危拒绝、ask/allow/deny、按 sessionId 授权；6 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
@@ -93,7 +93,7 @@
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
 | `npm run check` | ✅ kernel 2192/2500、host 1200/2000、cli 471/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 377、context-budget 227（均 ≤800）；无违规 import；知识库覆盖 13 个包 |
-| `npm test` | ✅ 157 / 157 通过（kernel 51、host 32、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 7、context-budget 4） |
+| `npm test` | ✅ 158 / 158 通过（kernel 51、host 32、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -105,7 +105,7 @@
 | Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | CLI 冒烟 | ✅ 4 条：闭环、写入放行、session list、session resume 继续对话 |
 | 宿主配置/装载测试 | ✅ 32 / 32：分层/信任、env、semver、manifest、store 落盘/resume、双写者、M1 端到端 |
-| Provider / 预算测试 | ✅ 19 / 19：Anthropic/OpenAI 流式协议与错误、压缩阈值/缓存 |
+| Provider / 预算测试 | ✅ 20 / 20：Anthropic/OpenAI 流式协议与错误、DeepSeek 兼容开关、压缩阈值/缓存 |
 | GitHub Actions [run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) | ✅ M1-01 双平台 `npm run verify` 通过（macOS 13s、Windows 53s） |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
@@ -237,6 +237,7 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M1-07 提示词与 M1-11 CLI | `knowledge/modules/prompt-default.md`、`cli.md`、`host.md`、`kernel.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M1-02/03 Provider、M1-08 预算、M1-12 端到端 | `knowledge/modules/provider-anthropic.md`、`provider-openai.md`、`context-budget.md`、`overview.md`、`testing.md`、`cli.md`、`progress.md` |
 | 2026-11-29 | M1 最终 CI 通过；新增真实模型验收脚本 | `progress.md`、`README.md`、`knowledge/operations.md`、`testing.md`（无契约变化） |
+| 2026-11-29 | real smoke 支持 DeepSeek | `knowledge/provider-openai.md`、`operations.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -256,3 +257,4 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M1-07 提示词（`ContextDraft.cwd`）与 M1-11 CLI（默认发行版、配置、session list/resume），新增 8 个测试与 4 条 CLI 冒烟。
 - **2026-11-29**：完成 M1-02/03 Provider、M1-08 上下文预算、M1-12 端到端，新增 23 个测试；M1 功能收尾。
 - **2026-11-29**：M1 最终双平台 CI 通过（[run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780)）；新增 `npm run smoke:real` 真实模型验收脚本。
+- **2026-11-29**：`smoke:real` 增加 DeepSeek（OpenAI 兼容，`api.deepseek.com`）与 `includeUsage` 开关；新增 1 个测试。

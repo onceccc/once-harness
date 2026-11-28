@@ -2,4 +2,8 @@ node_modules/
 dist/
 *.tsbuildinfo
 .once-test/
+.once-smoke.env
+.env
+.env.*
+!.env.example
 .DS_Store
