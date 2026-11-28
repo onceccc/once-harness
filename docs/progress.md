@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
-| 最近更新 | 2026-11-28 |
-| 当前阶段 | M0 内核闭环：实现完成，macOS 全绿；Windows 等待 CI 首次运行 |
-| 下一阶段 | M1（先做 M1-01 platform，再做 M1-02 / M1-09） |
+| 最近更新 | 2026-11-29 |
+| 当前阶段 | M0 内核闭环：阶段门已关闭（macOS + Windows CI 全绿） |
+| 下一阶段 | M1（从 M1-01 platform 开始） |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -18,7 +18,7 @@
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
-| X-01 | CI 双平台矩阵 | 🟡 | `.github/workflows/ci.yml` 已配置 macOS + Windows、Node 24、`npm run verify`；本机 macOS 通过，Windows 尚未实际跑过 |
+| X-01 | CI 双平台矩阵 | ✅ | [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363)：macOS 与 Windows 的 `npm run verify` 均通过 |
 | X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、LOC 预算、`process.platform` 收敛 |
 | X-03 | 协议契约测试 | ⬜ | M2-05 后开始 |
 | X-04 | 插件一致性测试 | ⬜ | M2-07 后开始 |
@@ -29,33 +29,33 @@
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
-| M0-01 | 工程底座与包边界 | ✅ | npm workspaces；strict TS/ESM；`kernel` / `plugin-sdk` / `host` / `platform` / `cli` 骨架；`verify` 脚本 |
+| M0-01 | 工程底座与包边界 | ✅ | npm workspaces；strict TS/ESM；`kernel` / `plugin-sdk` / `host` / `platform` / `cli` 骨架；`verify` 脚本；CI 双平台矩阵通过 |
 | M0-02 | 内核契约 | ✅ | 消息、事件、Provider、Tool、Hook、Decision、ContextDraft、JSON Schema 子集；内核零 IO |
 | M0-03 | 注册表与钩子总线 | ✅ | owner、暂存/提交/撤销、冲突检测、priority、`tool.before` fail-closed、`subscribe`、暂停 |
 | M0-04 | 会话折叠与重放 | ✅ | durable 事件折叠、seq/status、半截 turn 修复、未知事件忽略、重放后继续对话 |
 | M0-05 | 工具调度 | ✅ | schema 校验、白名单、权限聚合、审批、只读并行/写串行、超时竞速、截断、结构化错误 |
 | M0-06 | 主循环与 Mock Provider | ✅ | 索引式流组装、工具 JSON 解析、maxSteps、abort、`turn.finished`；脚本化闭环测试 |
-| M0-07 | CLI 内嵌宿主 | ✅ | `once chat` / `once run`、终端审批、内存发行版（mock / echo / demo_write / policy / prompt） |
+| M0-07 | CLI 内嵌宿主 | ✅ | `once chat` / `once run`、终端审批、内存发行版（mock / echo / demo_write / policy / prompt）；双平台 CI 冒烟通过 |
 | M0-08 | 内核测试与门禁 | ✅ | 63 个测试通过；静态扫描接入 `npm run check`；内核零运行时依赖 |
 
 ### M0 退出清单
 
 | 条件 | 状态 | 证据 |
 | --- | --- | --- |
-| Mock Provider 闭环在 macOS 与 Windows 跑通 | 🟡 | macOS：`npm run smoke` 通过；Windows：CI 已配置但尚未运行 |
+| Mock Provider 闭环在 macOS 与 Windows 跑通 | ✅ | 本地 macOS `npm run smoke` 通过；Windows 随 [CI run](https://github.com/onceccc/once-harness/actions/runs/46169242363) 的 `npm run verify` 通过 |
 | 工具报错 / 拒绝 / 取消 / 步数 / 超时都不挂死 | ✅ | `packages/kernel/test/loop.test.ts`、`dispatch.test.ts` |
 | 重放还原历史并修复半截 turn | ✅ | `packages/kernel/test/session.test.ts` |
 | 白名单外工具被拒绝 | ✅ | `loop.test.ts`「白名单外的工具被拒绝」 |
 | 内核无 `node:*`、无第三方依赖、无反向 import | ✅ | `npm run check` |
-| CI 双平台绿 | 🟡 | 等待首次 GitHub Actions 运行 |
+| CI 双平台绿 | ✅ | [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363)：macOS 11s、Windows 32s，两个 job 全部通过 |
 
-**阶段结论**：M0 代码与测试已完成；阶段门还差 Windows CI 实跑。进入 M1 前应先推送仓库并确认双平台流水线全绿。
+**阶段结论**：M0 阶段门已关闭——代码、测试、静态门禁与双平台 CI 全绿。可以按 roadmap 进入 M1，首个任务为 M1-01。
 
 ---
 
 ## 2. 验证记录
 
-环境：macOS 23.5.0、Node v24.19.0、npm 11.17.0，日期 2026-11-28。
+本地环境：macOS 23.5.0、Node v24.19.0、npm 11.17.0，日期 2026-11-28；CI 双平台验证日期 2026-11-29。
 
 | 命令 | 结果 |
 | --- | --- |
@@ -66,8 +66,9 @@
 | `npm test` | ✅ 63 / 63 通过（kernel、host、cli） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | `npm run verify` | ✅ 上述串联 |
+| GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
 
-Windows 验证待办：在 GitHub Actions 或 Windows 机器执行 `npm ci && npm run verify`，重点观察路径、换行、终端编码与子进程行为。
+CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通过，路径、编码与测试收集在 Windows 上未出现差异。日志中仅有 `actions/checkout@v4` / `actions/setup-node@v4` 的 Node 20 弃用提示（非失败），后续可升级 action 版本。
 
 ---
 
@@ -134,7 +135,7 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 
 ## 5. 已知限制
 
-- Windows 未实跑；CI 首次运行前不能宣称 M0 阶段门关闭。
+- Windows 已完成 CI 验证；但 `detectShell` / `killTree` / EOL 等真实平台工具行为尚未实现（M1-01），届时需继续双平台验证。
 - 宿主没有文件配置、JSONL 存储、会话 resume 的落盘入口；`replaySession` 只接受内存事件（M1-09 / M1-10）。
 - `packages/platform` 只有骨架；`detectShell` / `killTree` / EOL / 编码尚未实现（M1-01）。
 - 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
@@ -145,13 +146,12 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 
 ## 6. 下一步（按依赖顺序）
 
-1. **关闭 M0 阶段门**：推送仓库，确认 GitHub Actions 的 macOS 与 Windows 都通过 `npm run verify`。
-2. **M1-01 platform**：`detectShell`、`killTree`、路径与长路径、EOL 保留、UTF-8；双平台单测。
-3. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
-4. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
-5. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
-6. **M1-02 / M1-03 真实 Provider**（可与 3–5 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
-7. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+1. **M1-01 platform**：`detectShell`、`killTree`、路径与长路径、EOL 保留、UTF-8；双平台单测。
+2. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
+3. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
+4. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
+5. **M1-02 / M1-03 真实 Provider**（可与 2–4 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
+6. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
 
 ---
 
@@ -160,6 +160,7 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 | 日期 | 变更 | 同步的知识库文件 |
 | --- | --- | --- |
 | 2026-11-28 | M0 完成；新增 5 个包、内核/宿主/CLI、测试与门禁 | `knowledge/README.md`、`overview.md`、`modules/*.md`、`plugin-development.md`、`plugin-api-reference.md`、`testing.md`、`operations.md` |
+| 2026-11-29 | M0 双平台 CI 通过，阶段门关闭 | `progress.md`、根 `README.md`（知识库契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -168,3 +169,4 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 ## 8. 变更日志
 
 - **2026-11-28**：按 architecture v1.1 重置实现；完成 M0 全部任务与本地验证；建立进度文件与知识库；architecture.md 记录 3 处增量契约。
+- **2026-11-29**：首次双平台 CI 通过（`run 46169242363`），M0 阶段门关闭。
