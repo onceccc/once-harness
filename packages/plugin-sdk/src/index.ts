@@ -4,6 +4,8 @@
  */
 
 export * from '@once/kernel';
+export * from './testing.js';
+export * from './conformance.js';
 
 import type { Plugin } from '@once/kernel';
 

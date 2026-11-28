@@ -180,10 +180,11 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M2-04**：WS 守护进程与 attach —— `createWsServer`（127.0.0.1、token、Origin、endpoint 0600、单写者检测）、`ProtocolClient`、CLI `serve` / `attach`。
 - **M2-05**：会话订阅与审批路由 —— `session.*`、`turn.*`、`tools.list`、`command.invoke`、快照 `pendingApproval`、`approval.request/cancelled` 首响获胜与断线拒绝。
 - **M2-06**：配置信任与安装边界 —— npm 参数数组安装/删除、`<dataDir>/plugins` lockfile、内置插件不可删、`config.set` 返回 `requiresReload`、`PluginStatus.builtin`。
+- **M2-07**：Plugin SDK 与一致性测试 —— `createTestKernel`、`createEchoProvider`、`runPluginConformanceTests`（清单/setup/钩子取消/dispose/卸载/冲突）。
 
 尚未实现（不要当成可用能力）：
 
-- stdio 传输、MCP 与 SDK 一致性测试属于 M2 后续；CLI 的交互式远程会话/审批界面属于 M3 桌面客户端。
+- stdio 传输与 MCP 属于 M2 后续；CLI 的交互式远程会话/审批界面属于 M3 桌面客户端。
 - CLI `once plugin ...` 命令属于 M2-09；项目级 `pluginsConfig` 仍整体忽略（安全默认）。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。

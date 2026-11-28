@@ -4,7 +4,7 @@
 
 - 插件作者只需要依赖 **`@once/plugin-sdk`**。
 - 插件在宿主进程内运行，拥有完整 Node 权限；**安装插件等同于安装本地程序**，不要运行不可信插件。不可信能力走 MCP（M2）。
-- 本文描述的是已实现契约（M0 + M1 + M2-01/02）。配置驱动的 ESM 动态装载与 manifest 校验（`apiVersion` / `main` / `platforms` / `requires`）、插件 drain 与在途操作 wait/abort、宿主级 enable/disable/reload 已可用；npm 安装、协议层与一致性测试属于 **M2 后续**。仓库内测试与演示仍可使用对象插件直接装载。
+- 本文描述的是已实现契约（M0 + M1 + M2-01..07）。配置驱动的 ESM 动态装载与 manifest 校验、插件 drain、enable/disable/reload、npm 安装、协议层与 SDK 一致性测试均已可用；CLI 插件命令与 MCP 属于 M2 后续。仓库内测试与演示仍可使用对象插件直接装载。
 
 ---
 
@@ -346,9 +346,28 @@ test('hello 工具闭环', async () => {
 - 卸载后不再收到调用/事件；
 - dispose 幂等。
 
-### SDK 一致性测试（M2 计划）
+### SDK 测试工具（M2-07 已实现）
 
-`@once/plugin-sdk` 将提供 `runPluginConformanceTests(plugin)`，校验清单、setup/卸载、冲突、钩子取消、dispose 幂等与“卸载后不再收到调用”。第三方插件发布前必须通过。
+```ts
+import { createTestKernel, runPluginConformanceTests } from '@once/plugin-sdk';
+
+const kernel = createTestKernel({
+  tools: [myTool],
+  hooks: { 'context.build': ({ draft }) => draft.system.push({ id: 'x', text: 'sys' }) },
+});
+await kernel.run('hello');
+kernel.events; // 收集事件
+
+const report = await runPluginConformanceTests(plugin, {
+  manifest: { apiVersion: 1, main: './dist/index.js' },
+  platform: 'darwin',
+});
+if (!report.passed) console.error(report.cases.filter((item) => !item.passed));
+```
+
+- `createTestKernel` 提供内存 harness、默认回显 Provider、工具/钩子注入与 `loadPlugin`，不碰文件系统与网络。
+- `runPluginConformanceTests` 覆盖：插件形态、清单（apiVersion/main/platforms）、setup、钩子取消、dispose 幂等、卸载、卸载后无残留、注册冲突。
+- 返回 `{ pluginId, passed, cases[] }`；第三方插件发布前应全部通过。
 
 ---
 
