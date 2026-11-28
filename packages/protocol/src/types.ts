@@ -7,6 +7,8 @@ export interface PluginStatus {
   state: PluginState['state'];
   source?: string;
   lastError?: string;
+  /** false 表示来自用户安装目录，可通过 plugin.remove 删除。 */
+  builtin: boolean;
 }
 
 export interface CapabilitySnapshot {

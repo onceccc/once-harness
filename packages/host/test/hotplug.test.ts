@@ -189,6 +189,41 @@ test('store reload 无会话时重新 init，有会话时默认拒绝、force �
   await host.close();
 });
 
+test('setConfig 更新模型与插件配置，reload 后新配置生效', async () => {
+  const plugin: Plugin = {
+    id: 'tools',
+    setup(ctx) {
+      ctx.registerTool(
+        testTool({
+          name: 'echo',
+          description: String(ctx.config['label'] ?? 'none'),
+        }),
+      );
+    },
+  };
+  const host = await createHost({
+    config: {
+      ...baseConfig,
+      pluginsConfig: { tools: { label: 'v1' } },
+    },
+    configFiles: false,
+    plugins: [plugin],
+  });
+
+  assert.equal(host.harness.registry.listTools()[0]?.description, 'v1');
+  assert.deepEqual(host.setConfig('pluginsConfig.tools', { label: 'v2' }), {
+    requiresReload: ['tools'],
+  });
+  await host.reloadPlugin('tools');
+  assert.equal(host.harness.registry.listTools()[0]?.description, 'v2');
+
+  assert.deepEqual(host.setConfig('model', 'mock/next'), { requiresReload: [] });
+  const session = await host.createSession();
+  assert.equal(session.view().model, 'mock/next');
+
+  await host.close();
+});
+
 test('enable / reload 未知插件返回明确错误', async () => {
   const host = await createHost({ config: baseConfig, configFiles: false });
   await assert.rejects(

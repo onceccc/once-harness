@@ -73,7 +73,8 @@ plugins/provider-openai/test/openai.test.ts          SSE/工具/请求翻译/本
 plugins/context-budget/test/context-budget.test.ts   阈值/裁剪/缓存/事件日志
 packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/拒绝/崩溃/缺插件
 packages/host/test/lifecycle.test.ts                M2-01 drain/超时/迟到注册/store force/plugins.changed
-packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn
+packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn/setConfig
+packages/host/test/install.test.ts                  M2-06 npm 安装/删除/lockfile/builtin
 packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plugin.*/通知/错误码
 packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知/审批
 packages/protocol/test/sessions.test.ts              M2-05 会话订阅/turn/审批路由/快照
@@ -191,6 +192,16 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-06 配置信任与安装边界
+
+| 验收点 | 测试 |
+| --- | --- |
+| npm 参数数组安装、lockfile、安装后激活 | `packages/host/test/install.test.ts` |
+| 删除用户插件；内置插件不可删 | 同上 |
+| 非法安装说明符不调用 npm | 同上 |
+| `config.set` 更新 model / pluginsConfig 与 requiresReload | `packages/host/test/hotplug.test.ts`、`packages/protocol/test/protocol.test.ts` |
+| 协议 `plugin.install/remove` 成功路径与 `builtin` 标记 | `packages/protocol/test/protocol.test.ts` |
 
 ### M2-05 会话订阅与审批路由
 

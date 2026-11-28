@@ -72,10 +72,10 @@ const response = await connection.handle({
 | `plugin.enable` | `{ id, timeoutMs? }` | `{ state, plugin, capabilities }`；需要 admin |
 | `plugin.disable` | `{ id, mode?, timeoutMs?, force? }` | 同上；需要 admin |
 | `plugin.reload` | `{ id, force?, timeoutMs? }` | 同上；需要 admin |
-| `plugin.install` | `{ spec }` | **暂不支持**：`code: install_not_supported`（M2-06） |
-| `plugin.remove` | `{ id }` | **暂不支持**：`code: remove_not_supported`（M2-06） |
+| `plugin.install` | `{ spec }` | `{ id, version, state, plugin, capabilities }`；需要 admin |
+| `plugin.remove` | `{ id }` | `{ plugins, capabilities }`；需要 admin |
 | `config.get` | `{}` | `{ config }`；需要 admin（配置可能含已插值的机密） |
-| `config.set` | `{ key, value }` | **暂不支持**：`code: config_write_not_supported`（M2-06） |
+| `config.set` | `{ key, value }` | `{ requiresReload }`；需要 admin |
 | `session.create` | `{ cwd? }` | `{ sessionId }` |
 | `session.resume` | `{ sessionId }` | `{ sessionId, messages, seq, model }` |
 | `session.list` | `{}` | `{ sessions }` |
@@ -91,7 +91,16 @@ const response = await connection.handle({
 - `plugin.*` 直接调用宿主 `enablePlugin` / `disablePlugin` / `reloadPlugin`，因此完整继承 drain、活跃 turn 拒绝、store 特例与 `plugins.changed` 行为。
 - 会话只登记通过协议 `session.create` / `session.resume` 创建的句柄；未知会话返回 `invalid_params`，`data.code = unknown_session`。
 - `config.get` 比 architecture 更保守：当前也要求 admin，避免把插件配置中的机密暴露给只读客户端。
-- 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010）；宿主存储/初始化错误 → `host_error`（-32013），`data.code` 为 `store_unavailable` 等。
+- 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010）；宿主安装/存储/配置错误 → `host_error`（-32013），`data.code` 为 `install_error` / `plugin_builtin` / `store_unavailable` 等。
+
+### 安装与配置更新（M2-06）
+
+- `plugin.install` 只接受 npm 包说明符（可带 `@version`），拒绝本地路径、URL、git 与含 shell 元字符的输入。
+- 宿主以**参数数组**调用 npm，安装到 `<dataDir>/plugins`；目录内维护 `package.json` 与 `package-lock.json`，启动过程不会自动联网。
+- 安装成功后立即装载并激活；`PluginStatus.builtin=false` 表示来自用户安装目录，可通过 `plugin.remove` 删除。
+- `plugin.remove` 只删除用户安装的插件；内置/随发行版分发的插件返回 `plugin_builtin`，必须先停用再删除，且不能删除内置插件。
+- `config.set` 支持 `model` 与 `pluginsConfig.<id>`：模型更新影响后续新会话；插件配置返回 `requiresReload: [id]`，由客户端显式 `plugin.reload` 生效。
+- 项目级 `pluginsConfig` 仍整体忽略（插件尚无配置 schema），避免 clone 仓库即放宽策略。
 
 ---
 
@@ -223,7 +232,9 @@ await client.close();
 | 未初始化拦截、版本不匹配、重复初始化 |
 | admin 门禁：`plugin.list` 可用，插件管理被拒绝 |
 | `plugin.disable` / `enable` / `reload` 与未知插件错误 |
-| install/remove/config.set 的结构化未支持错误、config.get |
+| 非法安装说明符、内置插件删除错误 |
+| config.set 更新 model / pluginsConfig 与 `requiresReload` |
+| 经协议安装/删除用户插件并刷新 plugin.list |
 | `plugins.changed` 通知内容 |
 | 非法信封、未知方法、客户端通知不产生响应 |
 

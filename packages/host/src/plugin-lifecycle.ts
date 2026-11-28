@@ -101,6 +101,15 @@ export class PluginLifecycle {
     return record ? this.copy(record) : undefined;
   }
 
+  /** 删除已终止记录（插件卸载并从安装目录移除后）。 */
+  forget(id: string): void {
+    const index = this.records.findIndex(
+      (item) => item.id === id && TERMINAL_STATES.has(item.state),
+    );
+    if (index >= 0) this.records.splice(index, 1);
+    this.options.harness.setPluginIds(this.activeIds());
+  }
+
   /** 装载单个插件：discovered → loading → active / failed。永不抛错。 */
   async activate(plugin: Plugin, source: string, options: PluginActivateOptions): Promise<PluginState> {
     const id = typeof plugin.id === 'string' ? plugin.id : '';

@@ -2,6 +2,7 @@
 
 import {
   HostError,
+  InstallError,
   PluginLifecycleError,
   type Host,
   type PluginState,
@@ -79,27 +80,35 @@ export async function dispatchMethod(
       const options = parseReloadOptions(params);
       return pluginAction(host, await host.reloadPlugin(requireId(params), options));
     }
-    case 'plugin.install':
+    case 'plugin.install': {
       requireAdmin(method, ctx);
-      throw unsupported(
-        'install_not_supported',
-        '插件安装将在 M2-06（安装边界与 lockfile）提供；当前请通过配置或命令行声明插件',
-      );
-    case 'plugin.remove':
+      const spec = requireString(params, 'spec');
+      const installed = await host.installPlugin(spec);
+      return {
+        id: installed.id,
+        version: installed.version,
+        state: installed.state.state,
+        plugin: toStatus(installed.state, host),
+        capabilities: capabilitySnapshot(host),
+      };
+    }
+    case 'plugin.remove': {
       requireAdmin(method, ctx);
-      throw unsupported(
-        'remove_not_supported',
-        '插件删除将在 M2-06（安装边界与 lockfile）提供',
-      );
+      await host.removePlugin(requireId(params));
+      return { plugins: pluginStatuses(host), capabilities: capabilitySnapshot(host) };
+    }
     case 'config.get':
       requireAdmin(method, ctx);
       return { config: host.config };
-    case 'config.set':
+    case 'config.set': {
       requireAdmin(method, ctx);
-      throw unsupported(
-        'config_write_not_supported',
-        '配置写入将在 M2-06（配置信任边界）提供；修改插件配置后使用 plugin.reload 生效',
-      );
+      const value = paramsObject(params);
+      const key = requireString(value, 'key');
+      if (!('value' in value)) {
+        throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params.value 缺失');
+      }
+      return host.setConfig(key, value['value']);
+    }
     default:
       throw new ProtocolError(JsonRpcErrorCode.methodNotFound, `未知方法: ${method}`);
   }
@@ -113,7 +122,7 @@ export function pluginList(host: Host): PluginListResult {
 }
 
 export function pluginStatuses(host: Host): PluginStatus[] {
-  return host.pluginStates().map(toStatus);
+  return host.pluginStates().map((state) => toStatus(state, host));
 }
 
 export function capabilitySnapshot(host: Host): CapabilitySnapshot {
@@ -128,15 +137,16 @@ export function capabilitySnapshot(host: Host): CapabilitySnapshot {
 function pluginAction(host: Host, state: PluginState): PluginActionResult {
   return {
     state: state.state,
-    plugin: toStatus(state),
+    plugin: toStatus(state, host),
     capabilities: capabilitySnapshot(host),
   };
 }
 
-function toStatus(state: PluginState): PluginStatus {
+function toStatus(state: PluginState, host: Host): PluginStatus {
   return {
     id: state.id,
     state: state.state,
+    builtin: host.isBuiltinPlugin(state.id),
     ...(state.source ? { source: state.source } : {}),
     ...(state.lastError ? { lastError: state.lastError } : {}),
   };
@@ -239,10 +249,6 @@ function optionalNonNegative(value: unknown, name: string): number | undefined {
   return Math.floor(value);
 }
 
-function unsupported(code: string, message: string): ProtocolError {
-  return new ProtocolError(JsonRpcErrorCode.unsupported, message, { code });
-}
-
 export function mapHostError(error: unknown): ProtocolError {
   if (error instanceof ProtocolError) return error;
   if (error instanceof PluginLifecycleError) {
@@ -250,6 +256,9 @@ export function mapHostError(error: unknown): ProtocolError {
   }
   if (error instanceof HostError) {
     return new ProtocolError(JsonRpcErrorCode.hostError, error.message, { code: error.code });
+  }
+  if (error instanceof InstallError) {
+    return new ProtocolError(JsonRpcErrorCode.hostError, error.message, { code: 'install_error' });
   }
   const message = error instanceof Error ? error.message : String(error);
   return new ProtocolError(JsonRpcErrorCode.internalError, message);

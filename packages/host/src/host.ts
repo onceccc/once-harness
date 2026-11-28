@@ -22,6 +22,7 @@ import {
   type HostConfig,
   type HostConfigInput,
 } from './config.js';
+import { PluginInstaller, type NpmRunner } from './installer.js';
 import { createConsoleLogger } from './logger.js';
 import { EventPersister } from './persistence.js';
 import {
@@ -50,6 +51,10 @@ export interface HostOptions {
   pluginSpecs?: readonly string[];
   approve?: ApprovalHandler;
   logger?: Logger;
+  /** 用户安装目录；默认 `<dataDir>/plugins`。 */
+  installDir?: string;
+  /** 测试注入；默认以参数数组调用 npm。 */
+  npmRunner?: NpmRunner;
   onEvent?: (event: HarnessEvent) => void;
   newId?: (prefix: string) => string;
   now?: () => number;
@@ -57,7 +62,13 @@ export interface HostOptions {
 }
 
 export class HostError extends Error {
-  readonly code: 'store_unavailable' | 'store_init_failed';
+  readonly code:
+    | 'store_unavailable'
+    | 'store_init_failed'
+    | 'plugin_builtin'
+    | 'plugin_not_installed'
+    | 'install_failed'
+    | 'config_invalid';
 
   constructor(code: HostError['code'], message: string, options?: { cause?: unknown }) {
     super(message, options);
@@ -94,6 +105,14 @@ export interface Host {
   disablePlugin(id: string, options?: DrainPluginOptions): Promise<PluginState>;
   /** reload = drain + 重新 import/setup；默认拒绝活跃 turn。 */
   reloadPlugin(id: string, options?: ReloadPluginOptions): Promise<PluginState>;
+  /** 从用户安装目录 npm 安装并装载插件；只接受 npm 包说明符。 */
+  installPlugin(spec: string): Promise<{ id: string; version: string; state: PluginState }>;
+  /** 卸载并删除用户安装的插件；内置/非安装插件拒绝。 */
+  removePlugin(id: string): Promise<void>;
+  /** 内置或随发行版分发的插件不可删除。 */
+  isBuiltinPlugin(id: string): boolean;
+  /** 运行期修改配置；插件配置变化返回 requiresReload。 */
+  setConfig(key: string, value: unknown): { requiresReload: string[] };
   liveSessionIds(): string[];
   flush(): Promise<void>;
   hasStore(): boolean;
@@ -132,6 +151,14 @@ export async function createHost(options: HostOptions): Promise<Host> {
 
   const sessions = new Set<string>();
   const activations = new Map<string, PluginActivation>();
+  const installedIds = new Set<string>();
+  const installer = new PluginInstaller({
+    dataDir: config.dataDir,
+    logger,
+    ...(options.installDir ? { installDir: options.installDir } : {}),
+    ...(options.npmRunner ? { npmRunner: options.npmRunner } : {}),
+  });
+  const installDir = options.installDir ?? installer.installDir;
   let selectedStore: SessionStore | undefined;
   let persister: EventPersister | undefined;
   let storeSubscription: (() => void) | undefined;
@@ -188,6 +215,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
         harnessVersion,
         logger,
         cacheBust: true,
+        installDir,
       });
       const label = `${source}:${spec}`;
       const id = module.plugin.id;
@@ -276,6 +304,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
         harnessVersion,
         logger,
         cacheBust: true,
+        installDir,
       });
       if (module.plugin.id !== id) {
         return lifecycle.markFailed(
@@ -345,6 +374,83 @@ export async function createHost(options: HostOptions): Promise<Host> {
     return state;
   };
 
+  const installPlugin = async (
+    spec: string,
+  ): Promise<{ id: string; version: string; state: PluginState }> => {
+    const installed = await installer.install(spec);
+    try {
+      const module = await loadPluginModule(installed.name, {
+        cwd: config.cwd,
+        harnessVersion,
+        logger,
+        cacheBust: true,
+        installDir,
+      });
+      const id = module.plugin.id;
+      const current = lifecycle.get(id);
+      if (
+        current &&
+        current.state !== 'unloaded' &&
+        current.state !== 'failed' &&
+        current.state !== 'skipped'
+      ) {
+        throw new HostError('install_failed', `插件已存在或正在运行: ${id}`);
+      }
+      const source = `installed:${installed.name}`;
+      activations.set(id, { kind: 'spec', spec: installed.name, source });
+      installedIds.add(id);
+      const state = await lifecycle.activate(module.plugin, source, {
+        ...pluginOptionsFor(id),
+        reuse: true,
+      });
+      if (state.state === 'active') await attachStore('refresh');
+      return { id, version: installed.version, state };
+    } catch (err) {
+      if (err instanceof HostError) {
+        await installer.remove(installed.name).catch(() => undefined);
+      }
+      throw err;
+    }
+  };
+
+  const removePlugin = async (id: string): Promise<void> => {
+    if (!installedIds.has(id)) {
+      throw new HostError('plugin_builtin', `内置或非安装插件不能删除: ${id}`);
+    }
+    const activation = activations.get(id);
+    if (!activation || activation.kind !== 'spec') {
+      throw new HostError('plugin_not_installed', `插件没有可删除的安装来源: ${id}`);
+    }
+    const current = lifecycle.get(id);
+    if (current && (current.state === 'active' || current.state === 'draining')) {
+      await lifecycle.drain(id, { mode: 'abort', force: true });
+    }
+    await installer.remove(activation.spec);
+    activations.delete(id);
+    installedIds.delete(id);
+    lifecycle.forget(id);
+  };
+
+  const setConfig = (key: string, value: unknown): { requiresReload: string[] } => {
+    if (key === 'model') {
+      if (typeof value !== 'string' || value.length === 0) {
+        throw new HostError('config_invalid', 'config.model 必须是非空字符串');
+      }
+      config.model = value;
+      return { requiresReload: [] };
+    }
+    const prefix = 'pluginsConfig.';
+    if (key.startsWith(prefix)) {
+      const id = key.slice(prefix.length);
+      if (!id || !isRecord(value)) {
+        throw new HostError('config_invalid', `config.${key} 必须是非空插件 id 与对象值`);
+      }
+      config.pluginsConfig = { ...config.pluginsConfig, [id]: value };
+      return { requiresReload: [id] };
+    }
+    throw new HostError('config_invalid', `不支持的配置键: ${key}`);
+  };
+
   const trackSession = (handle: SessionHandle): SessionHandle => {
     sessions.add(handle.id);
     return handle;
@@ -405,6 +511,20 @@ export async function createHost(options: HostOptions): Promise<Host> {
       return reloadPlugin(id, reloadOptions);
     },
 
+    async installPlugin(spec) {
+      return installPlugin(spec);
+    },
+
+    async removePlugin(id) {
+      return removePlugin(id);
+    },
+
+    isBuiltinPlugin(id) {
+      return !installedIds.has(id);
+    },
+
+    setConfig,
+
     liveSessionIds() {
       return [...sessions];
     },
@@ -429,4 +549,8 @@ export async function createHost(options: HostOptions): Promise<Host> {
 
 function safeDirName(id: string): string {
   return id.replace(/[^A-Za-z0-9._-]+/g, '_');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
