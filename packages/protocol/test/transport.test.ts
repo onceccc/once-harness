@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Plugin } from '@once/kernel';
+import type { HarnessEvent, Plugin } from '@once/kernel';
 import { createHost, type Host } from '@once/host';
 import {
   EndpointInUseError,
@@ -13,7 +13,12 @@ import {
   type PluginListResult,
   type WsServer,
 } from '@once/protocol';
-import { testTool, waitFor } from '../../kernel/test/helpers.ts';
+import {
+  createScriptedProvider,
+  providerPlugin,
+  testTool,
+  waitFor,
+} from '../../kernel/test/helpers.ts';
 
 const toolsPlugin: Plugin = {
   id: 'tools',
@@ -136,6 +141,57 @@ test('plugins.changed 通过 WS 通知已初始化的客户端', async () => {
       unsubscribe();
       await client.close();
       await close();
+    }
+  });
+});
+
+test('WS 审批：服务端 approval.request 由客户端响应后 turn 继续', async () => {
+  await withRoot(async (root) => {
+    const script = createScriptedProvider([
+      { toolCalls: [{ id: 'c1', name: 'echo', input: { value: 'x' } }] },
+      { text: 'done' },
+    ]);
+    const host = await createHost({
+      config: { model: 'scripted/model', cwd: '/work', dataDir: root },
+      configFiles: false,
+      plugins: [providerPlugin('prov', script.provider), toolsPlugin],
+    });
+    const server = await createWsServer({
+      host,
+      dataDir: root,
+      port: 0,
+      serverVersion: 'test',
+    });
+    const client = await ProtocolClient.connect(server.url, {
+      token: server.token,
+      client: { name: 'test', capabilities: ['admin', 'approval'] },
+    });
+    const events: HarnessEvent[] = [];
+    let approvals = 0;
+    client.onNotification((message) => {
+      if (message.method === 'event') events.push(message.params as HarnessEvent);
+    });
+    client.onRequest((request) => {
+      if (request.method !== 'approval.request') throw new Error(`意外请求: ${request.method}`);
+      approvals++;
+      return { allowed: true, scope: 'once' };
+    });
+    try {
+      const { sessionId } = await client.request<{ sessionId: string }>('session.create', {});
+      await client.request('session.subscribe', { sessionId });
+      await client.request('turn.submit', { sessionId, input: 'go' });
+      await waitFor(
+        () => events.some((event) => event.type === 'turn.finished'),
+        1_000,
+        'turn.finished',
+      );
+      assert.equal(approvals, 1);
+      const completed = events.find((event) => event.type === 'tool.completed');
+      assert.equal(completed?.type === 'tool.completed' ? completed.isError : true, false);
+    } finally {
+      await client.close();
+      await server.close();
+      await host.close();
     }
   });
 });

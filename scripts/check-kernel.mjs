@@ -17,7 +17,7 @@ checkProtocolDependencies();
 checkLineBudget('packages/plugin-sdk/src', 400, 'plugin-sdk');
 checkLineBudget('packages/platform/src', 500, 'platform');
 checkLineBudget('packages/host/src', 2000, 'host');
-checkLineBudget('packages/protocol/src', 1400, 'protocol');
+checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 800, 'cli');
 checkPluginBudgets();
 checkPlatformBranches();

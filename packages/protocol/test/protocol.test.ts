@@ -180,7 +180,7 @@ test('非法信封、未知方法与通知的处理', async () => {
 
     await initializeAdmin(connection);
     expectError(
-      await connection.handle(request('session.create', 2, {})),
+      await connection.handle(request('unknown.method', 2, {})),
       JsonRpcErrorCode.methodNotFound,
     );
 

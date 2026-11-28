@@ -178,10 +178,11 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M2-02**：热启停与 reload —— `enablePlugin` / `disablePlugin` / `reloadPlugin`、活跃 turn 默认拒绝与 force 中止、ESM 入口 mtime 刷新、store reload 重新 init。
 - **M2-03**：`@once/protocol` —— JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误，留给 M2-06。
 - **M2-04**：WS 守护进程与 attach —— `createWsServer`（127.0.0.1、token、Origin、endpoint 0600、单写者检测）、`ProtocolClient`、CLI `serve` / `attach`。
+- **M2-05**：会话订阅与审批路由 —— `session.*`、`turn.*`、`tools.list`、`command.invoke`、快照 `pendingApproval`、`approval.request/cancelled` 首响获胜与断线拒绝。
 
 尚未实现（不要当成可用能力）：
 
-- 会话订阅、远程 turn 提交与审批路由（M2-05）；stdio 传输、MCP 与 SDK 一致性测试属于 M2 后续。
+- stdio 传输、MCP 与 SDK 一致性测试属于 M2 后续；CLI 的交互式远程会话/审批界面属于 M3 桌面客户端。
 - `plugin.install/remove`、`config.set` 与 CLI 插件命令（M2-06 / M2-09）。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。

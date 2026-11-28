@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2-01..M2-04 已完成并通过双平台 CI |
-| 下一阶段 | M2-05 会话订阅与审批路由 |
+| 当前阶段 | M2-05 已实现（本地全绿，待双平台 CI） |
+| 下一阶段 | M2-06 配置信任与安装边界 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -89,7 +89,7 @@
 | M2-02 | 热启停与 reload | ✅ | `enablePlugin`/`disablePlugin`/`reloadPlugin`、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload；7 个新测试；[CI run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) 双平台通过 |
 | M2-03 | 插件管理协议 | ✅ | 新增 `@once/protocol`：JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误；7 个测试；[CI run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685) 双平台通过 |
 | M2-04 | WS 守护进程与 attach | ✅ | `createWsServer`（127.0.0.1 + token + Origin + endpoint 0600 + 单写者）、`ProtocolClient`、CLI `serve`/`attach`；5 个传输测试 + CLI 参数与真实子进程冒烟；[CI run 46181024642](https://github.com/onceccc/once-harness/actions/runs/46181024642) 双平台通过 |
-| M2-05 | 会话订阅与审批路由 | ⬜ | — |
+| M2-05 | 会话订阅与审批路由 | 🟡 | `session.*`/`turn.*`/`tools.list`/`command.invoke`、事件只推订阅者、快照 `pendingApproval`、审批广播首响获胜/全断开拒绝、WS 审批回包；6 个订阅测试 + 1 个 WS 审批测试；本地全绿，待双平台 CI |
 | M2-06 | 配置信任与安装边界 | ⬜ | — |
 | M2-07 | Plugin SDK 与一致性测试 | ⬜ | — |
 | M2-08 | MCP Bridge | ⬜ | — |
@@ -107,8 +107,8 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2481/2500、host 1665/2000、protocol 1016/1400、cli 625/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；知识库覆盖 14 个包 |
-| `npm test` | ✅ 192 / 192 通过（kernel 56、host 47、protocol 12、cli 9、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
+| `npm run check` | ✅ kernel 2481/2500、host 1665/2000、protocol 1590/1800、cli 625/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；知识库覆盖 14 个包 |
+| `npm test` | ✅ 199 / 199 通过（kernel 56、host 47、protocol 19、cli 9、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
@@ -124,6 +124,7 @@
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
 | M2-04 传输测试 | ✅ 5 / 5：endpoint 0600、token/Origin、WS initialize + plugin.*、通知推送、同目录第二宿主拒绝 |
 | CLI serve/attach 冒烟 | ✅ `serve` 写入 endpoint；`attach` 完成 initialize 并打印插件/能力；退出后 endpoint 删除 |
+| M2-05 会话/审批测试 | ✅ 7 / 7：订阅快照/事件 seq、unsubscribe、turn.cancel、tools/command、首响获胜、无客户端/断开拒绝、pendingApproval、WS 审批回包 |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
 | Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | CLI 冒烟 | ✅ 4 条：闭环、写入放行、session list、session resume 继续对话 |
@@ -146,7 +147,7 @@ CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通�
 packages/kernel       纯内核（16 个源文件，零 IO、零运行时依赖）
 packages/plugin-sdk   definePlugin + 内核契约 re-export
 packages/host         createHost、配置/日志、插件生命周期与 drain、M0 内存发行版
-packages/protocol     JSON-RPC 2.0、initialize/admin、插件管理、WS 守护进程与客户端
+packages/protocol     JSON-RPC 2.0、initialize/admin、插件管理、WS、会话订阅与审批路由
 packages/platform     shell / killTree / 路径 / EOL / UTF-8（M1-01 完成）
 apps/cli              once chat / once run、终端审批、事件渲染
 scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
@@ -238,6 +239,16 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - CLI 新增 `once serve [--port]` 与 `once attach <url> [--token]`；attach 不启动内嵌宿主，避免争抢 store 写锁。
 - 本地真实子进程冒烟：serve 写 endpoint → attach initialize 并打印 9 个插件/能力 → SIGTERM 后 endpoint 删除。
 
+### M2-05 会话订阅与审批路由（2026-11-29）
+
+- 新增 `SessionHub`：登记协议创建的会话句柄；事件只推给订阅该会话的连接；`session.unsubscribe` 立即停止。
+- `session.create/resume/list/subscribe/unsubscribe`、`turn.submit/cancel`、`tools.list`、`command.invoke` 全部接入；`turn.submit` 在 `turn.started` 后返回 `turnId`。
+- 订阅快照 `{messages,status,seq,pendingApproval?}`；后订阅/重连客户端可拿到正在等待的审批。
+- 审批路由：向订阅该会话且声明 `approval` 的连接广播 `approval.request`；首响获胜，其余收到 `approval.cancelled`；无客户端、全部断开、超时或 turn 取消都按拒绝处理。
+- `createProtocolServer` 通过 `harness.setApprovalHandler` 安装 Hub；没有协议客户端时默认拒绝。
+- `ProtocolClient` 新增 `onRequest`，可响应服务端 `approval.request`；WS peer 负责服务端请求 id 与回包匹配。
+- 协议包预算调整为 1800 行。
+
 ### 测试覆盖
 
 kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
@@ -273,7 +284,8 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - M1-12 端到端既有脚本化 Provider 测试，也有 DeepSeek 真实模型实跑；CLI 默认 model 仍是 mock。
 - 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
 - 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
-- M2-01..M2-04 已提供 drain、enable/disable/reload、JSON-RPC 方法层与 WS 守护进程；会话订阅/远程 turn/审批路由（M2-05）、stdio 传输、`plugin.install/remove` 与 `config.set`（M2-06）、CLI 插件命令（M2-09）尚未实现。
+- M2-01..M2-05 已提供 drain、enable/disable/reload、JSON-RPC 方法层、WS 守护进程、会话订阅与审批路由；stdio 传输、`plugin.install/remove` 与 `config.set`（M2-06）、CLI 插件命令（M2-09）尚未实现。
+- CLI `attach` 目前只观察插件状态；交互式远程会话与审批界面在 M3 桌面客户端。
 - 无 npm 安装/lockfile、MCP、JSON-RPC、桌面端（M2 / M3）。
 - CLI 无 `serve` / `attach` / `plugin` 命令（M2）。
 - 无签名/公证、无自动更新、无钥匙串。
@@ -282,8 +294,8 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M2-05 会话订阅与审批路由**：`session.create/resume/subscribe/unsubscribe/list`、`turn.submit/cancel`、`tools.list`、快照 seq 续传、`approval.request/cancelled` 首响获胜与断线重路由。
-2. **M2-06..M2-08**：配置信任/安装边界（补 `plugin.install/remove`、`config.set`）、SDK 与一致性测试、MCP。
+1. **M2-06 配置信任与安装边界**：补 `plugin.install/remove`、`config.set`（返回 `reloadRequired`）、npm 参数数组/lockfile、内置插件不可删、项目配置收紧 schema。
+2. **M2-07..M2-08**：SDK 与一致性测试、MCP Bridge。
 3. **M2-09..M2-10**：CLI 插件命令、热插拔验收套件。
 
 ---
@@ -312,6 +324,7 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M2-01..M2-03 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 | 2026-11-29 | M2-04 WS 守护进程与 attach | `knowledge/modules/protocol.md`、`cli.md`、`operations.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M2-04 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
+| 2026-11-29 | M2-05 会话订阅与审批路由 | `knowledge/modules/protocol.md`、`cli.md`、`operations.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -339,3 +352,4 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：M2-01..M2-03 双平台 CI 通过（[run 46179798685](https://github.com/onceccc/once-harness/actions/runs/46179798685)），三项状态转为 ✅。
 - **2026-11-29**：完成 M2-04 WS 守护进程与 attach（token/Origin、endpoint 0600、单写者、CLI serve/attach），新增 5 个传输测试与 CLI 参数测试；本地 192 个测试全绿。
 - **2026-11-29**：M2-04 双平台 CI 通过（[run 46181024642](https://github.com/onceccc/once-harness/actions/runs/46181024642)），状态转为 ✅。
+- **2026-11-29**：完成 M2-05 会话订阅与审批路由（session/turn/tools/command、快照 pendingApproval、审批首响获胜与断线拒绝、WS 回包），新增 7 个测试；本地 199 个测试全绿。

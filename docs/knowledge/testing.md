@@ -75,7 +75,8 @@ packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/
 packages/host/test/lifecycle.test.ts                M2-01 drain/超时/迟到注册/store force/plugins.changed
 packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn
 packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plugin.*/通知/错误码
-packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知
+packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知/审批
+packages/protocol/test/sessions.test.ts              M2-05 会话订阅/turn/审批路由/快照
 ```
 
 ---
@@ -122,7 +123,7 @@ eventsOfType(events, 'tool.completed');
 1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
 2. `packages/kernel/package.json` 禁止任何运行时依赖。
 3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
-4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 1400、cli ≤ 800、每个默认插件 ≤ 800。
+4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 1800、cli ≤ 800、每个默认插件 ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
 6. protocol 只依赖 `@once/host` 与 `ws`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
 
@@ -190,6 +191,19 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-05 会话订阅与审批路由
+
+| 验收点 | 测试 |
+| --- | --- |
+| session.create/subscribe 快照、seq、事件只推订阅者 | `packages/protocol/test/sessions.test.ts` |
+| turn.submit 返回 turnId、turn.cancel → aborted | 同上 |
+| session.unsubscribe 后停止推送 | 同上 |
+| tools.list / command.invoke | 同上 |
+| 多客户端审批首响获胜、其余 `approval.cancelled` | 同上 |
+| 无 approval 客户端 / 全部断开 → 拒绝且 turn 继续 | 同上 |
+| 后订阅客户端快照含 `pendingApproval` 并可响应 | 同上 |
+| WS 上 `approval.request` → 客户端回包 → turn 继续 | `packages/protocol/test/transport.test.ts` |
 
 ### M2-04 WS 守护进程与 attach
 

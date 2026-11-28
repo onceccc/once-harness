@@ -12,6 +12,7 @@ import {
   type JsonRpcFailure,
   type JsonRpcId,
   type JsonRpcMessage,
+  type JsonRpcNotification,
   type JsonRpcResponse,
 } from './jsonrpc.js';
 import {
@@ -20,6 +21,8 @@ import {
   mapHostError,
   pluginStatuses,
 } from './methods.js';
+import type { ProtocolPeer, PeerRequestOptions } from './peer.js';
+import type { SessionHub } from './sessions.js';
 import type { InitializeResult } from './types.js';
 
 export interface ServerIdentity {
@@ -31,10 +34,13 @@ export interface ServerIdentity {
 export class ProtocolConnection {
   private initialized = false;
   private capabilities: ReadonlySet<string> = new Set();
+  private peer: ProtocolPeer | undefined;
+  private closed = false;
 
   constructor(
     private readonly host: Host,
     private readonly server: ServerIdentity,
+    private readonly hub: SessionHub,
   ) {}
 
   get isInitialized(): boolean {
@@ -43,6 +49,35 @@ export class ProtocolConnection {
 
   hasCapability(name: string): boolean {
     return this.capabilities.has(name);
+  }
+
+  hasPeer(): boolean {
+    return this.peer !== undefined;
+  }
+
+  attachPeer(peer: ProtocolPeer): void {
+    this.peer = peer;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.hub.removeConnection(this);
+    this.peer = undefined;
+  }
+
+  sendNotification(message: JsonRpcNotification): void {
+    if (!this.initialized || this.closed) return;
+    this.peer?.send(message);
+  }
+
+  requestFromClient(
+    method: string,
+    params: unknown,
+    options?: PeerRequestOptions,
+  ): Promise<unknown> {
+    if (!this.peer) return Promise.reject(new Error('客户端未连接传输'));
+    return this.peer.request(method, params, options);
   }
 
   /** 处理一个 JSON-RPC 请求；通知返回 undefined。 */
@@ -69,6 +104,8 @@ export class ProtocolConnection {
       }
       const result = await dispatchMethod(this.host, message.method, message.params, {
         capabilities: this.capabilities,
+        connection: this,
+        hub: this.hub,
       });
       return success(id, result);
     } catch (err) {

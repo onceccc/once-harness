@@ -4,5 +4,7 @@ export * from './connection.js';
 export * from './methods.js';
 export * from './server.js';
 export * from './endpoint.js';
+export * from './peer.js';
+export * from './sessions.js';
 export * from './ws.js';
 export * from './client.js';
