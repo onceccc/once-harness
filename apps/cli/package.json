@@ -1,16 +1,16 @@
 {
-  "name": "@once-harness/cli",
-  "version": "0.1.0",
+  "name": "@once/cli",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./src/main.ts",
+  "description": "once 命令行入口：内嵌宿主",
+  "bin": {
+    "once": "./dist/main.js"
+  },
   "dependencies": {
-    "@once-harness/core": "*",
-    "@once-harness/platform": "*",
-    "@once-harness/provider-anthropic": "*",
-    "@once-harness/provider-mock": "*",
-    "@once-harness/provider-openai": "*",
-    "@once-harness/runtime": "*",
-    "@once-harness/tools-builtin": "*"
+    "@once/host": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
   }
 }

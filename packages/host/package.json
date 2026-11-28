@@ -1,0 +1,24 @@
+{
+  "name": "@once/host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node 宿主：配置、插件装载、审批桥、日志（不含业务逻辑）",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./demo": {
+      "types": "./dist/demo/index.d.ts",
+      "import": "./dist/demo/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/kernel": "0.0.0",
+    "@once/platform": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

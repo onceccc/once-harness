@@ -1,71 +1,27 @@
 {
   "name": "once-harness",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
+  "description": "once-harness: 内核极小的可插拔编码 Agent",
+  "engines": {
+    "node": ">=24"
+  },
   "workspaces": [
     "packages/*",
+    "plugins/*",
     "apps/*"
   ],
   "scripts": {
-    "cli": "tsx apps/cli/src/main.ts",
-    "build": "node scripts/build.mjs",
-    "make:icons": "node scripts/make-icons.mjs",
-    "electron:setup": "node node_modules/electron/install.js",
-    "desktop": "tsx apps/desktop/src/server.ts",
-    "demo": "tsx apps/cli/src/main.ts --yes",
-    "test": "node --import tsx --test \"packages/**/*.test.ts\"",
-    "verify:desktop": "node scripts/verify-desktop.mjs",
-    "verify:cli": "node scripts/verify-cli.mjs",
-    "verify:build": "node scripts/verify-build.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "verify": "npm run typecheck && npm run test"
-  },
-  "build": {
-    "appId": "dev.onceharness.app",
-    "productName": "once-harness",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "apps/desktop/dist/**/*",
-      "apps/desktop/src/electron-main.cjs",
-      "package.json",
-      "!**/*.map",
-      "!**/*.test.*"
-    ],
-    "extraMetadata": {
-      "main": "apps/desktop/src/electron-main.cjs"
-    },
-    "mac": {
-      "category": "public.app-category.developer-tools",
-      "icon": "apps/desktop/build/icon.icns",
-      "target": [
-        "dir"
-      ]
-    },
-    "win": {
-      "icon": "apps/desktop/build/icon.ico",
-      "target": [
-        "nsis"
-      ],
-      "artifactName": "${productName}-${version}-setup.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "once-harness",
-      "deleteAppDataOnUninstall": false
-    }
+    "build": "npm run build -w @once/kernel && npm run build -w @once/platform && npm run build -w @once/plugin-sdk && npm run build -w @once/host && npm run build -w @once/cli",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "node scripts/check-kernel.mjs && node scripts/check-knowledge.mjs",
+    "test": "npm run build && node scripts/run-tests.mjs",
+    "smoke": "node scripts/smoke-cli.mjs",
+    "verify": "npm run typecheck && npm run check && npm run test && npm run smoke"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0"
   }
 }

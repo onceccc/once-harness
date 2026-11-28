@@ -1,0 +1,16 @@
+{
+  "name": "@once/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "纯内核：消息、事件、钩子、注册表、调度、循环（零 IO、零运行时依赖）",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

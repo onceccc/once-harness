@@ -1,13 +1,16 @@
 {
-  "name": "@once-harness/platform",
-  "version": "0.1.0",
+  "name": "@once/platform",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
+  "description": "平台差异收敛层：shell、killTree、路径、EOL、编码",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
-  "dependencies": {
-    "@once-harness/core": "*"
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
   }
 }

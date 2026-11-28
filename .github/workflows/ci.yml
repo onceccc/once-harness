@@ -1,8 +1,7 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -15,57 +14,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-
-      - name: 安装依赖
-        run: npm install --no-audit --no-fund
-
-      - name: 类型检查 + 内核测试
-        run: npm run verify
-
-      # 端到端演示：覆盖 read_file / edit_file / bash 三个工具与审批路径。
-      # 在 Windows 上会走 PowerShell 分支，是双平台能力的主要回归手段。
-      - name: 端到端演示
-        run: npm run demo
-
-      # Desktop 服务端链路：HTTP 接口 -> SSE 事件流 -> 工具执行 -> 审批 -> 收尾。
-      # 真实启动 server.ts 子进程，不 mock 内部组件，能在 Windows 上验证
-      # bash 工具的 stdout 捕获是否正常。
-      - name: Desktop 服务端链路
-        run: npm run verify:desktop
-
-      # CLI 能力：MCP 外部工具接入 + 会话恢复。
-      # 会话恢复依赖检查点，能顺带验证「纯对话轮次也会落盘」这一修复。
-      - name: CLI 能力（MCP + 会话恢复）
-        run: npm run verify:cli
-
-      # 构建：esbuild 打成单文件。Windows 也要跑，验证产物跨平台可用。
-      - name: 构建
-        run: npm run build
-
-      - name: 构建产物可运行
-        run: npm run verify:build
-
-      # 各平台产出真实安装包格式，不做签名
-      # （macOS 签名需要 Apple Developer 证书，Windows 需要 Authenticode，CI 上都没有）。
-      #
-      # --publish never 必不可少：electron-builder 检测到 CI 环境会自动尝试发布，
-      # 缺少 GH_TOKEN 时整个步骤失败，尽管 dmg 已经构建成功。
-      - name: 打包（macOS dmg）
-        if: runner.os == 'macOS'
-        run: npx electron-builder --mac dmg --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-
-      - name: 打包（Windows nsis）
-        if: runner.os == 'Windows'
-        run: npx electron-builder --win nsis --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-
-      - name: 打包产物检查
-        run: node scripts/check-package.mjs
+      - run: npm ci
+      - run: npm run verify

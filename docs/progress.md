@@ -1,204 +1,170 @@
-# 项目进度台账
+# once-harness 实施进度
 
-> 最后更新：2026-11-27
-> 本文档是唯一进度来源。**每次完成里程碑或引入依赖，必须更新**。
-> 状态口径：`已完成` = 有自动化测试或实跑证据；`部分` = 有代码但缺验证或只覆盖一部分；`未开始` = 无代码。
+| 项目 | 内容 |
+| --- | --- |
+| 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
+| 最近更新 | 2026-11-28 |
+| 当前阶段 | M0 内核闭环：实现完成，macOS 全绿；Windows 等待 CI 首次运行 |
+| 下一阶段 | M1（先做 M1-01 platform，再做 M1-02 / M1-09） |
 
----
-
-## 1. 总览
-
-| 里程碑 | 内容 | 状态 | 完成度 | 卡在哪 |
-|---|---|---|---|---|
-| **M1** | 内核 + 平台层 + CLI + Mock Provider | 已完成 | 95% | 双平台 CI 通过；仅真实 Provider 调用未验证 |
-| **M2** | 执行器分级并发 + 权限审批 | 部分 | 60% | 终端与 Web 审批可用，Diff 可视化未做 |
-| **M3** | 桌面 IDE（Electron + Monaco） | 部分 | 95% | 功能齐备且 Electron 已启动验证；仅剩界面视觉走查 |
-| **M4** | 诊断回流 + Diff 审批 + 会话恢复 | 部分 | 90% | 三项均已完成；诊断链路只在 macOS 验证过 |
-| **M5** | 上下文摘要压缩 + MCP + Hooks | 部分 | 85% | 三项均已完成；MCP 只实现了 tools（resources/prompts 未做） |
-| **M6** | 双端打包签名 + 自动更新 | 部分 | 99% | 打包、图标、NSIS 安装器与 GitHub Releases 分发已完成；仅剩代码签名与自动更新（均依赖外部资源） |
-
-**整体判断**：已具备可运行的「内核 + CLI + Web 界面」。Electron 外壳与打包尚未验证，因此还不能称为「可分发的跨平台桌面 IDE」。
+> 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
+> 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
 
 ---
 
-## 2. 已完成（有证据）
+## 1. 状态总览
 
-### 2.1 代码模块
+### 贯穿工作
 
-| 包 | 文件数 | 说明 | 验证方式 |
-|---|---|---|---|
-| `packages/core` | 11 | 消息/事件/会话/上下文/主循环，零 IO | 5 个单元测试 |
-| `packages/platform` | 6 | Shell 探测、killTree、EOL、路径、编码 | 间接（端到端 + CI 待跑） |
-| `packages/runtime` | 6 | 注册表、schema 校验、执行器、策略、存储 | 10 个单元测试 |
-| `packages/tools-builtin` | 8 | read / write / edit / glob / grep / bash | 10 个单元测试（含 CRLF 保留） |
-| `packages/provider-mock` | 1 | 脚本化回放 | 端到端 |
-| `packages/provider-common` | 1 | SSE 解析、流式请求 | 9 个单元测试 |
-| `packages/provider-openai` | 1 | OpenAI 兼容协议适配 | 4 个测试（本地假服务器） |
-| `packages/provider-anthropic` | 1 | Anthropic Messages 适配 | 4 个测试（本地假服务器） |
-| `apps/cli` | 3 | 事件渲染、审批、演示工作区 | 实跑 |
-| `apps/desktop` | 2 + 3 | HTTP/SSE 服务、Electron 薄壳、Web 界面 | 接口与事件流实跑 |
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| X-01 | CI 双平台矩阵 | 🟡 | `.github/workflows/ci.yml` 已配置 macOS + Windows、Node 24、`npm run verify`；本机 macOS 通过，Windows 尚未实际跑过 |
+| X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、LOC 预算、`process.platform` 收敛 |
+| X-03 | 协议契约测试 | ⬜ | M2-05 后开始 |
+| X-04 | 插件一致性测试 | ⬜ | M2-07 后开始 |
+| X-05 | 安全清单 | ⬜ | 随 M1-10 / M2-03 / M3-01 推进 |
+| X-06 | 文档与决策记录 | ✅ | 新增 `docs/knowledge/`；architecture.md 已同步 3 处 M0 契约补充 |
 
-### 2.2 可运行能力
+### M0：内核闭环
 
-| 能力 | 命令 | 状态 |
-|---|---|---|
-| 演示闭环（读 -> 改 -> 执行验证） | `npm run demo` | 实跑通过，`stop=end_turn`，步数 4 |
-| 类型检查 + 全部测试 | `npm run verify` | 77 个测试全过 |
-| 会话恢复 | `--resume <sessionId>` | 实跑通过，沿用原 ID |
-| 事件与检查点落盘 | 自动 | `.once-harness/agents/main/sessions/<id>/` |
-| 接入 OpenAI 兼容模型 | `--provider openai` | 代码完成，**未真实调用** |
-| 接入 Anthropic | `--provider anthropic` | 代码完成，**未真实调用** |
-| **Web 界面（三栏：文件树 / 编辑器 / 对话）** | `npx tsx apps/desktop/src/server.ts` | **实跑通过**（接口 200、事件流、任务执行） |
-| **界面审批链路** | 同上 | **实跑通过**：`approval.request` → 批准 → `tool.completed` 退出码 0 |
-| **界面中断** | 同上 | **实跑通过**：空闲返回 409；执行中返回 ok，`stopReason=aborted` |
-| Diff 审批视图 | 界面「查看变更」按钮 | 已实现，**未做视觉验证**（依赖 Monaco CDN） |
-| 文件树折叠 | 界面左侧 | 已实现，**未做视觉验证** |
-| **LSP 诊断回流** | 界面自动上报 → `POST /api/context` | **链路打通**：接口返回 ok，注入逻辑有单测；真实 Monaco 诊断未做视觉验证 |
-| **Electron 窗口** | `npx electron apps/desktop` | **实跑通过**：v45.5.0，5 个进程，后端 4317 端口 200，日志无错误 |
-| **MCP 外部工具** | `--mcp "node .../mcp-server.mjs"` | **实跑通过**：连接成功，`echo` 与内置工具并列注册 |
-| **Hooks 扩展** | 通过 `TurnDeps.hooks` 注入 | 单测覆盖：提示词改写、工具拒绝/改参/改写结果、异常降级 |
-| **上下文摘要压缩** | 超预算时自动触发 | 5 个单测覆盖：保留首尾、摘要裁剪、异常降级、工具结果压缩比 |
-| **CLI 能力验证** | `npm run verify:cli` | CI 通过：MCP 工具注册、会话恢复、无效会话被拒绝 |
-| **本地打包** | `npm run build` + `npx electron-builder --mac --dir` | 实跑通过：`release/mac/once-harness.app` 启动后 `state=200` |
-| **安装包产出** | CI 双平台各自执行 | CI 通过：macOS `once-harness-0.1.0-arm64.dmg`（115 MB）；Windows `once-harness-0.1.0-setup.exe` NSIS（115 MB） |
-| **产物完整性检查** | `node scripts/check-package.mjs` | CI 通过：优先发现 dmg/portable，回退到 app/win-unpacked |
-| **GitHub Releases 分发** | 打 `v*` tag 触发 `release.yml` | 实跑通过：draft release `v0.1.0`，含 dmg 115 MB + portable 105 MB |
-| **应用图标** | `npm run make:icons` → `apps/desktop/build/icon.{icns,ico}` | 实跑通过：icns 401 KB / ico 38 KB（7 个尺寸）；已进 .app，`Info.plist` 的 `CFBundleIconFile` 指向 `icon.icns`，应用启动后 `state=200` |
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| M0-01 | 工程底座与包边界 | ✅ | npm workspaces；strict TS/ESM；`kernel` / `plugin-sdk` / `host` / `platform` / `cli` 骨架；`verify` 脚本 |
+| M0-02 | 内核契约 | ✅ | 消息、事件、Provider、Tool、Hook、Decision、ContextDraft、JSON Schema 子集；内核零 IO |
+| M0-03 | 注册表与钩子总线 | ✅ | owner、暂存/提交/撤销、冲突检测、priority、`tool.before` fail-closed、`subscribe`、暂停 |
+| M0-04 | 会话折叠与重放 | ✅ | durable 事件折叠、seq/status、半截 turn 修复、未知事件忽略、重放后继续对话 |
+| M0-05 | 工具调度 | ✅ | schema 校验、白名单、权限聚合、审批、只读并行/写串行、超时竞速、截断、结构化错误 |
+| M0-06 | 主循环与 Mock Provider | ✅ | 索引式流组装、工具 JSON 解析、maxSteps、abort、`turn.finished`；脚本化闭环测试 |
+| M0-07 | CLI 内嵌宿主 | ✅ | `once chat` / `once run`、终端审批、内存发行版（mock / echo / demo_write / policy / prompt） |
+| M0-08 | 内核测试与门禁 | ✅ | 63 个测试通过；静态扫描接入 `npm run check`；内核零运行时依赖 |
 
-### 2.3 工程与文档
+### M0 退出清单
 
-| 项 | 状态 |
-|---|---|
-| monorepo（npm workspaces，10 个包） | 完成 |
-| CI 配置（macOS + Windows 矩阵） | **双平台通过**，均含构建 + 打包 + 产物检查（run 46037618090：Windows 1m31s / macOS 17s） |
-| 远程仓库 | `git@github.com:onceccc/once-harness.git`，main 已同步 |
-| `docs/requirements.md` | 完成（v0.3） |
-| `docs/knowledge/`（8 份） | 完成 |
-| `docs/progress.md`（本文） | 完成 |
+| 条件 | 状态 | 证据 |
+| --- | --- | --- |
+| Mock Provider 闭环在 macOS 与 Windows 跑通 | 🟡 | macOS：`npm run smoke` 通过；Windows：CI 已配置但尚未运行 |
+| 工具报错 / 拒绝 / 取消 / 步数 / 超时都不挂死 | ✅ | `packages/kernel/test/loop.test.ts`、`dispatch.test.ts` |
+| 重放还原历史并修复半截 turn | ✅ | `packages/kernel/test/session.test.ts` |
+| 白名单外工具被拒绝 | ✅ | `loop.test.ts`「白名单外的工具被拒绝」 |
+| 内核无 `node:*`、无第三方依赖、无反向 import | ✅ | `npm run check` |
+| CI 双平台绿 | 🟡 | 等待首次 GitHub Actions 运行 |
+
+**阶段结论**：M0 代码与测试已完成；阶段门还差 Windows CI 实跑。进入 M1 前应先推送仓库并确认双平台流水线全绿。
 
 ---
 
-## 3. 进行中
+## 2. 验证记录
 
-**M3 桌面 IDE**，当前 95%。已完成部分见 2.2。剩余：
+环境：macOS 23.5.0、Node v24.19.0、npm 11.17.0，日期 2026-11-28。
 
-1. 界面视觉走查（Diff 视图、文件树、审批卡片只做了代码实现，未逐项确认渲染效果）。
-2. Windows 全链路（含 Electron 在 Windows 上的启动与 PowerShell 分支）。
+| 命令 | 结果 |
+| --- | --- |
+| `npm install` | ✅ 8 个包（TypeScript / @types/node） |
+| `npm run typecheck` | ✅ 无错误 |
+| `npm run build` | ✅ 5 个 workspace 产物 |
+| `npm run check` | ✅ kernel 2186 / 2500 行、plugin-sdk 5 / 400 行、无违规 import、知识库覆盖 5 个包 |
+| `npm test` | ✅ 63 / 63 通过（kernel、host、cli） |
+| `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
+| `npm run verify` | ✅ 上述串联 |
 
----
-
-## 4. 未开始
-
-| 项 | 说明 |
-|---|---|
-| MCP 资源与提示词 | 只实现了 tools，resources / prompts 未做 |
-| 模型摘要器 | 接口已留（`Summarizer`），但只实现了提取式；调用模型的版本未做 |
-| 代码签名 | 需 Apple Developer 证书 / Windows Authenticode；未签名包在他人机器上会被系统拦截 |
-| 自动更新 | 需 `electron-updater` + 稳定发布渠道；release 目前是 draft |
-| 自动更新实测 | `electron-updater` 未接入；release 目前是 draft，无稳定更新源 |
+Windows 验证待办：在 GitHub Actions 或 Windows 机器执行 `npm ci && npm run verify`，重点观察路径、换行、终端编码与子进程行为。
 
 ---
 
-## 5. 验证矩阵
+## 3. 本次实现内容
 
-> 「无证据」= 没有跑过，不能算完成。
+### 包与边界
 
-> CI（`.github/workflows/ci.yml`）执行 `npm run verify` + `npm run demo`，
-> 首次双平台通过：run [46033310124](https://github.com/onceccc/once-harness/actions/runs/46033310124)
-> —— Windows 1m6s / macOS 9s，78 个测试全过。
-
-| 功能 | macOS | Windows | 真实服务 |
-|---|---|---|---|
-| 类型检查 + 78 个测试 | 通过 | **CI 通过** | — |
-| 演示闭环（read → edit → bash） | 实跑通过 | **CI 通过** | — |
-| 内核逻辑（消息序列/参数回灌/步数/中断/压缩） | 通过 | **CI 通过** | — |
-| 执行器并发 / 超时 / 中断 | 通过 | **CI 通过** | — |
-| Shell 探测 | 实跑（zsh） | **CI 通过**（pwsh 真实执行） | — |
-| killTree | 实跑 | **CI 通过**（taskkill 分支） | — |
-| CRLF 保留 | 测试通过 | **CI 通过** | — |
-| 路径大小写 / 越界 | 测试通过 | **CI 通过** | — |
-| 工具层（read/write/edit/glob/grep/bash） | 10 测试 | **CI 通过**（bash 走真实 PowerShell） | — |
-| OpenAI 协议翻译 | 本地假服务器 | 平台无关 | **未真实调用** |
-| Anthropic 协议翻译 | 本地假服务器 | 平台无关 | **未真实调用** |
-| Hooks（提示词/工具/轮次） | 测试通过 | **CI 通过** | — |
-| 上下文摘要压缩 | 测试通过 | **CI 通过** | — |
-| MCP 外部工具接入 | 实跑通过 | **CI 通过**（`verify:cli`） | — |
-| 会话恢复 | 实跑通过 | **CI 通过** | — |
-| Web 界面接口 + SSE 事件流 | 实跑通过 | **CI 通过**（`verify:desktop`） | — |
-| 界面审批链路 | 实跑通过 | **CI 通过** | — |
-| 界面中断（含打断审批） | 实跑通过 | 未跑（CI 未覆盖） | — |
-| LSP 诊断回流 | 接口 + 单测 | 未跑（CI 未覆盖） | — |
-| Monaco 编辑器与 Diff 视图 | **未做视觉验证** | 未验证 | — |
-| Electron 窗口 | 实跑通过（v45.5.0） | **未验证** | — |
-
----
-
-## 6. 已知缺口
-
-### 6.1 架构债
-
-| 编号 | 问题 | 影响 |
-|---|---|---|
-| A-1 | `JsonlStore` 未抽接口 | 换存储要改调用方 |
-| A-2 | ~~上下文压缩是丢弃而非摘要~~ | 已实现提取式摘要，可替换为模型摘要 |
-| A-4 | 单进程运行（HTTP 服务内直接跑 Agent） | 崩溃会带走整个界面服务 |
-| A-5 | `bash` 用 `child_process` 而非 pty | 不支持交互式命令 |
-| A-6 | ~~Provider 无请求级超时~~ | 已实现首字节超时（60s） |
-| A-7 | 无自动重试 | 网络抖动直接失败 |
-| A-8 | 静态资源未使用 Electron 的 `file://`，依赖本地端口 | 端口冲突时需要改端口 |
-
-### 6.2 未验证项（不能算完成）
-
-1. 真实模型调用（无 API Key）。
-2. 界面视觉走查（Monaco 渲染、Diff 视图、文件树折叠的实际效果）。
-3. Monaco 在无网环境的降级路径。
-4. Electron 在 Windows 上的启动（macOS 已验证）。
-5. CI 未覆盖的部分：界面中断、Electron 启动（只在 macOS 手工跑过）。
-
----
-
-## 7. 下一步（按价值排序）
-
-| 优先级 | 事项 | 理由 |
-|---|---|---|
-| P0 | 界面视觉走查（Diff / 文件树 / 审批卡片） | 代码完成但未逐项确认渲染 |
-| P1 | 真实 Provider 端到端验证 | 需 API Key，唯一无法自行补齐的环节 |
-| P1 | 发布 draft release | 目前每次 tag 产物停在 draft，需人工点发布才对用户可见 |
-| P2 | `JsonlStore` 接口抽象（A-1） | 兑现扩展点承诺 |
-| P2 | 模型摘要器（`ModelSummarizer`） | 提取式摘要会丢细节 |
-| P3 | 代码签名 + 自动更新 | 需证书与发布渠道，外部依赖 |
-
----
-
-## 7.1 开发环境约束（2026-11-27 实测）
-
-| 项 | 现象 | 影响 |
-|---|---|---|
-| github.com HTTPS | 可用但极慢，实测约 44 KB/s | 15 MB 的包需 6 分钟，必须断点续传 |
-| Release CDN | 间歇性 000 超时 | 单次下载易中断 |
-| Homebrew | 要求 git ≥ 2.30，系统为 **2.21.1**，触发「从源码编译 git」 | `brew install` 实际不可用 |
-| `~/.npmrc` 中的 http-proxy | 读到配置但 curl 使用后 exit 5 | 该代理不可用 |
-| SSH (22) 到 github.com | 正常 | `git push` 不受影响 |
-
-**应对**：gh 未走 brew，直接从 v2.106.0 的 `macOS_amd64.zip` 断点续传安装到 `~/.local/bin/gh`。
-后续需要下载 GitHub 资产时，优先考虑国内镜像（清华 TUNA / 中科大 / 腾讯），并分片续传。
-
----
-
-## 8. 自行核验方式
-
-```bash
-npm run verify     # 类型检查 + 77 个测试
-npm run demo       # 端到端演示，无需任何凭据
-
-# Web 界面
-npx tsx apps/desktop/src/server.ts --cwd . --port 4317
-# 浏览器打开 http://127.0.0.1:4317
+```text
+packages/kernel       纯内核（15 个源文件，零 IO、零运行时依赖）
+packages/plugin-sdk   definePlugin + 内核契约 re-export
+packages/host         createHost、配置/日志、失败隔离、M0 内存发行版
+packages/platform     包骨架 + currentPlatform（M1-01 完成其余能力）
+apps/cli              once chat / once run、终端审批、事件渲染
+scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 ```
 
-核对规模：
+- 依赖方向：`cli → host → kernel`，`host/demo → kernel`，`plugin-sdk → kernel`；内核不 import 任何上层包。
+- 内核不写文件、不读环境变量、不使用 `process`；ID、时间、日志、审批均由宿主注入。
 
-```bash
-find packages apps -name "*.ts" -o -name "*.cjs" -o -name "*.js" | wc -l
-find packages -name "*.test.ts" | wc -l
-```
+### 内核
+
+- 消息与内容块、durable/transient 事件信封、Provider 增量协议、Tool/Preview、8 个钩子。
+- 注册表：owner 标记、暂存区、原子提交、冲突即整体失败、撤销、暂停。
+- 调度：校验 → 权限聚合 → 审批 → 只读并行/写串行 → 超时竞速 → 截断 → `tool.after`。
+- 循环：`context.build` → Provider 流 → assistant 提交 → 工具 → 回灌；终止原因 stop / max_steps / aborted / error。
+- 会话：durable 事件折叠、seq 单调、半截 turn 修复为 `isError` 结果、重放后继续对话。
+- 插件：`createPluginContext` 开启三处（registry / hooks / events）暂存，`commitPlugin` 原子提交，`revokePlugin` 撤销并执行 `onDispose`（反序）。
+
+### 宿主与 CLI
+
+- 插件逐个装载：setup 超时（默认 5s）、异常、注册冲突都只让该插件 `failed`，宿主继续启动。
+- 演示发行版：`mock` Provider（脚本化调用 echo 或 demo_write）、echo（只读）、demo_write（需审批、带 diff preview、不落盘）、ask/allow/deny 策略、静态提示词。
+- CLI：流式文本、工具卡片式输出、终端审批（`y` 本次 / `s` 本会话 / `N` 拒绝）、`--yes` 只切换策略配置。
+- 退出码：0 正常结束，1 执行错误，2 参数错误，130 取消。
+
+### 测试覆盖
+
+kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
+
+---
+
+## 4. 与 architecture.md 的补充与取舍
+
+已同步到 architecture.md 的**增量契约**：
+
+1. JSON Schema 子集增加 `additionalProperties` 与联合 `type`（§4.3）。
+2. 新增 transient 事件 `tool_call.start`（§4.7）。
+3. `PluginContext.emit` 增加可选 `sessionId`；缺省为宿主级事件，不写入会话日志（§5.3）。
+
+实现层面的取舍（不改变契约）：
+
+- **先规划、后执行**：同一 assistant 消息里的所有工具调用先按顺序完成校验、权限与审批，再按只读/写入规则执行。这样保证审批顺序与事件顺序确定，代价是审批可能集中出现。
+- **默认 ask**：没有策略插件时内核聚合结果是 `ask`；审批不可用/超时/断开都按拒绝处理。
+- **错误结构**：工具结果用 `[code] message` 前缀表达结构化错误，模型可读，测试可断言。
+- **重放边界**：未知事件只在 `StoredEvent` 边界出现，实时事件总线只产生已知事件。
+- **会话状态**：`aborted` / `error` 后会话标记 `interrupted`，仍可直接提交下一个 turn。
+- **插件生命周期**：M0 的宿主只做启动装载与关闭卸载；运行中 enable/disable/reload/drain 属于 M2，内核已有 `suspendPlugin` 与原子撤销作为基础。
+
+**待解决的契约缺口（M1 前必须处理）**：
+
+- `context.build` 的 `ContextDraft` 没有 `cwd` / 平台信息，而 M1-07 要求提示词插件提供工作目录与平台段。M1-07 开始前必须先修改 architecture.md（增加可选字段），再改代码；当前演示提示词只加静态系统段。
+
+---
+
+## 5. 已知限制
+
+- Windows 未实跑；CI 首次运行前不能宣称 M0 阶段门关闭。
+- 宿主没有文件配置、JSONL 存储、会话 resume 的落盘入口；`replaySession` 只接受内存事件（M1-09 / M1-10）。
+- `packages/platform` 只有骨架；`detectShell` / `killTree` / EOL / 编码尚未实现（M1-01）。
+- 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
+- 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
+- 无签名/公证、无自动更新、无钥匙串。
+
+---
+
+## 6. 下一步（按依赖顺序）
+
+1. **关闭 M0 阶段门**：推送仓库，确认 GitHub Actions 的 macOS 与 Windows 都通过 `npm run verify`。
+2. **M1-01 platform**：`detectShell`、`killTree`、路径与长路径、EOL 保留、UTF-8；双平台单测。
+3. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
+4. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
+5. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
+6. **M1-02 / M1-03 真实 Provider**（可与 3–5 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
+7. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+
+---
+
+## 7. 知识库同步记录
+
+| 日期 | 变更 | 同步的知识库文件 |
+| --- | --- | --- |
+| 2026-11-28 | M0 完成；新增 5 个包、内核/宿主/CLI、测试与门禁 | `knowledge/README.md`、`overview.md`、`modules/*.md`、`plugin-development.md`、`plugin-api-reference.md`、`testing.md`、`operations.md` |
+
+同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
+
+---
+
+## 8. 变更日志
+
+- **2026-11-28**：按 architecture v1.1 重置实现；完成 M0 全部任务与本地验证；建立进度文件与知识库；architecture.md 记录 3 处增量契约。

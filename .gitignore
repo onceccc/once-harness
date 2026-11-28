@@ -1,7 +1,5 @@
 node_modules/
 dist/
-release/
-*.log
+*.tsbuildinfo
+.once-test/
 .DS_Store
-.once-harness/
-tsconfig.tsbuildinfo

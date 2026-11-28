@@ -1,133 +1,99 @@
 # once-harness 知识库
 
-> 代码回答「是什么」，这里回答「为什么这样做」以及「改这里会牵连什么」。
+本知识库面向三类读者：
 
-本目录是项目的长期记忆。需求与范围见 [`../requirements.md`](../requirements.md)，本目录只记录**设计意图、约束与演进方式**。
+- **维护者**：理解内核与宿主的边界、不变量、失败模型，安全地修改现有实现。
+- **扩展者**：在不污染内核的前提下增加能力、替换策略、接入新传输或新发行版。
+- **插件作者**：按契约编写工具、Provider、策略、提示词、存储与 MCP 桥。
 
----
+与其它文档的分工：
 
-## 1. 文档索引
+| 文档 | 作用 | 是否契约来源 |
+| --- | --- | --- |
+| [architecture.md](../architecture.md) | 架构基线、契约、不变量、决策 | ✅ 唯一契约来源 |
+| [roadmap.md](../roadmap.md) | 阶段、任务、依赖与退出条件 | 计划来源 |
+| [progress.md](../progress.md) | 当前做到哪、验证证据、偏差与下一步 | 状态来源 |
+| **本文档目录** | 怎么理解、怎么维护、怎么扩展、怎么写插件 | 解释与操作指南 |
 
-| 文档 | 回答的问题 | 何时必须更新 |
-|---|---|---|
-| [`../progress.md`](../progress.md) | 现在做到哪一步、哪些有证据、哪些没做 | **每次完成里程碑、引入依赖、或改变完成度时** |
-| [`architecture.md`](./architecture.md) | 系统分成几层、数据怎么流动、有哪些不可违背的约束 | 分层调整、新增跨层接口、新增扩展点 |
-| [`modules/core.md`](./modules/core.md) | 内核每个文件负责什么、有哪些隐含假设 | 修改 `packages/core` 下任何公共接口 |
-| [`modules/platform.md`](./modules/platform.md) | 跨平台差异如何处理、踩过哪些坑 | 修改 `packages/platform`，或发现新的平台差异 |
-| [`modules/runtime.md`](./modules/runtime.md) | 工具如何被执行、权限如何判定、状态如何落盘 | 修改执行器、策略、存储 |
-| [`modules/tools-builtin.md`](./modules/tools-builtin.md) | 每个内置工具的风险等级与行为边界 | 新增工具、调整风险等级或并发语义 |
-| [`modules/providers.md`](./modules/providers.md) | 模型协议如何翻译、厂商差异坑在哪 | 新增 Provider、调整消息翻译 |
-| [`modules/desktop.md`](./modules/desktop.md) | 界面如何与内核对接、HTTP/SSE 契约、审批机制 | 修改 `apps/desktop`、新增界面能力 |
-| [`modules/extensions.md`](./modules/extensions.md) | 钩子如何插入执行链、MCP 工具如何接入 | 新增钩子、修改 MCP 客户端 |
-| [`decisions.md`](./decisions.md) | 为什么选了 A 而不是 B，什么条件下应重新评估 | 做出任何技术选型或推翻既有决策 |
+> 状态标记约定：**M0 已实现** 表示当前代码可用且有测试；**计划中** 或 **M1/M2/M3** 表示尚未实现，不要据此编写生产插件。
 
 ---
 
-## 2. 维护规范
+## 1. 阅读路径
 
-### 2.1 必须更新知识库的触发条件
-
-满足任意一条，就必须在同一个变更里更新知识库：
-
-1. 修改 `packages/*/src/index.ts` 导出内容（即公共接口变化）。
-2. 新增或删除工具、事件类型、Provider。
-3. 修复涉及跨平台差异的缺陷（需要补进 `platform.md` 的坑位清单）。
-4. 引入或移除运行时依赖。
-5. 推翻 `decisions.md` 中的既有 ADR。
-6. **里程碑状态发生变化**（完成、回退、部分达成）—— 必须同步 `../progress.md`。
-
-仅修改内部实现、不改变行为契约时，不需要更新。
-
-> `progress.md` 是唯一进度来源。**不要在对话或口头汇报中声明「已完成」，除非它已在 `progress.md` 中登记且带有证据。**
-
-### 2.2 更新流程
-
-```
-读 architecture.md 的不变量
-  -> 改代码
-  -> 更新对应 modules/*.md 的职责表与坑位
-  -> 若涉及取舍，追加一条 ADR 并在 decisions.md 索引登记
-  -> 若影响到需求范围，回头改 requirements.md
-```
-
-### 2.3 写作要求
-
-- **写因果，不写清单**。不要写「core 有 10 个文件」，要写「为什么这些文件必须零 IO」。
-- **坑位必须带触发条件**。不要写「注意 Windows」，要写「Windows 下 spawn 未加 `detached` 时，killTree 会误杀父进程组」。
-- **结论要可验证**。涉及行为的断言应能对应到具体文件与函数。
+| 你想做的事 | 建议顺序 |
+| --- | --- |
+| 第一次接触项目 | 本文 → [overview.md](overview.md) → [modules/kernel.md](modules/kernel.md) |
+| 跑起来看看 | [operations.md](operations.md) → 根目录 README |
+| 修改内核 / 调度 / 事件 | [modules/kernel.md](modules/kernel.md) → [plugin-api-reference.md](plugin-api-reference.md) → [testing.md](testing.md) |
+| 接入真实模型 / 工具 / 存储 | [plugin-development.md](plugin-development.md) → [plugin-api-reference.md](plugin-api-reference.md) |
+| 改宿主、配置、CLI | [modules/host.md](modules/host.md) → [modules/cli.md](modules/cli.md) |
+| 做跨平台能力 | [modules/platform.md](modules/platform.md) → [testing.md](testing.md) 的双平台小节 |
+| 排查运行问题 | [operations.md](operations.md) |
 
 ---
 
-## 3. 快速上手
+## 2. 文档地图
 
-```bash
-npm install              # 安装 typescript 与 tsx
-npm run demo             # 内置演示：临时工作区 + 自动批准，无需 API 凭据
-npm run verify           # 类型检查 + 全部测试
+| 文件 | 内容 | 对应源码 |
+| --- | --- | --- |
+| [overview.md](overview.md) | 系统模型、四层概念、依赖方向、事件/钩子/插件总览、不变量 | 全局 |
+| [modules/kernel.md](modules/kernel.md) | `@once/kernel` 源文件地图、turn 时序、调度、会话重放、注册表、钩子总线、预算与门禁 | `packages/kernel` |
+| [modules/host.md](modules/host.md) | `@once/host` 装配流程、插件装载与失败隔离、配置/日志、M0 内存发行版 | `packages/host` |
+| [modules/platform.md](modules/platform.md) | `@once/platform` 现状与 M1-01 计划、平台硬规则 | `packages/platform` |
+| [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
+| [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
+| [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
+| [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
+| [operations.md](operations.md) | 运行演示、审批交互、退出码、常见故障与排查 | `apps/cli`、`packages/host` |
 
-# 接入真实模型（二选一）
-OPENAI_API_KEY=sk-...    npm run cli -- --provider openai --model gpt-4o-mini \
-  --cwd ./some-repo --task "修复 lint 错误" --yes
-ANTHROPIC_API_KEY=sk-... npm run cli -- --provider anthropic --model claude-sonnet-4-5 \
-  --cwd ./some-repo --task "修复 lint 错误" --yes
+包名与文档覆盖（`npm run check` 会强制校验）：
 
-# 恢复会话
-npm run cli -- --resume <sessionId> --task "继续刚才的任务" --yes
-
-# 桌面界面（浏览器打开 http://127.0.0.1:4317）
-npx tsx apps/desktop/src/server.ts --cwd . --port 4317
-
-# Electron 外壳（未验证）
-npm run electron --workspace @once-harness/desktop
-```
-
-演示闭环：`read_file` -> `edit_file` -> `bash node check.mjs` -> 结束。
-Mock 模式无需任何凭据，因此 CI 与本地调试都能跑。
+- `@once/kernel` → [modules/kernel.md](modules/kernel.md)、[plugin-api-reference.md](plugin-api-reference.md)
+- `@once/plugin-sdk` → [plugin-development.md](plugin-development.md)
+- `@once/host` → [modules/host.md](modules/host.md)
+- `@once/platform` → [modules/platform.md](modules/platform.md)
+- `@once/cli` → [modules/cli.md](modules/cli.md)
 
 ---
 
-## 4. 当前状态
+## 3. 同步规则（强制）
 
-| 项 | 状态 |
-|---|---|
-| 对应里程碑 | M1 + M2 部分（执行器并发、权限、超时、会话恢复已完成） |
-| 真实模型接入 | 已实现 OpenAI 兼容与 Anthropic 两个适配器；**尚未用真实凭据验证** |
-| 界面 | 三栏界面可用（文件树 / Monaco / 对话 / 审批 / Diff / 中断 / 诊断回流）；Electron 窗口 macOS 已验证 |
-| 上下文压缩 | 已实现提取式摘要（可替换为模型摘要），见 `modules/core.md` 2.3 |
-| 扩展机制 | Hooks（提示词/工具/轮次）与 MCP 工具接入已完成 |
-| 会话恢复 | 已实现（`--resume <sessionId>`） |
+任何 harness 变更都必须同时更新本知识库与 [progress.md](../progress.md)，并在同一次提交里完成。顺序固定：
 
-### 4.1 已验证
+1. **契约变更**（事件、钩子、插件 API、协议、Schema 子集、限制默认值）先改 [architecture.md](../architecture.md)。
+2. 再改代码与测试。
+3. 再更新知识库对应页面。
+4. 最后更新 [progress.md](../progress.md)，写入状态、验证命令与偏差。
 
-| 项 | 证据 | 平台 |
-|---|---|---|
-| 端到端闭环（读 -> 改 -> 执行验证） | `npm run demo` 输出 `stop=end_turn`，检查脚本通过 | macOS 已实测 |
-| 内核逻辑（消息序列、坏参数回灌、步数上限、中断、压缩事件） | 5 个用例通过 | 平台无关（纯内存） |
-| 执行器逻辑（自动放行、拒绝、并发、串行、超时、中断、截断） | 10 个用例通过 | 平台无关（纯内存） |
-| 类型完整性 | `npm run typecheck` 无错误 | 平台无关 |
-| 事件与检查点落盘 | `.once-harness/agents/main/sessions/*/events.jsonl` | macOS 已实测 |
-| 会话恢复 | `--resume` 沿用原 sessionId，事件追加同一日志 | macOS 已实测 |
-| Electron 窗口 | v45.5.0 启动成功，5 个进程，后端端口 200 | macOS 已实测 |
-| 界面中断（含打断审批） | `stopReason=aborted`，审批卡片被清理 | macOS 已实测 |
-| Provider 协议翻译（请求体结构、SSE 解析、工具参数拼接、`tool_result` 位置、错误体透传） | 本地假服务器验证，17 个用例通过 | 平台无关 |
-| Provider 真实请求 | **无证据**：本机无 API Key，未发出过真实调用 | 未验证 |
+契约变更若只改代码不改 architecture.md，视为架构退化；双向不一致时以 architecture.md 为准并立即修复。
 
-### 4.2 未验证（需在 Windows 上确认）
+### 变更影响矩阵
 
-以下路径只有 macOS 实测记录，Windows 依赖 CI（`.github/workflows/ci.yml`）覆盖：
+| 改动位置 | 必须同步 |
+| --- | --- |
+| `packages/kernel/src/*` 的公开类型/函数 | architecture.md（若改契约）→ `knowledge/plugin-api-reference.md` → `knowledge/modules/kernel.md` → progress.md |
+| 钩子列表、事件类型、字段、durable 语义 | architecture.md §4.6 / §4.7 → 两个 API 文档 → progress.md |
+| 调度顺序、审批/超时/截断、错误码 | architecture.md §4.5 / §10 → `modules/kernel.md` → `plugin-api-reference.md` → progress.md |
+| 插件生命周期、SDK 导出、definePlugin | architecture.md §5 → `plugin-development.md` → progress.md |
+| 宿主装载流程、配置优先级、失败隔离 | architecture.md §5.6 / §6.3 → `modules/host.md` → progress.md |
+| CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
+| 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |
+| 脚本、CI、门禁 | `testing.md` → progress.md |
+| 新增 package / plugin / app | 本文档地图 → 对应模块文档 → progress.md（`npm run check` 会拦截遗漏） |
 
-- `detectShell` 的 `pwsh` 回退链。
-- `killTree` 的 `taskkill /T /F` 分支。
-- `bash` 工具在 PowerShell 下的参数转义。
-- 临时目录路径拼接与 CRLF 保留。
+### 门禁
 
-**在 Windows 上首次跑通前，不应声称 M1 已满足「双端通过」的验收标准。**
+- `node scripts/check-knowledge.mjs`：检查 `docs/architecture.md`、`docs/progress.md`、本文档存在，并要求每个 workspace 包名至少出现在知识库中。
+- `node scripts/check-kernel.mjs`：检查内核零 IO、零依赖、LOC 预算与 `process.platform` 收敛。
+- 两者都在 `npm run verify` 中执行。
 
 ---
 
-## 5. 阅读顺序建议
+## 4. 写作约定
 
-1. 先看 [`../requirements.md`](../requirements.md) 的 1-2 章，明确范围。
-2. 再看 [`architecture.md`](./architecture.md)，建立分层心智模型。
-3. 动手前读 [`modules/core.md`](./modules/core.md)，它是所有其它模块的依赖方向基准。
-4. 遇到平台问题时查 [`modules/platform.md`](./modules/platform.md) 的坑位清单。
+- 描述**当前实现**时用「已实现」，描述未来能力时显式标 **M1/M2/M3 计划**。
+- 涉及契约的表格必须与 architecture.md 一致；发现冲突先修文档再改代码。
+- 代码示例优先使用真实导出名与真实类型，避免伪代码。
+- 新增模块文档时同步更新上面的地图与影响矩阵。
+- 不把进度流水写进本目录；流水归 [progress.md](../progress.md)，本目录只保留“长期有效”的知识。

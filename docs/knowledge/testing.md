@@ -1,0 +1,172 @@
+# 测试与验证
+
+验证目标：**内核行为可复现、双平台一致、契约退化会被门禁拦截。**
+
+---
+
+## 1. 一条命令
+
+```bash
+npm install
+npm run verify
+```
+
+`verify` 串联：
+
+```text
+typecheck (tsc -p tsconfig.json)
+  → check (check-kernel + check-knowledge)
+  → test (build 全部 workspace + node --test)
+  → smoke (真实 CLI 子进程)
+```
+
+| 命令 | 作用 | 失败意味着 |
+| --- | --- | --- |
+| `npm run typecheck` | 根 tsconfig 覆盖所有 src + test | 类型/导出不一致 |
+| `npm run check` | 内核零 IO/零依赖/LOC、`process.platform` 收敛、知识库覆盖 | 架构不变量被破坏或文档未同步 |
+| `npm run build` | 按依赖顺序 tsc 到各自 `dist` | 产物缺失 |
+| `npm test` | 先 build，再 `node scripts/run-tests.mjs` | 行为回归 |
+| `npm run smoke` | 跑 `apps/cli/dist/main.js` 两条闭环 | 端到端链路断裂 |
+
+单独运行某个测试文件：
+
+```bash
+npm run build
+node --test packages/kernel/test/loop.test.ts
+```
+
+---
+
+## 2. 测试运行方式
+
+- Node 24 原生类型剥离直接运行 `.ts` 测试；测试通过包名 import 已构建的 `dist`，因此**先 build**。
+- 测试文件里的相对导入要写 `.ts`（如 `./helpers.ts`）；根 tsconfig 已开启 `allowImportingTsExtensions`。
+- 不要使用 `enum`、`namespace`、参数属性等不可剥离语法。
+- 测试与源码都在 `npm run typecheck` 范围内。
+- `scripts/run-tests.mjs` 递归收集 `packages/*/test`、`apps/*/test`、`plugins/*/test`，跨平台无需 shell glob。
+
+布局：
+
+```text
+packages/kernel/test/
+  helpers.ts            脚本化 Provider、工具、测试宿主
+  hooks.test.ts         钩子顺序/聚合/fail-closed/暂存
+  events.test.ts        seq、订阅生命周期
+  registry.test.ts      注册表暂存/冲突/撤销/暂停
+  session.test.ts       折叠/重放/半截 turn/未知事件
+  loop.test.ts          闭环/审批/超时/取消/并发/并行调度
+  dispatch.test.ts      直接调度/白名单/并发上限/preview 失败
+packages/host/test/host.test.ts    装载隔离/发行版/审批/关闭
+apps/cli/test/args.test.ts         参数解析
+```
+
+---
+
+## 3. 测试替身
+
+`packages/kernel/test/helpers.ts` 提供：
+
+```ts
+// 确定性 harness：注入 id/时间，收集事件与审批请求
+const { harness, events, approvals } = createTestKernel({
+  limits: { maxSteps: 2 },
+  approve: async () => ({ allowed: true, scope: 'session' }),
+});
+
+// 脚本化 Provider：每一步可以是文本 / 工具调用 / 错误 / 挂起
+const script = createScriptedProvider([
+  { toolCalls: [{ name: 'echo', input: { value: 'hi' } }] },
+  { text: '最终答案' },
+]);
+await loadPlugin(harness, providerPlugin('prov', script.provider));
+await loadPlugin(harness, toolsPlugin('tools', [testTool({ name: 'echo' })]));
+
+// 等待异步条件，避免固定 sleep
+await waitFor(() => script.calls.length === 1);
+
+// 事件过滤
+eventsOfType(events, 'tool.completed');
+```
+
+原则：
+
+- 内核测试**不 mock 文件系统**，也不访问网络；需要这些能力时说明设计越界。
+- 时间、随机 ID 由 harness 注入，断言可稳定。
+- 取消/超时测试用真实 `AbortController` 与短超时（10–30ms），不要留悬挂定时器。
+- 并行/串行用计数器与日志断言，不用脆弱的执行顺序假设。
+
+---
+
+## 4. 静态门禁
+
+`scripts/check-kernel.mjs`：
+
+1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
+2. `packages/kernel/package.json` 禁止任何运行时依赖。
+3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
+4. 内核 ≤ 2500 行、plugin-sdk ≤ 400 行（非空非注释）。
+5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
+
+`scripts/check-knowledge.mjs`：
+
+1. 必须存在 `docs/architecture.md`、`docs/progress.md`、`docs/knowledge/README.md`。
+2. 每个 workspace 包的 npm 名称必须出现在知识库文本中（模块级覆盖）。
+
+---
+
+## 5. 双平台验证
+
+CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，`npm ci && npm run verify`。
+
+Windows 重点检查：
+
+- 路径分隔符与大小写；`scripts/*.mjs` 使用 `node:path`，不要用 `/` 拼接。
+- 子进程与终端编码：Node stdout 默认 UTF-8；M1 引入 Shell 工具后用 `@once/platform` 强制编码，并验证 `chcp 65001` 场景。
+- 换行：EOL 测试夹具必须二进制写入，避免 Git autocrlf 改写。
+- 长任务终止：`killTree` 要验证孙进程被清理（M1-01）。
+- 冒烟通过 `process.execPath` 启动 CLI，不依赖 shell。
+
+本地推进前至少跑一次 `npm run verify`；只在本机通过时，在 [progress.md](../progress.md) 标记 🟡，不要写 ✅。
+
+---
+
+## 6. M0 验收 → 测试映射
+
+| 验收点 | 测试 |
+| --- | --- |
+| 文本 → 工具 → 回灌 → 结束 | `loop.test.ts` 正常闭环 |
+| 工具抛异常不中断 turn | `loop.test.ts` 工具异常 |
+| 参数 JSON 非法 / schema 失败不执行 | `loop.test.ts` 非法 JSON |
+| 白名单外工具拒绝 | `loop.test.ts` 白名单、`dispatch.test.ts` 已卸载 |
+| 策略 deny 不进入审批 | `loop.test.ts` deny |
+| 审批拒绝 / 超时 / 会话级授权 | `loop.test.ts` 三个审批用例、host 测试 |
+| 只读并行、写串行、结果顺序 | `loop.test.ts`、`dispatch.test.ts` 并发上限 |
+| 工具超时夺回控制权 | `loop.test.ts` 工具超时 |
+| 输出截断 | `loop.test.ts` 截断 |
+| 步数上限 | `loop.test.ts` max_steps |
+| Provider 异常保留会话 | `loop.test.ts` Provider 异常 |
+| 取消并再次提交 | `loop.test.ts` 取消 |
+| 并发提交拒绝 | `loop.test.ts` session_busy |
+| 事件重放一致 / 半截 turn 修复 | `session.test.ts` |
+| 插件暂存/冲突/撤销/暂停 | `registry.test.ts`、`host.test.ts` |
+| 事件 seq / 订阅生命周期 | `events.test.ts` |
+| CLI 参数与闭环 | `args.test.ts`、smoke |
+| 内核零 IO / LOC / 依赖 | `check-kernel.mjs` |
+| 知识库同步 | `check-knowledge.mjs` |
+
+---
+
+## 7. 新增能力的测试要求
+
+- **内核改动**：正常路径 + 至少一个失败/取消路径；涉及聚合/顺序的必须断言顺序。
+- **插件**：setup 成功/失败、正常/错误调用、卸载后不再收到调用、dispose 幂等。
+- **宿主/传输**：插件失败隔离、审批路由、断线与恢复。
+- **跨平台行为**：macOS 与 Windows 各跑一次，测试内不得依赖交互 shell 或管理员权限。
+- **契约变更**：先更新 architecture.md，再补测试，再更新知识库与 progress。
+
+提交前：
+
+```bash
+npm run verify
+git diff -- docs/       # 确认契约/知识库/进度同步
+```

@@ -1,71 +1,88 @@
-import type { HarnessEvent } from '@once-harness/core';
+/** 事件渲染器：只消费事件，不参与业务判定。 */
 
-const INDENT = '  ';
+import type { ContentBlock, HarnessEvent } from '@once/host';
 
-function indentBlock(text: string, maxLines = 20): string {
-  const lines = text.split('\n');
-  const shown = lines.slice(0, maxLines);
-  const body = shown.map((line) => `${INDENT}${line}`).join('\n');
-  if (lines.length <= maxLines) return body;
-  return `${body}\n${INDENT}…（其余 ${lines.length - maxLines} 行已省略）`;
+export interface Renderer {
+  onEvent(event: HarnessEvent): void;
 }
 
-/**
- * 终端事件渲染器。
- *
- * 只读事件、不改状态：这与未来 IDE 渲染器消费的是同一份事件流，
- * 因此这里出现的任何信息都应当对 IDE 同样可见。
- */
-export function renderEvent(event: HarnessEvent): void {
-  switch (event.type) {
-    case 'turn.started':
-      console.log(`\n[turn] 开始 ${event.turnId}（agent=${event.agentId}）`);
-      break;
+export interface RendererOptions {
+  stdout?: NodeJS.WritableStream;
+  maxToolPreview?: number;
+}
 
-    case 'assistant.delta':
-      process.stdout.write(event.text);
-      break;
+export function createRenderer(options: RendererOptions = {}): Renderer {
+  const out = options.stdout ?? process.stdout;
+  const maxToolPreview = options.maxToolPreview ?? 400;
+  let lineOpen = false;
+  let deltaSinceCommit = false;
 
-    case 'assistant.reasoning':
-      // 推理内容默认折叠，避免刷屏；需要时可通过日志回看。
-      break;
+  const newline = (): void => {
+    if (lineOpen) {
+      out.write('\n');
+      lineOpen = false;
+    }
+  };
 
-    case 'tool.requested':
-      console.log(`\n[tool] -> ${event.call.name} ${compact(event.call.input)}`);
-      break;
-
-    case 'tool.decided':
-      if (event.decision.kind === 'deny') {
-        console.log(`[tool] 拒绝：${event.decision.reason}`);
-      } else if (event.decision.kind === 'ask') {
-        console.log(`[tool] 待确认：${event.decision.request.summary}`);
+  return {
+    onEvent(event) {
+      switch (event.type) {
+        case 'turn.started':
+          deltaSinceCommit = false;
+          break;
+        case 'text.delta':
+          out.write(event.delta);
+          lineOpen = !event.delta.endsWith('\n');
+          deltaSinceCommit = true;
+          break;
+        case 'reasoning.delta':
+          break;
+        case 'tool_call.start':
+          newline();
+          out.write(`⚙ ${event.name}\n`);
+          deltaSinceCommit = false;
+          break;
+        case 'tool.completed': {
+          newline();
+          const mark = event.isError ? '✗' : '✓';
+          out.write(`  ${mark} ${event.name}: ${oneLine(event.content, maxToolPreview)}\n`);
+          break;
+        }
+        case 'message.committed': {
+          if (!deltaSinceCommit) {
+            const text = textOf(event.message.blocks);
+            if (text) out.write(text);
+          }
+          newline();
+          deltaSinceCommit = false;
+          break;
+        }
+        case 'turn.finished':
+          newline();
+          if (event.error) {
+            out.write(`! ${event.error}\n`);
+          } else if (event.reason === 'aborted') {
+            out.write('（已取消）\n');
+          } else if (event.reason === 'max_steps') {
+            out.write('（达到步数上限）\n');
+          }
+          break;
+        default:
+          break;
       }
-      break;
-
-    case 'tool.completed':
-      console.log(`[tool] <- ${event.toolName} ${event.result.isError ? '失败' : '成功'}（${event.durationMs}ms）`);
-      console.log(indentBlock(event.result.content));
-      break;
-
-    case 'context.compacted':
-      console.log(
-        `\n[context] 压缩：${event.beforeTokens} -> ${event.afterTokens} tokens，丢弃 ${event.droppedMessages} 条消息`,
-      );
-      break;
-
-    case 'turn.finished':
-      console.log(
-        `\n[turn] 结束 stop=${event.stopReason} tokens(in/out)=${event.usage.inputTokens}/${event.usage.outputTokens}`,
-      );
-      break;
-
-    case 'turn.failed':
-      console.log(`\n[turn] 失败：${event.error}`);
-      break;
-  }
+    },
+  };
 }
 
-function compact(input: unknown): string {
-  const text = JSON.stringify(input ?? {});
-  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+function textOf(blocks: readonly ContentBlock[]): string {
+  return blocks
+    .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
+    .map((block) => block.text)
+    .join('');
+}
+
+function oneLine(text: string, max: number): string {
+  const flat = text.replace(/\s*\n\s*/g, ' ↵ ').trim();
+  if (flat.length <= max) return flat;
+  return `${flat.slice(0, max)}…`;
 }
