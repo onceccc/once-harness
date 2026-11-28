@@ -14,6 +14,9 @@ checkKernelDependencies();
 checkKernelDependents();
 checkLineBudget('packages/kernel/src', 2500, 'kernel');
 checkLineBudget('packages/plugin-sdk/src', 400, 'plugin-sdk');
+checkLineBudget('packages/platform/src', 500, 'platform');
+checkLineBudget('packages/host/src', 2000, 'host');
+checkLineBudget('apps/cli/src', 800, 'cli');
 checkPlatformBranches();
 
 if (problems.length > 0) {

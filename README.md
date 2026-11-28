@@ -2,13 +2,13 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M0（内核闭环）** — macOS 与 Windows CI 全绿，阶段门已关闭。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现（M1 起）。
+**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭，M1-01 platform（shell / killTree / 路径 / EOL / UTF-8）完成。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 63 个测试 + CLI 冒烟
+npm run verify                       # typecheck + 门禁 + 79 个测试 + CLI 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes

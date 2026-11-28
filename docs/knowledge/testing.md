@@ -104,7 +104,7 @@ eventsOfType(events, 'tool.completed');
 1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
 2. `packages/kernel/package.json` 禁止任何运行时依赖。
 3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
-4. 内核 ≤ 2500 行、plugin-sdk ≤ 400 行（非空非注释）。
+4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、cli ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
 
 `scripts/check-knowledge.mjs`：
@@ -121,16 +121,18 @@ CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，
 Windows 重点检查：
 
 - 路径分隔符与大小写；`scripts/*.mjs` 使用 `node:path`，不要用 `/` 拼接。
-- 子进程与终端编码：Node stdout 默认 UTF-8；M1 引入 Shell 工具后用 `@once/platform` 强制编码，并验证 `chcp 65001` 场景。
+- 子进程与终端编码：Node stdout 默认 UTF-8；Shell 工具必须使用 `@once/platform` 的 `buildShellInvocation` / `utf8Env`，并验证 `chcp 65001` 场景。
 - 换行：EOL 测试夹具必须二进制写入，避免 Git autocrlf 改写。
-- 长任务终止：`killTree` 要验证孙进程被清理（M1-01）。
+- 长任务终止：`killTree` 的父+孙进程树测试在双平台 CI 中真实执行。
 - 冒烟通过 `process.execPath` 启动 CLI，不依赖 shell。
 
 本地推进前至少跑一次 `npm run verify`；只在本机通过时，在 [progress.md](../progress.md) 标记 🟡，不要写 ✅。
 
 ---
 
-## 6. M0 验收 → 测试映射
+## 6. 验收 → 测试映射
+
+### M0 内核闭环
 
 | 验收点 | 测试 |
 | --- | --- |
@@ -153,6 +155,20 @@ Windows 重点检查：
 | CLI 参数与闭环 | `args.test.ts`、smoke |
 | 内核零 IO / LOC / 依赖 | `check-kernel.mjs` |
 | 知识库同步 | `check-knowledge.mjs` |
+
+### M1-01 platform
+
+| 验收点 | 测试 |
+| --- | --- |
+| macOS SHELL 优先与 zsh/bash/sh 回退 | `packages/platform/test/shell.test.ts` |
+| Windows pwsh → powershell → cmd 回退、PATH/PATHEXT | 同上 |
+| UTF-8 命令前缀（cmd / powershell / POSIX） | 同上 |
+| 父进程 + 孙进程树终止 | `packages/platform/test/kill.test.ts`（真实子进程，Unix 进程组 / Windows taskkill） |
+| 已退出/无效 pid 的清理语义 | 同上 |
+| 根内路径与词法逃逸 | `packages/platform/test/path.test.ts` |
+| 长路径、UNC、已前缀、相对路径 | 同上 |
+| EOL 检测/规范化/保留 | `packages/platform/test/eol-encoding.test.ts` |
+| 严格/宽容 UTF-8 解码与环境 | 同上 |
 
 ---
 

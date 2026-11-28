@@ -40,7 +40,7 @@
 | [overview.md](overview.md) | 系统模型、四层概念、依赖方向、事件/钩子/插件总览、不变量 | 全局 |
 | [modules/kernel.md](modules/kernel.md) | `@once/kernel` 源文件地图、turn 时序、调度、会话重放、注册表、钩子总线、预算与门禁 | `packages/kernel` |
 | [modules/host.md](modules/host.md) | `@once/host` 装配流程、插件装载与失败隔离、配置/日志、M0 内存发行版 | `packages/host` |
-| [modules/platform.md](modules/platform.md) | `@once/platform` 现状与 M1-01 计划、平台硬规则 | `packages/platform` |
+| [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |

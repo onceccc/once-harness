@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M0 内核闭环：阶段门已关闭（macOS + Windows CI 全绿） |
-| 下一阶段 | M1（从 M1-01 platform 开始） |
+| 当前阶段 | M1 最小可用发行版：M1-01 platform 已完成（本地验证；本次 push 待双平台 CI） |
+| 下一阶段 | M1 其余任务（先做 M1-09 JSONL 存储与 M1-10 配置装载） |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -19,7 +19,7 @@
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | X-01 | CI 双平台矩阵 | ✅ | [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363)：macOS 与 Windows 的 `npm run verify` 均通过 |
-| X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、LOC 预算、`process.platform` 收敛 |
+| X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、全包 LOC 预算、`process.platform` 收敛 |
 | X-03 | 协议契约测试 | ⬜ | M2-05 后开始 |
 | X-04 | 插件一致性测试 | ⬜ | M2-07 后开始 |
 | X-05 | 安全清单 | ⬜ | 随 M1-10 / M2-03 / M3-01 推进 |
@@ -49,7 +49,24 @@
 | 内核无 `node:*`、无第三方依赖、无反向 import | ✅ | `npm run check` |
 | CI 双平台绿 | ✅ | [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363)：macOS 11s、Windows 32s，两个 job 全部通过 |
 
-**阶段结论**：M0 阶段门已关闭——代码、测试、静态门禁与双平台 CI 全绿。可以按 roadmap 进入 M1，首个任务为 M1-01。
+**阶段结论**：M0 阶段门已关闭——代码、测试、静态门禁与双平台 CI 全绿。
+
+### M1：最小可用发行版（进行中）
+
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；双平台 CI 待本次 push 验证 |
+| M1-02 | Anthropic Provider | ⬜ | |
+| M1-03 | OpenAI 兼容 Provider | ⬜ | |
+| M1-04 | 文件工具插件 | ⬜ | |
+| M1-05 | Shell 工具插件 | ⬜ | |
+| M1-06 | 默认策略插件 | ⬜ | |
+| M1-07 | 默认提示词插件 | ⬜ | 先改 architecture.md 补 `ContextDraft.cwd` |
+| M1-08 | 上下文预算插件 | ⬜ | |
+| M1-09 | JSONL 存储与恢复 | ⬜ | |
+| M1-10 | Host 配置与基础装载 | ⬜ | |
+| M1-11 | CLI 审批与恢复体验 | ⬜ | |
+| M1-12 | M1 端到端验收 | ⬜ | |
 
 ---
 
@@ -62,9 +79,10 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 5 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2186 / 2500 行、plugin-sdk 5 / 400 行、无违规 import、知识库覆盖 5 个包 |
-| `npm test` | ✅ 63 / 63 通过（kernel、host、cli） |
+| `npm run check` | ✅ kernel 2186/2500、plugin-sdk 5/400、platform 296/500、host 463/2000、cli 290/800；无违规 import；知识库覆盖 5 个包 |
+| `npm test` | ✅ 79 / 79 通过（kernel 53、host 6、cli 4、platform 16） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
+| 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
 | GitHub Actions [run 46169591939](https://github.com/onceccc/once-harness/actions/runs/46169591939) | ✅ actions 升级至 v7 后，macOS 10s、Windows 通过，弃用提示消失 |
@@ -81,7 +99,7 @@ CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通�
 packages/kernel       纯内核（15 个源文件，零 IO、零运行时依赖）
 packages/plugin-sdk   definePlugin + 内核契约 re-export
 packages/host         createHost、配置/日志、失败隔离、M0 内存发行版
-packages/platform     包骨架 + currentPlatform（M1-01 完成其余能力）
+packages/platform     shell / killTree / 路径 / EOL / UTF-8（M1-01 完成）
 apps/cli              once chat / once run、终端审批、事件渲染
 scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 ```
@@ -105,9 +123,18 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - CLI：流式文本、工具卡片式输出、终端审批（`y` 本次 / `s` 本会话 / `N` 拒绝）、`--yes` 只切换策略配置。
 - 退出码：0 正常结束，1 执行错误，2 参数错误，130 取消。
 
+### M1-01 platform（2026-11-29）
+
+- `shell.ts`：`detectShell`（macOS `$SHELL` → zsh → bash → sh；Windows pwsh → powershell → cmd）、`findExecutable`（PATH/PATHEXT，不启动子进程）、`buildShellInvocation`、`utf8ShellCommand`（cmd `chcp 65001`；PowerShell 设置输出编码）。
+- `kill.ts`：`killTree`（POSIX 进程组 `kill(-pid)`，失败回退单进程；Windows `taskkill /PID /T /F`）、`isProcessAlive`；已退出进程视为成功。
+- `path.ts`：`resolveWithin` 词法逃逸防护（`PathEscapeError`）、`toLongPath`（Windows `\\?\` 与 UNC）。
+- `eol.ts`：`detectEol` / `normalizeToEol` / `preserveEol`，编辑保留原文件换行。
+- `encoding.ts`：严格/宽容 UTF-8 解码、编码、`utf8Env`（不修改调用方对象）。
+- 静态门禁扩展到 platform / host / cli 的体量预算。
+
 ### 测试覆盖
 
-kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
+kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
 
 ---
 
@@ -136,9 +163,8 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 
 ## 5. 已知限制
 
-- Windows 已完成 CI 验证；但 `detectShell` / `killTree` / EOL 等真实平台工具行为尚未实现（M1-01），届时需继续双平台验证。
+- M1-01 的 shell / killTree / EOL / 编码已在本地验证；文件与 Shell 工具尚未接入（M1-04 / M1-05），真实任务的平台行为仍待双平台验收。
 - 宿主没有文件配置、JSONL 存储、会话 resume 的落盘入口；`replaySession` 只接受内存事件（M1-09 / M1-10）。
-- `packages/platform` 只有骨架；`detectShell` / `killTree` / EOL / 编码尚未实现（M1-01）。
 - 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
 - 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
 - 无签名/公证、无自动更新、无钥匙串。
@@ -147,12 +173,11 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M1-01 platform**：`detectShell`、`killTree`、路径与长路径、EOL 保留、UTF-8；双平台单测。
-2. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
-3. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
-4. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
-5. **M1-02 / M1-03 真实 Provider**（可与 2–4 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
-6. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+1. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
+2. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
+3. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
+4. **M1-02 / M1-03 真实 Provider**（可与 1–3 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
+5. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
 
 ---
 
@@ -163,6 +188,7 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 | 2026-11-28 | M0 完成；新增 5 个包、内核/宿主/CLI、测试与门禁 | `knowledge/README.md`、`overview.md`、`modules/*.md`、`plugin-development.md`、`plugin-api-reference.md`、`testing.md`、`operations.md` |
 | 2026-11-29 | M0 双平台 CI 通过，阶段门关闭 | `progress.md`、根 `README.md`（知识库契约无变化） |
 | 2026-11-29 | GitHub Actions 升级至 v7 | `progress.md`、`knowledge/testing.md`（无契约变化） |
+| 2026-11-29 | M1-01 platform 实现与测试 | `knowledge/modules/platform.md`、`overview.md`、`testing.md`、`README.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -173,3 +199,4 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 - **2026-11-28**：按 architecture v1.1 重置实现；完成 M0 全部任务与本地验证；建立进度文件与知识库；architecture.md 记录 3 处增量契约。
 - **2026-11-29**：首次双平台 CI 通过（`run 46169242363`），M0 阶段门关闭。
 - **2026-11-29**：`actions/checkout` 与 `actions/setup-node` 升级到 v7，双平台 CI 再次通过（`run 46169591939`）。
+- **2026-11-29**：完成 M1-01 platform（shell / killTree / 路径 / EOL / UTF-8），新增 16 个测试；静态门禁覆盖全部包体量预算。
