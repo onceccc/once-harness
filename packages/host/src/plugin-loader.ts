@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { API_VERSION, type Logger, type Plugin, type PluginManifest } from '@once/kernel';
 import { currentPlatform } from '@once/platform';
 import { isLocalPluginSpec } from './config.js';
+import { PluginInstaller } from './installer.js';
 import { satisfiesVersion } from './version.js';
 
 export class PluginLoadError extends Error {
@@ -35,6 +36,8 @@ export interface LoadPluginModuleOptions {
   importModule?: (url: string) => Promise<unknown>;
   /** 入口 URL 附加 mtime 查询参数，避免 ESM 缓存返回旧代码（reload 用）。 */
   cacheBust?: boolean;
+  /** 用户安装目录；裸包说明符优先从这里解析。 */
+  installDir?: string;
 }
 
 export interface LoadedPluginModule {
@@ -55,7 +58,7 @@ export async function loadPluginModule(
 
   let resolution: Resolution;
   try {
-    resolution = await resolveSpecifier(specifier, options.cwd);
+    resolution = await resolveSpecifier(specifier, options.cwd, options.installDir);
   } catch (err) {
     throw new PluginLoadError(`无法解析插件 ${specifier}: ${errorMessage(err)}`, { cause: err });
   }
@@ -107,7 +110,11 @@ interface PackageJson {
   json: Record<string, unknown>;
 }
 
-async function resolveSpecifier(specifier: string, cwd: string): Promise<Resolution> {
+async function resolveSpecifier(
+  specifier: string,
+  cwd: string,
+  installDir: string | undefined,
+): Promise<Resolution> {
   if (specifier.startsWith('file:')) {
     const path = fileURLToPath(new URL(specifier));
     if (await isDirectory(path)) return { directory: path };
@@ -118,9 +125,24 @@ async function resolveSpecifier(specifier: string, cwd: string): Promise<Resolut
     if (await isDirectory(path)) return { directory: path };
     return { url: pathToFileURL(path).href };
   }
+  if (installDir) {
+    const installed = await installedDirectory(specifier, installDir);
+    if (installed) return { directory: installed };
+  }
   const resolver = (import.meta as ImportMeta & { resolve?: (spec: string) => string }).resolve;
   if (!resolver) throw new PluginLoadError('当前 Node 版本不支持 import.meta.resolve');
   return { url: resolver(specifier) };
+}
+
+async function installedDirectory(specifier: string, installDir: string): Promise<string | undefined> {
+  let name: string;
+  try {
+    name = PluginInstaller.parsePackageName(specifier);
+  } catch {
+    return undefined;
+  }
+  const directory = join(installDir, 'node_modules', name);
+  return (await isDirectory(directory)) ? directory : undefined;
 }
 
 async function findPackageJson(resolution: Resolution, specifier: string): Promise<PackageJson> {

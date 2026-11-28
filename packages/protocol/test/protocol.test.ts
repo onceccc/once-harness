@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Plugin } from '@once/kernel';
-import { createHost, type Host } from '@once/host';
+import { createHost, PluginInstaller, type Host, type NpmRunner } from '@once/host';
 import {
   createProtocolServer,
   JsonRpcErrorCode,
@@ -112,7 +115,12 @@ test('plugin.disable / enable / reload 走宿主生命周期并返回状态与�
       await connection.handle(request('plugin.reload', 4, { id: 'tools' })),
     );
     assert.equal(reloaded.state, 'active');
-    assert.deepEqual(reloaded.plugin, { id: 'tools', state: 'active', source: 'inline' });
+    assert.deepEqual(reloaded.plugin, {
+      id: 'tools',
+      state: 'active',
+      source: 'inline',
+      builtin: true,
+    });
 
     const missing = await connection.handle(request('plugin.disable', 5, { id: 'missing' }));
     const error = expectError(missing, JsonRpcErrorCode.pluginError);
@@ -122,30 +130,87 @@ test('plugin.disable / enable / reload 走宿主生命周期并返回状态与�
   }
 });
 
-test('install / remove / config.set 返回结构化未支持错误，config.get 可用', async () => {
+test('非法安装说明符/内置插件删除报错，config.set 更新模型与插件配置', async () => {
   const { connection, close } = await fixture();
   try {
     await initializeAdmin(connection);
 
-    const install = await connection.handle(request('plugin.install', 2, { spec: 'x' }));
-    assert.deepEqual(expectError(install, JsonRpcErrorCode.unsupported).data, {
-      code: 'install_not_supported',
+    const install = await connection.handle(request('plugin.install', 2, { spec: '../evil' }));
+    assert.deepEqual(expectError(install, JsonRpcErrorCode.hostError).data, {
+      code: 'install_error',
     });
     const remove = await connection.handle(request('plugin.remove', 3, { id: 'tools' }));
-    assert.deepEqual(expectError(remove, JsonRpcErrorCode.unsupported).data, {
-      code: 'remove_not_supported',
-    });
-    const set = await connection.handle(request('config.set', 4, { key: 'model', value: 'x' }));
-    assert.deepEqual(expectError(set, JsonRpcErrorCode.unsupported).data, {
-      code: 'config_write_not_supported',
+    assert.deepEqual(expectError(remove, JsonRpcErrorCode.hostError).data, {
+      code: 'plugin_builtin',
     });
 
-    const got = resultOf<{ config: { model: string } }>(
-      await connection.handle(request('config.get', 5, {})),
+    const model = resultOf<{ requiresReload: string[] }>(
+      await connection.handle(request('config.set', 4, { key: 'model', value: 'scripted/other' })),
     );
-    assert.equal(got.config.model, 'scripted/model');
+    assert.deepEqual(model, { requiresReload: [] });
+    const pluginConfig = resultOf<{ requiresReload: string[] }>(
+      await connection.handle(
+        request('config.set', 5, { key: 'pluginsConfig.tools', value: { mode: 'allow' } }),
+      ),
+    );
+    assert.deepEqual(pluginConfig, { requiresReload: ['tools'] });
+    expectError(
+      await connection.handle(request('config.set', 6, { key: 'unknown', value: 1 })),
+      JsonRpcErrorCode.hostError,
+    );
+
+    const got = resultOf<{ config: { model: string; pluginsConfig: Record<string, unknown> } }>(
+      await connection.handle(request('config.get', 7, {})),
+    );
+    assert.equal(got.config.model, 'scripted/other');
+    assert.deepEqual(got.config.pluginsConfig['tools'], { mode: 'allow' });
   } finally {
     await close();
+  }
+});
+
+test('plugin.install / remove 经协议安装并删除用户插件', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'once-protocol-install-'));
+  const calls: string[][] = [];
+  const host = await createHost({
+    config: { model: 'scripted/model', cwd: '/work', dataDir: root },
+    configFiles: false,
+    plugins: [toolsPlugin],
+    npmRunner: fakeNpm(calls),
+  });
+  const server = createProtocolServer(host, { serverVersion: 'test' });
+  const connection = server.createConnection();
+  try {
+    await initializeAdmin(connection);
+    const installed = resultOf<{
+      id: string;
+      version: string;
+      state: string;
+      plugin: { builtin: boolean };
+    }>(await connection.handle(request('plugin.install', 2, { spec: 'fixture-plugin@1.0.0' })));
+    assert.equal(installed.id, 'fixture-plugin');
+    assert.equal(installed.version, '1.0.0');
+    assert.equal(installed.state, 'active');
+    assert.equal(installed.plugin.builtin, false);
+
+    const list = resultOf<PluginListResult>(
+      await connection.handle(request('plugin.list', 3, {})),
+    );
+    assert.equal(
+      list.plugins.find((plugin) => plugin.id === 'fixture-plugin')?.builtin,
+      false,
+    );
+
+    await connection.handle(request('plugin.remove', 4, { id: 'fixture-plugin' }));
+    const after = resultOf<PluginListResult>(
+      await connection.handle(request('plugin.list', 5, {})),
+    );
+    assert.equal(after.plugins.some((plugin) => plugin.id === 'fixture-plugin'), false);
+  } finally {
+    await connection.close();
+    server.close();
+    await host.close();
+    await rm(root, { recursive: true, force: true });
   }
 });
 
@@ -245,4 +310,48 @@ function expectError(
   assert.ok(response && 'error' in response, '期望错误响应');
   assert.equal(response.error.code, code);
   return response.error;
+}
+
+function fakeNpm(calls: string[][]): NpmRunner {
+  return async (args, cwd) => {
+    calls.push([...args]);
+    const verb = args[0];
+    const spec = args[1];
+    if (!verb || !spec) return;
+    if (verb === 'install') {
+      const name = PluginInstaller.parsePackageName(spec);
+      const dir = join(cwd, 'node_modules', name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, 'package.json'),
+        JSON.stringify({
+          name,
+          version: '1.0.0',
+          type: 'module',
+          main: './index.js',
+          harness: { apiVersion: 1, main: './index.js' },
+        }),
+      );
+      await writeFile(
+        join(dir, 'index.js'),
+        `export default {
+  id: 'fixture-plugin',
+  setup(ctx) {
+    ctx.registerTool({
+      name: 'fixture_tool',
+      description: 'fixture',
+      inputSchema: { type: 'object' },
+      annotations: { readOnly: true },
+      async execute() { return { content: 'ok' }; },
+    });
+  },
+};
+`,
+      );
+      await writeFile(join(cwd, 'package-lock.json'), '{}\n');
+    }
+    if (verb === 'uninstall') {
+      await rm(join(cwd, 'node_modules', spec), { recursive: true, force: true });
+    }
+  };
 }

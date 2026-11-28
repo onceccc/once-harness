@@ -1,6 +1,7 @@
 export * from './config.js';
 export * from './logger.js';
 export * from './host.js';
+export * from './installer.js';
 export * from './plugin-lifecycle.js';
 export * from './plugin-loader.js';
 export * from './version.js';

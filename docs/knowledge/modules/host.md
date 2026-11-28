@@ -4,8 +4,8 @@
 
 - 源码：`packages/host/src`
 - 公开入口：`@once/host`；内存发行版：`@once/host/demo`
-- 体量预算：≤ 2000 行（当前 1665 行）
-- 状态：**M0 + M1 + M2-01 + M2-02 已实现**；JSON-RPC 方法层在 `@once/protocol`（M2-03），WS/stdio 传输与 CLI 插件命令在 M2 后续 / M3
+- 体量预算：≤ 2000 行（当前 1959 行）
+- 状态：**M0 + M1 + M2-01/02/06 已实现**；JSON-RPC 方法层与传输在 `@once/protocol`（M2-03..05），CLI 插件命令在 M2-09
 
 ---
 
@@ -253,6 +253,10 @@ interface Host {
   enablePlugin(id): Promise<PluginState>;
   disablePlugin(id, opts?): Promise<PluginState>; // = drain
   reloadPlugin(id, { force?, timeoutMs? }): Promise<PluginState>;
+  installPlugin(spec): Promise<{ id, version, state }>;
+  removePlugin(id): Promise<void>;
+  isBuiltinPlugin(id): boolean;
+  setConfig(key, value): { requiresReload: string[] };
   liveSessionIds(): string[];
   flush(): Promise<void>;
   hasStore(): boolean;
@@ -270,6 +274,20 @@ type DrainPluginOptions = {
 
 三个超时都可按插件覆写：`pluginsConfig.<id>.setupTimeoutMs` / `drainTimeoutMs` / `disposeTimeoutMs`；未设置时用 `limits` 的全局默认值。
 
+### 安装与配置（M2-06）
+
+- `installPlugin(spec)`：
+  - 只接受 npm 包说明符；本地路径、URL、git 与 shell 元字符一律拒绝。
+  - 在 `<dataDir>/plugins`（或 `HostOptions.installDir`）初始化 `package.json`，以参数数组调用 npm（`npm_execpath` 可用时用当前 npm 的 JS 入口），生成 `package-lock.json`。
+  - 安装后立即装载并激活；`installedIds` 标记为可删除，`PluginStatus.builtin=false`。
+- `removePlugin(id)`：先 drain，再 `npm uninstall`，删除激活来源与状态记录；非安装插件（内置/配置声明）抛 `plugin_builtin`。
+- `setConfig(key, value)`：
+  - `model` → 影响后续新会话，`requiresReload: []`；
+  - `pluginsConfig.<id>` → 更新宿主侧插件配置，返回 `requiresReload: [id]`，由 `plugin.reload` 显式生效；
+  - 其它键 → `config_invalid`。
+- 项目级 `pluginsConfig` 仍整体忽略（插件尚无配置 schema），保持“项目不能放宽策略”的安全默认。
+- 测试通过注入 `npmRunner` 避免真实联网。
+
 ---
 
 ## 7. 当前限制
@@ -277,7 +295,8 @@ type DrainPluginOptions = {
 - 项目 `pluginsConfig` 被整体忽略（M1 保守策略，M2-06 细化）。
 - CLI 已接入文件配置、`--plugin`、`--no-config` 与 `--data-dir`；默认发行版通过 `defaults` 层提供。
 - 只支持一个活跃 store；多 store 选择/冲突检测在 M2。
-- 已提供 `enablePlugin` / `disablePlugin` / `reloadPlugin`（含 ESM mtime 刷新与活跃 turn 策略）；JSON-RPC `plugin.*` 方法在 `@once/protocol`（M2-03），WS 传输属于 M2-04，CLI 插件命令属于 M2-09。
+- 已提供 `enablePlugin` / `disablePlugin` / `reloadPlugin`、`installPlugin` / `removePlugin` 与 `setConfig`；JSON-RPC `plugin.*` 方法在 `@once/protocol`（M2-03..06），CLI 插件命令属于 M2-09。
+- 项目级 `pluginsConfig` 继续整体忽略；插件声明配置 schema 后再放开收紧能力。
 - 首次 import 失败的配置项没有可复用激活来源，不能直接 enable；需要修正配置或通过 CLI 重新声明。
 - npm 安装、lockfile、`plugin add/remove` 属于 M2。
 - 对象插件（`HostOptions.plugins`）不需要 manifest，仅用于测试与内嵌发行版；通过配置装载的插件必须带 manifest。
@@ -291,7 +310,8 @@ type DrainPluginOptions = {
 | --- | --- |
 | `host.test.ts` | 演示发行版、失败隔离、setup 超时、冲突、审批、close 顺序 |
 | `lifecycle.test.ts` | drain wait/abort、在途工具、dispose 超时/抛错、迟到注册、store force、plugins.changed |
-| `hotplug.test.ts` | disable/enable、reload、活跃 turn 拒绝/force、ESM mtime 刷新、store reload、reload 失败隔离 |
+| `hotplug.test.ts` | disable/enable、reload、活跃 turn 拒绝/force、ESM mtime 刷新、store reload、setConfig、reload 失败隔离 |
+| `install.test.ts` | npm 参数数组、lockfile、安装/删除、builtin 保护、非法说明符 |
 | `config.test.ts` | 分层优先级、项目收紧、env 插值、错误类型、默认值 |
 | `version.test.ts` | semver 比较器、caret/tilde、OR |
 | `plugin-loader.test.ts` | 本地/裸包加载、manifest 各失败分支、平台跳过、默认导出 |

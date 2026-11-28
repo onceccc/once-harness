@@ -166,6 +166,7 @@ export function makePlugin(
 
 export interface TestToolOptions {
   name?: string;
+  description?: string;
   readOnly?: boolean;
   inputSchema?: Tool['inputSchema'];
   execute?: (input: unknown, ctx: ToolContext) => Promise<ToolResult>;
@@ -176,7 +177,7 @@ export function testTool(options: TestToolOptions = {}): Tool {
   const annotations: Tool['annotations'] = { readOnly: options.readOnly ?? true, risk: 'low' };
   return {
     name: options.name ?? 'test_tool',
-    description: '测试工具',
+    description: options.description ?? '测试工具',
     inputSchema: options.inputSchema ?? {
       type: 'object',
       properties: { value: { type: 'string' } },
