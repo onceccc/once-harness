@@ -56,6 +56,7 @@ packages/kernel/test/
   session.test.ts       折叠/重放/半截 turn/未知事件
   loop.test.ts          闭环/审批/超时/取消/并发/并行调度
   dispatch.test.ts      直接调度/白名单/并发上限/preview 失败
+  operations.test.ts    在途操作计数/等待/abort、Provider/工具/命令随插件中止
 packages/host/test/host.test.ts    装载隔离/发行版/审批/关闭
 apps/cli/test/args.test.ts         参数解析
 packages/host/test/config.test.ts  配置优先级/信任边界/env
@@ -71,6 +72,9 @@ plugins/provider-anthropic/test/anthropic.test.ts  SSE/工具/推理/usage/错�
 plugins/provider-openai/test/openai.test.ts          SSE/工具/请求翻译/本地网关
 plugins/context-budget/test/context-budget.test.ts   阈值/裁剪/缓存/事件日志
 packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/拒绝/崩溃/缺插件
+packages/host/test/lifecycle.test.ts                M2-01 drain/超时/迟到注册/store force/plugins.changed
+packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn
+packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plugin.*/通知/错误码
 ```
 
 ---
@@ -117,8 +121,9 @@ eventsOfType(events, 'tool.completed');
 1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
 2. `packages/kernel/package.json` 禁止任何运行时依赖。
 3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
-4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、cli ≤ 800、每个默认插件 ≤ 800。
+4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 800、cli ≤ 800、每个默认插件 ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
+6. protocol 只依赖 `@once/host`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
 
 `scripts/check-knowledge.mjs`：
 
@@ -168,6 +173,47 @@ Windows 重点检查：
 | CLI 参数与闭环 | `args.test.ts`、smoke |
 | 内核零 IO / LOC / 依赖 | `check-kernel.mjs` |
 | 知识库同步 | `check-knowledge.mjs` |
+
+### M2-01 插件生命周期与 drain
+
+| 验收点 | 测试 |
+| --- | --- |
+| 在途操作计数、按类型等待、abort 信号 | `packages/kernel/test/operations.test.ts` |
+| Provider 流被插件 abort → turn `aborted` | 同上 |
+| 工具被插件 abort → `[aborted]` 回灌，turn 继续 | 同上、`lifecycle.test.ts` |
+| 命令被插件 abort → `HarnessError('aborted')` | `operations.test.ts` |
+| drain wait 等待在途工具并回灌结果 | `packages/host/test/lifecycle.test.ts` |
+| drain 立即拒绝新解析（工具不可见） | 同上 |
+| dispose 超时 → 疑似资源泄漏告警并强制撤销 | 同上 |
+| dispose 抛错 → 记日志，其他插件不受影响 | 同上 |
+| setup 超时后迟到注册被忽略并告警 | 同上 |
+| store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
+| `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-03 插件管理协议
+
+| 验收点 | 测试 |
+| --- | --- |
+| `initialize` 版本/服务端/插件/能力快照 | `packages/protocol/test/protocol.test.ts` |
+| 未初始化拦截、版本不匹配、重复初始化 | 同上 |
+| admin 门禁（plugin.list 可用，管理方法拒绝） | 同上 |
+| plugin.disable/enable/reload 与未知插件 | 同上 |
+| install/remove/config.set 结构化未支持错误 | 同上 |
+| `plugins.changed` JSON-RPC 通知 | 同上 |
+| 非法信封、未知方法、通知不回包 | 同上 |
+
+### M2-02 热启停与 reload
+
+| 验收点 | 测试 |
+| --- | --- |
+| disable 卸载后能力立即消失，enable 重新 setup | `packages/host/test/hotplug.test.ts` |
+| reload 后下一轮使用新注册能力 | 同上 |
+| 活跃 turn 中 reload 默认 `plugin_busy` | 同上 |
+| force reload 中止活跃 turn（`aborted`）后重载 | 同上 |
+| 入口文件 mtime 变化后 reload 加载新代码 | 同上 |
+| store reload 无会话重 init；有会话默认拒绝、force 可重载 | 同上 |
+| reload setup 失败标记 failed，其他插件不受影响 | 同上 |
+| 未知插件 enable/reload 明确报错 | 同上 |
 
 ### M1-10 Host 配置与装载
 

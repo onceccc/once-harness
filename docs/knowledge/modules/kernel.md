@@ -4,7 +4,7 @@
 
 - 源码：`packages/kernel/src`
 - 公开入口：`packages/kernel/src/index.ts`（全部 re-export）
-- 体量预算：**≤ 2500 行**（当前 2186 行，`npm run check` 统计非空非注释行）
+- 体量预算：**≤ 2500 行**（当前 2477 行，`npm run check` 统计非空非注释行）
 - 依赖：零运行时依赖；禁止 `node:*`、`process`、`require`、上层包 import
 
 ---
@@ -22,6 +22,7 @@
 | `store.ts` | SessionStore / SessionSummary 契约 | 实现插件不依赖内核内部 |
 | `plugin.ts` | PluginContext / Command / RegistrySnapshot / Plugin | 插件作者唯一 API 面 |
 | `registry.ts` | 工具/Provider/命令/Store 注册表 | owner、暂存、原子提交、冲突 |
+| `operations.ts` | 插件在途操作计数、abort 信号、等待归零 | drain 只在这里计数；内核不决定卸载策略 |
 | `session.ts` | 消息状态、事件折叠、重放修复 | 不能在这里写磁盘 |
 | `dispatch.ts` | 工具校验、权限、审批、执行、超时、截断 | 模型影响世界的唯一出口 |
 | `loop.ts` | 一次 turn 的编排 + assistant 流组装 | 禁止加入策略 if-else |
@@ -64,7 +65,7 @@ await plugin.setup(ctx);       // 注册只进暂存区
 harness.commitPlugin(plugin.id); // 原子提交
 ```
 
-失败时宿主调用 `harness.revokePlugin(id)`；成功装载后关闭时同样先 `plugin.dispose()` 再 `revokePlugin`。
+失败时宿主调用 `harness.revokePlugin(id)`；成功装载后关闭时同样先 `plugin.dispose()` 再 `revokePlugin`。`revokePlugin(id, { timeoutMs })` 可为 `onDispose` 清理设置上限；超时后仍强制撤销注册表、钩子、订阅与在途操作。
 
 ---
 
@@ -73,7 +74,7 @@ harness.commitPlugin(plugin.id); // 原子提交
 `harness.runTurn(sessionId, input)`：
 
 1. 检查会话是否存在、是否已有活跃 turn；有则抛 `HarnessError('session_busy')`。
-2. 创建 `AbortController`，登记 `turnId → entry`，供 `cancelTurn` 使用。
+2. 创建 `AbortController`，登记 `turnId → entry`，供 `cancelTurn` 与 `activeTurnIds()` 使用（宿主 reload 策略据此默认拒绝或 force 中止）。
 3. emit `turn.started`（durable）并 `session.apply`：追加 user 消息，状态 running。
 4. 进入 `runTurn()`（`loop.ts`）：
    - 执行 `turn.start` 钩子（观察型）。
@@ -154,7 +155,8 @@ harness.commitPlugin(plugin.id); // 原子提交
 1. emit `tool.requested`（durable）。
 2. 已 abort → `[aborted]`。
 3. 在白名单 `draft.tools` 中找 spec；找不到 → `[tool_not_allowed]`（策略过滤是真过滤）。
-4. `registry.resolveTool(name)`；找不到（工具被卸载/暂停）→ `[tool_unavailable]`。
+4. `registry.resolveToolWithOwner(name)`；找不到（工具被卸载/暂停）→ `[tool_unavailable]`。
+   解析结果带 owner，执行期间登记为插件在途操作；插件 drain 的 abort 会触发工具 `signal`。
 5. 校验输入：
    - 字符串输入但 schema 不接受 string → `[invalid_json]`（原始 JSON 解析失败）
    - schema 不通过 → `[invalid_input]`，逐条给出路径与原因
@@ -175,8 +177,9 @@ harness.commitPlugin(plugin.id); // 原子提交
 
 单个工具执行：
 
-- `signal` 由 turn 的 AbortSignal 与工具超时共同驱动。
+- `signal` 由 turn 的 AbortSignal、插件 drain 的 abort 信号与工具超时共同驱动。
 - 超时：先 abort，再用 `Promise.race` 夺回控制权；工具不响应 abort 也不会挂住内核。
+- 插件卸载导致的中止 → `[aborted] 工具 X 随插件卸载中止`，turn 继续。
 - 抛异常 → `[tool_error] 工具 X 执行失败: ...`，不中断 turn。
 - 结果规范化为字符串；超过 `maxToolOutputChars` 截断并追加 `[... 已截断 N 个字符]`。
 
@@ -196,6 +199,7 @@ harness.commitPlugin(plugin.id); // 原子提交
   - 任一冲突抛 `RegistryConflictError`（`HarnessError.code === 'conflict'`），整体不生效，暂存区被丢弃。
 - `revoke(owner)` 原子删除该 owner 的全部贡献。
 - `suspend(owner, true)`：工具解析、`listTools`、`snapshot`、Provider/命令解析立即忽略该插件。
+- `resolveToolWithOwner` / `resolveProvider`（带 `owner`）/ `resolveCommandWithOwner`：供 loop 与 dispatch 登记在途操作。
 - `getStore()` / `getStoreOwner()`：宿主据此选择 store 并校验 `config.store`。
 - 快照是不可变数组，遍历期间不会看到半个注册表。
 
@@ -224,6 +228,24 @@ Provider 解析：
 - 订阅回调同步执行、只读，异常被捕获并记日志。
 - 订阅也支持 owner 暂存/提交/撤销/暂停；卸载后不再收到事件。
 - 实时事件类型是已知事件并集；未知事件只允许从存储读入（`StoredEvent`）。
+- `plugins.changed` 是宿主级事件：`sessionId` 为空串、`durable: false`，不会进入会话日志。
+
+### 在途操作（`operations.ts`）
+
+`PluginOperations` 让宿主 drain 插件时有确定的等待对象：
+
+| 操作类型 | 登记位置 |
+| --- | --- |
+| `tool` | `dispatch.ts` 单个工具执行 |
+| `provider` | `loop.ts` 一次 `provider.stream` |
+| `command` | `harness.invokeCommand` |
+| `hook` | `HookBus` 每次处理器调用 |
+
+- `begin(owner, kind)` 返回 `{ signal, end() }`；`end()` 幂等。
+- `abort(owner)` 触发该插件所有在途操作的 `signal`；工具/Provider/命令应据此提前结束。
+- `wait(owner, { timeoutMs, kinds })` 等待归零；`timeoutMs <= 0` 表示不设超时。abort 模式可只等待 `tool/provider/command`，钩子不阻塞卸载。
+- `revoke(owner)` 清空记录并唤醒等待者；`harness.revokePlugin` 会调用它，避免强制卸载后泄漏计数。
+- Provider 流被 abort 时，`runTurn` 以 `aborted` 结束；工具被 abort 时只把错误回灌给模型，turn 继续。
 
 ---
 
@@ -253,7 +275,8 @@ Provider 解析：
 | `maxToolOutputChars` | 30000 | 工具结果截断阈值 |
 | `maxParallelTools` | 4 | 只读并发上限 |
 | `setupTimeoutMs` | 5000 | 宿主装载插件使用 |
-| `drainTimeoutMs` | 30000 | 预留给 M2 drain |
+| `drainTimeoutMs` | 30000 | 宿主 drain 等待在途操作的上限；超时转 abort |
+| `disposeTimeoutMs` | 2000 | 插件 `dispose` / `onDispose` 清理上限；超时强制撤销 |
 
 `HarnessError.code`：`session_busy`、`no_provider`、`provider_error`、`aborted`、`tool_not_found`、`tool_timeout`、`conflict`、`staging_closed`、`invalid_plugin_event`、`plugin_unloaded`、`unknown_session`、`unknown_command`。
 
@@ -292,5 +315,7 @@ Provider 解析：
 | 折叠、重放、半截 turn、未知事件 | `packages/kernel/test/session.test.ts` |
 | 闭环、审批、拒绝、超时、截断、取消、并发、并行/串行 | `packages/kernel/test/loop.test.ts` |
 | 直接调度、白名单外工具、并发上限、preview 失败 | `packages/kernel/test/dispatch.test.ts` |
+| 在途操作计数/等待/abort、Provider/工具/命令随插件中止 | `packages/kernel/test/operations.test.ts` |
+| 活跃 turn 登记与取消 | `packages/kernel/test/loop.test.ts`、host `hotplug.test.ts` |
 
 测试替身与写法见 [testing.md](../testing.md)。

@@ -1,6 +1,7 @@
 /** 类型化钩子总线：插件介入生命周期的唯一入口。 */
 
 import type { Message, SessionView, TurnEndReason, Usage, UserInput } from './messages.js';
+import type { PluginOperations } from './operations.js';
 import type { PromptSection } from './provider.js';
 import type { ToolCall, ToolResult, ToolSpec } from './tool.js';
 import { silentLogger, type Logger } from './utils.js';
@@ -81,7 +82,10 @@ export class HookBus {
   private readonly suspended = new Set<string>();
   private order = 0;
 
-  constructor(private readonly log: Logger = silentLogger) {}
+  constructor(
+    private readonly log: Logger = silentLogger,
+    private readonly operations?: PluginOperations,
+  ) {}
 
   beginStaging(owner: string): void {
     if (!this.pending.has(owner)) this.pending.set(owner, []);
@@ -136,7 +140,7 @@ export class HookBus {
   async run<K extends HookName>(name: K, payload: HookMap[K], ctx: HookContext): Promise<void> {
     for (const entry of this.snapshot(name)) {
       try {
-        await entry.handler(payload, ctx);
+        await this.invoke(entry, payload, ctx);
       } catch (err) {
         this.log.warn(`钩子执行失败: ${entry.name}`, { owner: entry.owner, error: err });
       }
@@ -149,7 +153,7 @@ export class HookBus {
     for (const entry of this.snapshot('tool.before')) {
       let decision: Decision | undefined;
       try {
-        decision = (await entry.handler(payload, ctx)) as Decision | undefined;
+        decision = (await this.invoke(entry, payload, ctx)) as Decision | undefined;
       } catch (err) {
         this.log.warn(`tool.before 钩子异常，按拒绝处理: ${entry.owner}`, { error: err });
         decision = { action: 'deny', reason: `策略插件异常（${entry.owner}）` };
@@ -161,6 +165,15 @@ export class HookBus {
     }
     if (!aggregated) return { decision: { action: 'ask', reason: '没有策略插件作出判定' }, source: 'default' };
     return { decision: aggregated, source: 'hook' };
+  }
+
+  private async invoke(entry: HookEntry, payload: unknown, ctx: HookContext): Promise<unknown> {
+    const operation = this.operations?.begin(entry.owner, 'hook');
+    try {
+      return await entry.handler(payload, ctx);
+    } finally {
+      operation?.end();
+    }
   }
 
   private snapshot(name: HookName): HookEntry[] {

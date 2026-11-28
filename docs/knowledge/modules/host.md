@@ -4,8 +4,8 @@
 
 - 源码：`packages/host/src`
 - 公开入口：`@once/host`；内存发行版：`@once/host/demo`
-- 体量预算：≤ 2000 行（当前 1181 行）
-- 状态：**M0 + M1-10 已实现**；桌面 / 协议传输在 M2 / M3
+- 体量预算：≤ 2000 行（当前 1665 行）
+- 状态：**M0 + M1 + M2-01 + M2-02 已实现**；JSON-RPC 方法层在 `@once/protocol`（M2-03），WS/stdio 传输与 CLI 插件命令在 M2 后续 / M3
 
 ---
 
@@ -14,7 +14,7 @@
 | 宿主负责 | 宿主不负责 |
 | --- | --- |
 | 配置分层、信任边界、env 插值 | 权限判定（策略插件） |
-| 插件解析、manifest 校验、装载与隔离 | 工具执行语义 |
+| 插件解析、manifest 校验、装载、生命周期与 drain | 工具执行语义 |
 | store 选择、durable 事件落盘、resume | 事件折叠（内核） |
 | 审批桥、日志、ID/时间注入 | 提示词与压缩（插件） |
 | 事件扇出（客户端 / 存储） | 循环编排（内核） |
@@ -103,7 +103,8 @@ const host = await createHost({
 
 ```text
 解析说明符 → 读 package.json → 校验 harness 清单 → import → 校验 default export
-  → createPluginContext（暂存）→ setup（可超时）→ commit（原子）
+  → discovered → loading → createPluginContext（暂存）
+  → setup（可超时）→ commit（原子）→ active / failed
 ```
 
 ### 解析
@@ -136,17 +137,76 @@ const host = await createHost({
 | `requires.harness` 满足宿主版本（最小 semver 范围） | `PluginLoadError` → failed |
 | 默认导出有 `id` 与 `setup` | `PluginLoadError` → failed |
 
-`PluginState.state`：`active` / `failed` / `skipped` / `unloaded`，失败带 `lastError` 与来源。
+`PluginState.state`：`discovered` / `loading` / `active` / `draining` / `unloaded` / `failed` / `skipped`，失败带 `lastError` 与来源。
 
 ### 失败隔离与原子性
 
 - 单个插件 setup 抛错/超时/注册冲突 → 回滚该插件，其他插件继续。
 - 一个插件失败不会阻止宿主启动。
-- 安装/热重载不在 M1；`plugin.install`、`plugin.reload` 属于 M2。
+- setup 超时后，迟到的注册因暂存区已撤销而失败；宿主在该 setup Promise 上挂接处理并记录「迟到的注册已被忽略」告警，不会产生 unhandled rejection。
+- 热启停已由 `PluginLifecycle` 提供（见下一节）；安装与协议层在 M2 后续。
 
 ---
 
-## 4. Store 与事件落盘
+## 4. 生命周期与 drain
+
+`PluginLifecycle`（`packages/host/src/plugin-lifecycle.ts`）持有状态机，内核只提供 `suspendPlugin`、`revokePlugin` 与 `PluginOperations`。
+
+```text
+discovered → loading → active → draining → unloaded
+                  ↘ failed
+```
+
+`drainPlugin(id, opts)` 的执行顺序：
+
+1. store 特例：有活跃会话且未 `force` → 抛 `PluginLifecycleError('store_in_use')`。
+2. `suspendPlugin(id, true)`，工具/Provider/命令解析与钩子聚合立即忽略该插件。
+3. `operations.wait`：
+   - `mode: 'wait'`（默认）等待工具、Provider、命令、钩子在途归零，最多 `drainTimeoutMs`；
+   - 超时自动转 abort；`mode: 'abort'` 直接触发全部在途信号的 abort；
+   - abort 后只等待 `tool/provider/command` 归零，钩子不阻塞卸载。
+4. store 插件先 `persister.close()`（flush），再 dispose。
+5. `plugin.dispose()`（超时 `disposeTimeoutMs`，默认 2s）→ `harness.revokePlugin(id, { timeoutMs })` 撤销贡献与 `onDispose`。
+6. store 卸载后 `selectedStore` 清空：`hasStore()` 变 false、`resume/list` 退化为不可用，已有会话继续在内存中运行。
+7. 推送 `plugins.changed`（draining / unloaded），更新 `session.created` 使用的活跃插件集。
+
+`drainPlugin(storeId)` 有活跃会话时默认拒绝（`PluginLifecycleError('store_in_use')`）；`force: true` 先 flush 再关闭，会话继续在内存中运行但不再可恢复。
+
+在途行为：
+
+| 在途对象 | wait | abort |
+| --- | --- | --- |
+| 工具 | 跑完并回灌结果 | 回灌 `[aborted]` 错误，turn 继续 |
+| Provider 流 | 等当前 turn 结束 | 中止流，turn 标记 `aborted` |
+| 命令 | 跑完 | 返回 `HarnessError('aborted')` |
+| 钩子 | 当前调用跑完 | 不等待 |
+
+失败隔离：
+
+- `dispose` 抛错 → 记日志，继续撤销。
+- `dispose` 超时 → 记录「疑似资源泄漏」，继续强制撤销。
+- drain 一个插件失败不会阻止其他插件或宿主关闭。
+- `close()` 对全部插件调用 `unloadAll({ mode: 'abort', force: true })`，先关闭 persister。
+
+### 热启停与 reload（M2-02）
+
+| 方法 | 行为 |
+| --- | --- |
+| `disablePlugin(id, opts)` | 与 `drainPlugin` 相同；`unloaded` 后能力立即消失 |
+| `enablePlugin(id)` | 复用首次装载来源重新 setup：对象插件直接重新 setup；包/路径插件重新 import |
+| `reloadPlugin(id, { force?, timeoutMs? })` | 先 drain 再重新装载；默认拒绝活跃 turn 与在途操作 |
+
+- 装载来源保存在宿主：`inline` 直接复用插件对象；`spec` 重新调用 `loadPluginModule`，入口 URL 追加 `?v=<mtime>`，文件变化后不会命中旧 ESM 缓存。
+- 默认拒绝：`harness.activeTurnIds()` 非空或该插件有在途操作 → `PluginLifecycleError('plugin_busy')`。
+- `force: true`：先 `cancelTurn` 中止全部活跃 turn，再以 `abort` 模式 drain，最后重新装载。
+- store 插件 reload 沿用 store 特例：有活跃会话默认 `store_in_use`；`force` 先 flush/关闭，再重新 `init` 并接回 persister。
+- reload 时 setup 失败 → 状态 `failed`，记录 `lastError`，不影响其他插件；该记录仍可再次 `enable` / `reload`。
+- 首次 import 就失败的配置项只记录为 `failed`（id 为 spec），没有可复用的激活来源；协议层应提示用户修正配置后重启或重新声明。
+- 所有状态变化都会推送 `plugins.changed`。
+
+---
+
+## 5. Store 与事件落盘
 
 装载完成后：
 
@@ -176,7 +236,7 @@ const handle = await host.resumeSession('sess-1');
 
 ---
 
-## 5. Host API
+## 6. Host API
 
 ```ts
 interface Host {
@@ -189,32 +249,49 @@ interface Host {
   replaySession(events, fallback): Promise<SessionHandle>; // 内存事件
   resumeSession(sessionId, opts?): Promise<SessionHandle>; // 经 store
   listSessions(): Promise<SessionSummary[]>;
+  drainPlugin(id, opts?): Promise<PluginState>;   // wait/abort/force
+  enablePlugin(id): Promise<PluginState>;
+  disablePlugin(id, opts?): Promise<PluginState>; // = drain
+  reloadPlugin(id, { force?, timeoutMs? }): Promise<PluginState>;
+  liveSessionIds(): string[];
   flush(): Promise<void>;
   hasStore(): boolean;
   close(): Promise<void>;
 }
+
+type DrainPluginOptions = {
+  mode?: 'wait' | 'abort';
+  timeoutMs?: number;   // 覆盖该插件的 drainTimeoutMs
+  force?: boolean;      // store 有活跃会话时强制卸载
+};
 ```
 
-`close()` 顺序：`persister.close()`（flush）→ 逆序 `plugin.dispose()` → `revokePlugin`（撤销贡献 + 反序 `onDispose`）→ `setPluginIds([])`。
+`close()` 顺序：`persister.close()`（flush）→ 逆序 drain 全部插件（abort + force）→ `setPluginIds([])`。每个 drain 内部仍先 `plugin.dispose()` 再 `revokePlugin`（onDispose）。
+
+三个超时都可按插件覆写：`pluginsConfig.<id>.setupTimeoutMs` / `drainTimeoutMs` / `disposeTimeoutMs`；未设置时用 `limits` 的全局默认值。
 
 ---
 
-## 6. 当前限制
+## 7. 当前限制
 
 - 项目 `pluginsConfig` 被整体忽略（M1 保守策略，M2-06 细化）。
 - CLI 已接入文件配置、`--plugin`、`--no-config` 与 `--data-dir`；默认发行版通过 `defaults` 层提供。
 - 只支持一个活跃 store；多 store 选择/冲突检测在 M2。
-- npm 安装、lockfile、`plugin add/remove`、运行中 reload 属于 M2。
+- 已提供 `enablePlugin` / `disablePlugin` / `reloadPlugin`（含 ESM mtime 刷新与活跃 turn 策略）；JSON-RPC `plugin.*` 方法在 `@once/protocol`（M2-03），WS 传输属于 M2-04，CLI 插件命令属于 M2-09。
+- 首次 import 失败的配置项没有可复用激活来源，不能直接 enable；需要修正配置或通过 CLI 重新声明。
+- npm 安装、lockfile、`plugin add/remove` 属于 M2。
 - 对象插件（`HostOptions.plugins`）不需要 manifest，仅用于测试与内嵌发行版；通过配置装载的插件必须带 manifest。
 - 插件进程内可信；不可信能力走 MCP（M2）。
 
 ---
 
-## 7. 测试
+## 8. 测试
 
 | 文件 | 覆盖 |
 | --- | --- |
 | `host.test.ts` | 演示发行版、失败隔离、setup 超时、冲突、审批、close 顺序 |
+| `lifecycle.test.ts` | drain wait/abort、在途工具、dispose 超时/抛错、迟到注册、store force、plugins.changed |
+| `hotplug.test.ts` | disable/enable、reload、活跃 turn 拒绝/force、ESM mtime 刷新、store reload、reload 失败隔离 |
 | `config.test.ts` | 分层优先级、项目收紧、env 插值、错误类型、默认值 |
 | `version.test.ts` | semver 比较器、caret/tilde、OR |
 | `plugin-loader.test.ts` | 本地/裸包加载、manifest 各失败分支、平台跳过、默认导出 |

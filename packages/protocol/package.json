@@ -1,0 +1,19 @@
+{
+  "name": "@once/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "JSON-RPC 2.0 协议层：initialize、插件管理、admin 能力与后续 WS/订阅",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/host": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

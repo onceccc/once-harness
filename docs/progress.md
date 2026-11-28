@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 阶段门已关闭（真实 DeepSeek 闭环 + 双平台 CI）；下一步 M2-01 |
-| 下一阶段 | M2-01 插件生命周期与 drain |
+| 当前阶段 | M2-01/M2-02/M2-03 已实现（本地全绿，待双平台 CI） |
+| 下一阶段 | M2-04 WS 守护进程与 attach |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -81,6 +81,21 @@
 
 **阶段结论**：M1 阶段门已关闭——功能、测试、文档、双平台 CI 与真实模型闭环全部通过（真实模型使用 DeepSeek OpenAI 兼容接口）。按 roadmap 进入 M2-01。
 
+### M2：运行时插件系统
+
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| M2-01 | 插件生命周期与 drain | 🟡 | 状态机、setup/dispose 超时、迟到注册隔离、在途 tool/provider/command/hook 计数、drain wait/abort、store flush/force、`plugins.changed`；13 个新测试；本地 `npm run verify` 全部通过，待双平台 CI |
+| M2-02 | 热启停与 reload | 🟡 | `enablePlugin`/`disablePlugin`/`reloadPlugin`、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload；7 个新测试；本地 `npm run verify` 全部通过，待双平台 CI |
+| M2-03 | 插件管理协议 | 🟡 | 新增 `@once/protocol`：JSON-RPC 信封、initialize/admin、plugin.list/enable/disable/reload、`plugins.changed` 通知；install/remove/config.set 返回结构化未支持错误；7 个测试；本地全绿，待双平台 CI |
+| M2-04 | WS 守护进程与 attach | ⬜ | — |
+| M2-05 | 会话订阅与审批路由 | ⬜ | — |
+| M2-06 | 配置信任与安装边界 | ⬜ | — |
+| M2-07 | Plugin SDK 与一致性测试 | ⬜ | — |
+| M2-08 | MCP Bridge | ⬜ | — |
+| M2-09 | CLI 插件命令 | ⬜ | — |
+| M2-10 | 热插拔验收套件 | ⬜ | — |
+
 ---
 
 ## 2. 验证记录
@@ -92,9 +107,9 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2192/2500、host 1200/2000、cli 471/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 377、context-budget 227（均 ≤800）；无违规 import；知识库覆盖 13 个包 |
-| `npm test` | ✅ 158 / 158 通过（kernel 51、host 32、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
-| `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
+| `npm run check` | ✅ kernel 2481/2500、host 1665/2000、protocol 489/800、cli 473/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227（均 ≤800）；无违规 import；protocol 仅依赖 host 且仅 cli/desktop 可依赖；知识库覆盖 14 个包 |
+| `npm test` | ✅ 185 / 185 通过（kernel 56、host 47、protocol 7、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
+| `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -102,6 +117,9 @@
 | GitHub Actions [run 46170868154](https://github.com/onceccc/once-harness/actions/runs/46170868154) | ✅ M1-10 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46173216343](https://github.com/onceccc/once-harness/actions/runs/46173216343) | ✅ M1-07/M1-11 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780) | ✅ Provider/预算/端到端双平台 `npm run verify` 通过（macOS 20s、Windows 55s） |
+| M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
+| M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
+| M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
 | Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | CLI 冒烟 | ✅ 4 条：闭环、写入放行、session list、session resume 继续对话 |
@@ -121,9 +139,10 @@ CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通�
 ### 包与边界
 
 ```text
-packages/kernel       纯内核（15 个源文件，零 IO、零运行时依赖）
+packages/kernel       纯内核（16 个源文件，零 IO、零运行时依赖）
 packages/plugin-sdk   definePlugin + 内核契约 re-export
-packages/host         createHost、配置/日志、失败隔离、M0 内存发行版
+packages/host         createHost、配置/日志、插件生命周期与 drain、M0 内存发行版
+packages/protocol     JSON-RPC 2.0、initialize/admin、插件管理方法、通知
 packages/platform     shell / killTree / 路径 / EOL / UTF-8（M1-01 完成）
 apps/cli              once chat / once run、终端审批、事件渲染
 scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
@@ -139,7 +158,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - 调度：校验 → 权限聚合 → 审批 → 只读并行/写串行 → 超时竞速 → 截断 → `tool.after`。
 - 循环：`context.build` → Provider 流 → assistant 提交 → 工具 → 回灌；终止原因 stop / max_steps / aborted / error。
 - 会话：durable 事件折叠、seq 单调、半截 turn 修复为 `isError` 结果、重放后继续对话。
-- 插件：`createPluginContext` 开启三处（registry / hooks / events）暂存，`commitPlugin` 原子提交，`revokePlugin` 撤销并执行 `onDispose`（反序）。
+- 插件：`createPluginContext` 开启三处（registry / hooks / events）暂存，`commitPlugin` 原子提交，`revokePlugin` 撤销并执行 `onDispose`（反序）；`PluginOperations` 让宿主按 owner 等待/中止在途操作。
 
 ### 宿主与 CLI
 
@@ -174,9 +193,40 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - 内核增量：`API_VERSION = 1`、`Registry.getStoreOwner()`。
 - CLI 暂以 `configFiles: false` 运行演示发行版，配置接入留到 M1-11。
 
+### M2-01 插件生命周期与 drain（2026-11-29）
+
+- 内核新增 `PluginOperations`：按 owner/kind 统计在途 tool/provider/command/hook，提供 `abort`、`wait`（可按类型过滤，超时返回 false）与 `revoke`；`harness.operations` 暴露给宿主。
+- 内核在 `dispatch.executeTool`、`loop` 的 Provider 流、`harness.invokeCommand`、`HookBus` 四处登记操作；插件 abort 时工具回灌 `[aborted]`、Provider 流使 turn 结束为 `aborted`、命令抛 `HarnessError('aborted')`、钩子不阻塞卸载。
+- 注册表新增 `resolveToolWithOwner` / `resolveCommandWithOwner`，`resolveProvider` 返回值增加 `owner`。
+- `revokePlugin(id, { timeoutMs })` 为 `onDispose` 清理设置上限；超时后仍强制撤销注册表、钩子、事件与在途操作。
+- 宿主新增 `PluginLifecycle` 状态机：`discovered → loading → active → draining → unloaded`，失败 `failed`；支持按插件覆写 setup/drain/dispose 三个超时。
+- setup 超时后迟到的注册被撤销并告警；drain 支持 `wait`/`abort`，wait 超时自动转 abort；dispose 超时记录疑似资源泄漏后强制撤销。
+- store 特例：有活跃会话默认拒绝；`force` 先 flush/cancel persister 再关闭，之后 `hasStore()` / `resume` / `list` 明确不可用，已有会话继续在内存中。
+- 新增宿主级 transient 事件 `plugins.changed`（`sessionId: ''`），携带状态、`lastError` 与当前工具/Provider/命令名；激活、失败、draining、unloaded 时推送。
+- Host API 新增 `drainPlugin(id, { mode, timeoutMs, force })` 与 `liveSessionIds()`。
+
+### M2-02 热启停与 reload（2026-11-29）
+
+- 宿主保存每个插件的首次装载来源：对象插件（inline）或包/路径 spec；`PluginLifecycle.activate` 支持 `reuse` 复用 `unloaded/failed/skipped` 记录。
+- `disablePlugin` = drain；`enablePlugin` 重新 setup 并恢复能力；`reloadPlugin` = drain + 重新装载。
+- reload 默认拒绝：活跃 turn 非空或插件有在途操作时抛 `PluginLifecycleError('plugin_busy')`；`force` 先 `cancelTurn` 中止全部活跃 turn，再以 abort 模式 drain。
+- `loadPluginModule` 新增 `cacheBust`：入口 URL 附加 `?v=<mtime>`，文件修改后 reload 不命中旧 ESM 缓存。
+- store reload 沿用 store 特例：无会话时 flush/关闭后重新 `init` 并接回 persister；有会话默认拒绝，`force` 可重载。
+- reload 的 setup 失败进入 `failed`，记录 `lastError`，记录仍可再次 enable/reload；其他插件不受影响。
+- 内核新增 `harness.activeTurnIds()` 作为 reload 策略依据。
+
+### M2-03 插件管理协议（2026-11-29）
+
+- 新增 workspace 包 `@once/protocol`（依赖仅 `@once/host`），静态门禁新增 protocol 体量预算与依赖方向检查（host/kernel 不得 import protocol）。
+- `jsonrpc.ts`：JSON-RPC 2.0 信封、参数校验、标准/应用错误码。
+- `connection.ts`：每连接 `initialize` 状态、`protocolVersion` 校验、capabilities 与 admin 门禁；未初始化调用被拒绝。
+- `methods.ts`：`plugin.list`、`plugin.enable/disable/reload` 调用宿主生命周期；`config.get` 可用；`plugin.install/remove` 与 `config.set` 返回结构化 `unsupported`，留给 M2-06；`session.*`/`turn.*` 等在 M2-04/05 接入。
+- `server.ts`：`createProtocolServer(host)` 与 `plugins.changed` JSON-RPC 通知扇出。
+- 结果类型包含 `plugins` 与全局 `capabilities`（tools/providers/commands），客户端无需访问内核对象。
+
 ### 测试覆盖
 
-kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
+kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
 
 ---
 
@@ -209,7 +259,8 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - M1-12 端到端既有脚本化 Provider 测试，也有 DeepSeek 真实模型实跑；CLI 默认 model 仍是 mock。
 - 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
 - 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
-- 无 npm 安装/lockfile、运行中 reload/drain、MCP、JSON-RPC、桌面端（M2 / M3）。
+- M2-01..M2-03 已提供 drain、enable/disable/reload 与 JSON-RPC 方法层；WS/stdio 传输（M2-04）、会话订阅/审批路由（M2-05）、`plugin.install/remove` 与 `config.set`（M2-06）、CLI 插件命令（M2-09）尚未实现。
+- 无 npm 安装/lockfile、MCP、JSON-RPC、桌面端（M2 / M3）。
 - CLI 无 `serve` / `attach` / `plugin` 命令（M2）。
 - 无签名/公证、无自动更新、无钥匙串。
 
@@ -217,10 +268,9 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M2-01 插件生命周期与 drain**：状态机、setup 超时、暂存原子提交、drain wait/abort、dispose 超时、失败隔离。
-2. **M2-02 热启停与 reload**：enable/disable/reload、ESM 缓存刷新、活跃 turn 策略、`plugins.changed`。
-3. **M2-03..M2-05**：插件管理协议、WS 守护进程、会话订阅与审批路由。
-4. **M2-06..M2-10**：配置信任/安装边界、SDK、MCP、CLI 插件命令、热插拔验收。
+1. **M2-04 WS 守护进程与 attach**：`once serve`、127.0.0.1 + token + Origin、`host.json`、CLI attach、单写者锁；传输层消费 `@once/protocol` 的 `subscribeNotifications`。
+2. **M2-05**：会话订阅与审批路由（`session.*`、`turn.*`、`approval.request/cancelled`）。
+3. **M2-06..M2-10**：配置信任/安装边界（补 `plugin.install/remove` 与 `config.set`）、SDK、MCP、CLI 插件命令、热插拔验收。
 
 ---
 
@@ -242,6 +292,9 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M1 最终 CI 通过；新增真实模型验收脚本 | `progress.md`、`README.md`、`knowledge/operations.md`、`testing.md`（无契约变化） |
 | 2026-11-29 | real smoke 支持 DeepSeek | `knowledge/provider-openai.md`、`operations.md`、`progress.md` |
 | 2026-11-29 | 真实 DeepSeek 验收通过，M1 阶段门关闭 | `progress.md`、`README.md`（知识库契约无变化） |
+| 2026-11-29 | M2-01 插件生命周期与 drain | `knowledge/modules/kernel.md`、`host.md`、`plugin-development.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M2-02 热启停与 reload | `knowledge/modules/kernel.md`、`host.md`、`plugin-development.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`progress.md` |
+| 2026-11-29 | M2-03 协议包与插件管理 | 新增 `knowledge/modules/protocol.md`；`README.md`、`overview.md`、`host.md`、`testing.md`、`architecture.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -263,3 +316,6 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：M1 最终双平台 CI 通过（[run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780)）；新增 `npm run smoke:real` 真实模型验收脚本。
 - **2026-11-29**：`smoke:real` 增加 DeepSeek（OpenAI 兼容，`api.deepseek.com`）与 `includeUsage` 开关；新增 1 个测试。
 - **2026-11-29**：真实模型验收通过（DeepSeek `openai/deepseek-chat`：read_file → edit_file → shell，测试 OK 2，turn stop）；M1 阶段门关闭，进入 M2。
+- **2026-11-29**：完成 M2-01 插件生命周期与 drain（状态机、在途操作、wait/abort、dispose 超时、store force、`plugins.changed`），新增 13 个测试；本地 `npm run verify` 全绿，待双平台 CI。
+- **2026-11-29**：完成 M2-02 热启停与 reload（enable/disable/reload、活跃 turn force、ESM mtime 刷新、store reload），新增 7 个测试；本地 178 个测试全绿。
+- **2026-11-29**：新增 `@once/protocol` 并完成 M2-03 插件管理协议（initialize/admin、plugin.*、通知、错误码），新增 7 个测试；本地 185 个测试全绿。

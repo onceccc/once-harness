@@ -95,6 +95,7 @@
 | `packages/kernel` | ≤ 2500 行 | 零运行时依赖，禁止 `node:*` |
 | `packages/plugin-sdk` | ≤ 400 行 | 只 re-export 内核契约与测试工具 |
 | `packages/host` | ≤ 2000 行 | 最多 1 个第三方依赖（`ws`） |
+| `packages/protocol` | ≤ 800 行 | 只依赖 `@once/host`；不得被 host / kernel import |
 | `packages/platform` | ≤ 500 行 | 只用 `node:*` |
 | 每个默认插件 | 200–800 行 | 按需，但默认插件优先纯 JS |
 | `apps/cli` | ≤ 800 行 | 只用 `node:*` |
@@ -113,8 +114,13 @@
                   JSON-RPC over stdio 或 WebSocket
                                 │
         ┌───────────────────────▼────────────────────────┐
+        │ Protocol（@once/protocol）                       │
+        │ JSON-RPC · initialize · 插件管理 · 会话订阅/审批  │
+        └───────────────────────┬────────────────────────┘
+                                │ 宿主 API
+        ┌───────────────────────▼────────────────────────┐
         │ Host（Node）                                    │
-        │ 配置 · 插件装载 · 传输 · 审批桥 · 日志 · 路径     │
+        │ 配置 · 插件装载 · 生命周期/drain · 审批桥 · 日志  │
         └──────────┬─────────────────────────┬───────────┘
                    │ 装配 / 注入              │ 读取事件
         ┌──────────▼──────────┐   ┌──────────▼───────────┐
@@ -140,17 +146,20 @@
 ### 3.3 依赖方向
 
 ```text
-apps/cli, apps/desktop ──▶ packages/host ──▶ packages/kernel
-                                 │                  ▲
-                                 ├──▶ plugins/* ────┘
-                                 └──▶ packages/platform ──▶ plugins/*
+apps/cli, apps/desktop ──▶ packages/protocol ──▶ packages/host ──▶ packages/kernel
+                                                      │                  ▲
+                                                      ├──▶ plugins/* ────┘
+                                                      └──▶ packages/platform ──▶ plugins/*
 ```
+
+内嵌模式（当前 CLI）可以直接使用 `@once/host`，但远程/桌面客户端只通过 `@once/protocol`。
 
 规则：
 
 - 内核**从不 import 任何插件**，也不 import 宿主。
 - 插件只依赖 `@once/plugin-sdk`（即内核契约）；需要平台能力时依赖 `@once/platform`。
 - 宿主负责选择并装载插件；内核只看到注册表里已有的 Tool / Provider。
+- 协议只依赖宿主公开 API；**host / kernel 不得 import protocol**，避免传输层反向污染装配层。
 - 客户端不接触内核，只接触协议。
 
 ---
@@ -411,6 +420,7 @@ export interface HarnessEvent {
 | `tool.completed` | 是 | 结果，折叠时生成 tool 消息 |
 | `turn.finished` | 是 | 终止原因与用量 |
 | `plugin:<id>:<name>` | 插件声明 | 插件自定义事件；压缩进度等视图事件也走这里 |
+| `plugins.changed` | 否 | 宿主级事件（`sessionId` 为空串）；携带插件 id、状态、错误与当前工具/Provider/命令名列表 |
 
 折叠规则固定：
 
@@ -520,6 +530,7 @@ export interface CommandContext {
   readonly session: SessionView;
   readonly args: string;
   readonly log: Logger;
+  readonly signal?: AbortSignal;   // 插件 drain 的 abort 模式触发
 }
 
 export interface RegistrySnapshot {
@@ -688,7 +699,8 @@ v1 的插件**在宿主进程内运行，拥有完整 Node 权限**。
     "maxToolOutputChars": 30000,
     "maxParallelTools": 4,
     "setupTimeoutMs": 5000,
-    "drainTimeoutMs": 30000
+    "drainTimeoutMs": 30000,
+    "disposeTimeoutMs": 2000
   },
   "pluginsConfig": {
     "@once/plugin-tools-shell": { "shell": "auto" }
@@ -942,7 +954,8 @@ once-harness/
 ├─ packages/
 │  ├─ kernel/                 # 纯内核：消息、事件、钩子、注册表、调度、循环
 │  ├─ plugin-sdk/             # 插件作者唯一依赖：契约 + definePlugin + 测试工具
-│  ├─ host/                   # Node 宿主：配置、装载、传输、审批桥、日志
+│  ├─ host/                   # Node 宿主：配置、装载、生命周期、审批桥、日志
+│  ├─ protocol/               # JSON-RPC 2.0：initialize、插件管理、传输与订阅
 │  └─ platform/               # shell / killTree / 路径 / EOL / 编码
 ├─ plugins/
 │  ├─ provider-anthropic/
@@ -1007,7 +1020,7 @@ once-harness/
 | 钩子 | 只允许新增钩子与可选载荷字段；禁止改变既有语义 |
 | 工具 schema | 内核校验器只支持声明过的子集；新增关键字视为内核变更 |
 | 插件 | 各自 semver；发行版锁定推荐版本，不强制升级 |
-| 协议 | JSON-RPC 方法只增不删；废弃方法保留至少一个大版本 |
+| 协议 | `PROTOCOL_VERSION=1`；`initialize` 版本不匹配明确报错、不做兼容；JSON-RPC 方法只增不删，废弃方法保留至少一个大版本 |
 
 `apiVersion` 不匹配时，宿主拒绝装载插件并给出明确错误，而不是尝试兼容。
 

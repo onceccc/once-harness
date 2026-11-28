@@ -11,6 +11,7 @@ import {
 import { HookBus } from './hooks.js';
 import { runTurn, type TurnOutcome } from './loop.js';
 import type { SessionView, TurnEndReason, Usage, UserInput } from './messages.js';
+import { PluginOperations } from './operations.js';
 import type { Command, PluginContext } from './plugin.js';
 import { Registry } from './registry.js';
 import { Session, type SessionFallback } from './session.js';
@@ -62,10 +63,16 @@ export interface PluginContextOptions {
   logger?: Logger;
 }
 
+export interface RevokePluginOptions {
+  /** onDispose 清理的超时；超时后仍强制撤销贡献。 */
+  timeoutMs?: number;
+}
+
 export interface Harness {
   readonly events: EventBus;
   readonly registry: Registry;
   readonly hooks: HookBus;
+  readonly operations: PluginOperations;
   readonly limits: Limits;
 
   subscribe(handler: (event: HarnessEvent) => void): () => void;
@@ -73,6 +80,8 @@ export interface Harness {
   replaySession(events: readonly StoredEvent[], fallback: SessionFallback): Promise<SessionHandle>;
   runTurn(sessionId: string, input: UserInput | string): Promise<TurnResult>;
   cancelTurn(turnId: string): boolean;
+  /** 当前活跃 turn；宿主据 reload 策略决定拒绝或 force 中止。 */
+  activeTurnIds(): string[];
   invokeCommand(
     sessionId: string,
     name: string,
@@ -81,7 +90,7 @@ export interface Harness {
 
   createPluginContext(opts: PluginContextOptions): PluginContext;
   commitPlugin(owner: string): void;
-  revokePlugin(owner: string): Promise<void>;
+  revokePlugin(owner: string, opts?: RevokePluginOptions): Promise<void>;
   suspendPlugin(owner: string, suspended: boolean): void;
   setPluginIds(ids: readonly string[]): void;
   setApprovalHandler(handler: ApprovalHandler): void;
@@ -108,7 +117,8 @@ export function createHarness(options: HarnessOptions): Harness {
   const log = options.logger ?? silentLogger;
   const limits = resolveLimits(options.limits);
   const events = new EventBus({ now: options.now, log });
-  const hooks = new HookBus(log);
+  const operations = new PluginOperations();
+  const hooks = new HookBus(log, operations);
   const registry = new Registry();
   const sessions = new Map<string, SessionEntry>();
   const activeTurns = new Map<string, SessionEntry>();
@@ -135,6 +145,7 @@ export function createHarness(options: HarnessOptions): Harness {
     events,
     registry,
     hooks,
+    operations,
     limits,
 
     subscribe(handler) {
@@ -221,6 +232,7 @@ export function createHarness(options: HarnessOptions): Harness {
             emit,
             limits,
             log,
+            operations,
             model: entry.session.model,
             ...(options.defaultProviderId ? { defaultProviderId: options.defaultProviderId } : {}),
             approve,
@@ -247,12 +259,30 @@ export function createHarness(options: HarnessOptions): Harness {
       return true;
     },
 
+    activeTurnIds() {
+      return [...activeTurns.keys()];
+    },
+
     async invokeCommand(sessionId, name, args) {
       const entry = sessions.get(sessionId);
       if (!entry) throw new HarnessError('unknown_session', `未知会话: ${sessionId}`);
-      const command: Command | undefined = registry.resolveCommand(name);
-      if (!command) throw new HarnessError('unknown_command', `未知命令: ${name}`);
-      return command.run({ session: entry.session.view(), args, log });
+      const resolved = registry.resolveCommandWithOwner(name);
+      if (!resolved) {
+        throw new HarnessError('unknown_command', `未知命令或命令已卸载: ${name}`);
+      }
+      const command: Command = resolved.command;
+      const operation = operations.begin(resolved.owner, 'command');
+      try {
+        const running = command.run({
+          session: entry.session.view(),
+          args,
+          log,
+          signal: operation.signal,
+        });
+        return await raceAbort(running, operation.signal);
+      } finally {
+        operation.end();
+      }
     },
 
     createPluginContext(opts) {
@@ -352,24 +382,37 @@ export function createHarness(options: HarnessOptions): Harness {
       }
     },
 
-    async revokePlugin(owner) {
+    async revokePlugin(owner, opts) {
       const record = plugins.get(owner);
       if (record) {
         plugins.delete(owner);
         record.revoked = true;
-        for (let index = record.disposers.length - 1; index >= 0; index--) {
-          const disposer = record.disposers[index];
-          if (!disposer) continue;
-          try {
-            await disposer();
-          } catch (err) {
-            log.warn(`插件 dispose 失败: ${owner}`, { error: err });
+        const dispose = async (): Promise<void> => {
+          for (let index = record.disposers.length - 1; index >= 0; index--) {
+            const disposer = record.disposers[index];
+            if (!disposer) continue;
+            try {
+              await disposer();
+            } catch (err) {
+              log.warn(`插件 dispose 失败: ${owner}`, { error: err });
+            }
           }
+        };
+        const timeoutMs = opts?.timeoutMs ?? 0;
+        if (timeoutMs > 0) {
+          try {
+            await withTimeout(dispose(), timeoutMs, `插件 ${owner} 清理`);
+          } catch (err) {
+            log.warn(`插件 ${owner} 清理超时（${timeoutMs}ms），强制撤销`, { error: err });
+          }
+        } else {
+          await dispose();
         }
       }
       registry.revoke(owner);
       hooks.revokeOwner(owner);
       events.revokeOwner(owner);
+      operations.revoke(owner);
     },
 
     suspendPlugin(owner, suspended) {
@@ -388,4 +431,36 @@ export function createHarness(options: HarnessOptions): Harness {
   };
 
   return harness;
+}
+
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  // abort 获胜后底层命令可能仍会失败；提前标记为已处理，避免 unhandled rejection。
+  promise.catch(() => undefined);
+  if (signal.aborted) {
+    return Promise.reject(new HarnessError('aborted', '命令随插件卸载中止'));
+  }
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      signal.addEventListener(
+        'abort',
+        () => reject(new HarnessError('aborted', '命令随插件卸载中止')),
+        { once: true },
+      );
+    }),
+  ]);
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} 超时（${ms}ms）`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

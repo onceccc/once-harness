@@ -71,6 +71,7 @@ const LIMIT_KEYS = new Set<keyof Limits>([
   'maxParallelTools',
   'setupTimeoutMs',
   'drainTimeoutMs',
+  'disposeTimeoutMs',
 ]);
 
 export async function loadHostConfig(options: LoadHostConfigOptions = {}): Promise<LoadedHostConfig> {

@@ -25,9 +25,20 @@ export class RegistryConflictError extends HarnessError {
   }
 }
 
+export interface ResolvedTool {
+  tool: Tool;
+  owner: string;
+}
+
 export interface ResolvedProvider {
   provider: Provider;
   modelId: string;
+  owner: string;
+}
+
+export interface ResolvedCommand {
+  command: Command;
+  owner: string;
 }
 
 export class Registry {
@@ -118,9 +129,13 @@ export class Registry {
   }
 
   resolveTool(name: string): Tool | undefined {
+    return this.resolveToolWithOwner(name)?.tool;
+  }
+
+  resolveToolWithOwner(name: string): ResolvedTool | undefined {
     const owned = this.tools.get(name);
     if (!owned || this.suspended.has(owned.owner)) return undefined;
-    return owned.value;
+    return { tool: owned.value, owner: owned.owner };
   }
 
   resolveProvider(model: string, defaultProviderId?: string): ResolvedProvider | undefined {
@@ -129,22 +144,28 @@ export class Registry {
       const providerId = model.slice(0, slash);
       const owned = this.providers.get(providerId);
       if (!owned || this.suspended.has(owned.owner)) return undefined;
-      return { provider: owned.value, modelId: model.slice(slash + 1) };
+      return { provider: owned.value, modelId: model.slice(slash + 1), owner: owned.owner };
     }
     if (defaultProviderId) {
       const owned = this.providers.get(defaultProviderId);
       if (!owned || this.suspended.has(owned.owner)) return undefined;
-      return { provider: owned.value, modelId: model };
+      return { provider: owned.value, modelId: model, owner: owned.owner };
     }
     const active = [...this.providers.values()].filter((item) => !this.suspended.has(item.owner));
-    if (active.length === 1 && active[0]) return { provider: active[0].value, modelId: model };
+    if (active.length === 1 && active[0]) {
+      return { provider: active[0].value, modelId: model, owner: active[0].owner };
+    }
     return undefined;
   }
 
   resolveCommand(name: string): Command | undefined {
+    return this.resolveCommandWithOwner(name)?.command;
+  }
+
+  resolveCommandWithOwner(name: string): ResolvedCommand | undefined {
     const owned = this.commands.get(name);
     if (!owned || this.suspended.has(owned.owner)) return undefined;
-    return owned.value;
+    return { command: owned.value, owner: owned.owner };
   }
 
   getStore(): SessionStore | undefined {

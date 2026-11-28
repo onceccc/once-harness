@@ -7,6 +7,7 @@ export * from './provider.js';
 export * from './store.js';
 export * from './plugin.js';
 export * from './registry.js';
+export * from './operations.js';
 export * from './session.js';
 export * from './dispatch.js';
 export * from './loop.js';

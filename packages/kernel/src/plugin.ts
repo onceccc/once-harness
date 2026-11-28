@@ -12,6 +12,8 @@ export interface CommandContext {
   readonly session: SessionView;
   readonly args: string;
   readonly log: Logger;
+  /** 插件 drain 的 abort 模式会触发它；命令可据此提前结束。 */
+  readonly signal?: AbortSignal;
 }
 
 export interface Command {
