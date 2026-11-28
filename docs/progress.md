@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 功能与双平台 CI 完成；真实模型实跑待 API key |
-| 下一阶段 | 关闭 M1 阶段门后进入 M2-01（插件生命周期与 drain） |
+| 当前阶段 | M1 阶段门已关闭（真实 DeepSeek 闭环 + 双平台 CI）；下一步 M2-01 |
+| 下一阶段 | M2-01 插件生命周期与 drain |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -51,13 +51,13 @@
 
 **阶段结论**：M0 阶段门已关闭——代码、测试、静态门禁与双平台 CI 全绿。
 
-### M1：最小可用发行版（功能完成，真实模型门待密钥）
+### M1：最小可用发行版（阶段门已关闭）
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；[CI run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) 双平台通过 |
 | M1-02 | Anthropic Provider | ✅ | Messages API SSE、工具/推理增量、usage、错误映射、abort；8 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 API 实跑待密钥 |
-| M1-03 | OpenAI 兼容 Provider | ✅ | Chat Completions SSE、工具调用、本地网关（含 DeepSeek）、`includeUsage`、error/abort；8 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 API 实跑待密钥 |
+| M1-03 | OpenAI 兼容 Provider | ✅ | Chat Completions SSE、工具调用、本地网关（含 DeepSeek）、`includeUsage`、error/abort；8 个录制夹具测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46174026780) 双平台通过；真实 DeepSeek 实跑通过 |
 | M1-04 | 文件工具插件 | ✅ | read/write/edit/glob/grep；路径词法+realpath 防护、EOL/BOM、diff preview、大小/二进制上限；7 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46171422670) 双平台通过 |
 | M1-05 | Shell 工具插件 | ✅ | 自动 shell、UTF-8、PowerShell 退出码映射、超时/取消终止进程树、cwd 防护、输出上限；7 个真实子进程测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
 | M1-06 | 默认策略插件 | ✅ | 只读放行/写入询问/高危拒绝、ask/allow/deny、按 sessionId 授权；6 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
@@ -72,14 +72,14 @@
 
 | 条件 | 状态 | 证据 |
 | --- | --- | --- |
-| 真实模型驱动「读取 → 修改 → 跑测试」 | 🟡 | 真实工具/存储/审批闭环已由脚本化 Provider 驱动通过；Anthropic/OpenAI 协议用录制夹具覆盖；真实 API 实跑需 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` |
+| 真实模型驱动「读取 → 修改 → 跑测试」 | ✅ | 2026-11-29 DeepSeek（`openai/deepseek-chat`，`https://api.deepseek.com`）：read_file → edit_file → shell(`node test.mjs`)，文件更新、测试退出 0、turn stop、9 条消息；密钥未落盘，临时 env 文件已删除 |
 | 写入与命令默认审批；拒绝后模型继续 | ✅ | `e2e.test.ts` 拒绝用例、policy 测试 |
 | 进程被杀后恢复，半截 turn 不失败 | ✅ | e2e 截断 JSONL 模拟崩溃窗口 + 内核半截修复；store 锁/stale 测试 |
 | 长会话触发压缩视图，事件日志不变 | ✅ | context-budget 测试 + e2e |
 | 缺少任意默认插件时退化不崩溃 | ✅ | e2e 缺少 fs 工具；host setup 失败隔离 |
 | macOS 与 Windows CI 全绿 | ✅ | [run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780)：macOS 20s、Windows 55s，两个 job 全部通过 |
 
-**阶段结论**：M1 功能、测试、文档与双平台 CI 已完成；唯一未关闭项是真实模型实跑（需要 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY`）。已提供 `npm run smoke:real` 供一次性验收；门关闭后进入 M2。
+**阶段结论**：M1 阶段门已关闭——功能、测试、文档、双平台 CI 与真实模型闭环全部通过（真实模型使用 DeepSeek OpenAI 兼容接口）。按 roadmap 进入 M2-01。
 
 ---
 
@@ -95,6 +95,7 @@
 | `npm run check` | ✅ kernel 2192/2500、host 1200/2000、cli 471/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 377、context-budget 227（均 ≤800）；无违规 import；知识库覆盖 13 个包 |
 | `npm test` | ✅ 158 / 158 通过（kernel 51、host 32、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
+| `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
 | GitHub Actions [run 46170254963](https://github.com/onceccc/once-harness/actions/runs/46170254963) | ✅ M1-09 双平台 `npm run verify` 通过 |
@@ -204,8 +205,8 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 
 ## 5. 已知限制
 
-- M1 功能已完整，但**真实模型 API 未实跑**：Anthropic/OpenAI 协议由录制夹具验证，需要密钥才能关闭 M1 阶段门。
-- M1-12 端到端使用脚本化 Provider 驱动真实工具；CLI 默认 model 仍是 mock。
+- M1 真实模型门已用 DeepSeek（OpenAI 兼容）关闭；Anthropic 真实 API 未实跑，但协议由录制夹具覆盖。
+- M1-12 端到端既有脚本化 Provider 测试，也有 DeepSeek 真实模型实跑；CLI 默认 model 仍是 mock。
 - 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
 - 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
 - 无 npm 安装/lockfile、运行中 reload/drain、MCP、JSON-RPC、桌面端（M2 / M3）。
@@ -216,8 +217,10 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 
 ## 6. 下一步（按依赖顺序）
 
-1. 用密钥运行 `npm run smoke:real`（Anthropic 默认，或 `-- --provider openai`），确认真实模型完成「读取 → 修改 → 运行测试」，关闭 M1 真实模型门。
-2. 门关闭后进入 M2-01（插件生命周期、drain）→ M2-02（热启停/reload）→ M2-03/M2-04/M2-05（协议与 WS）→ M2-06..M2-10。
+1. **M2-01 插件生命周期与 drain**：状态机、setup 超时、暂存原子提交、drain wait/abort、dispose 超时、失败隔离。
+2. **M2-02 热启停与 reload**：enable/disable/reload、ESM 缓存刷新、活跃 turn 策略、`plugins.changed`。
+3. **M2-03..M2-05**：插件管理协议、WS 守护进程、会话订阅与审批路由。
+4. **M2-06..M2-10**：配置信任/安装边界、SDK、MCP、CLI 插件命令、热插拔验收。
 
 ---
 
@@ -238,6 +241,7 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M1-02/03 Provider、M1-08 预算、M1-12 端到端 | `knowledge/modules/provider-anthropic.md`、`provider-openai.md`、`context-budget.md`、`overview.md`、`testing.md`、`cli.md`、`progress.md` |
 | 2026-11-29 | M1 最终 CI 通过；新增真实模型验收脚本 | `progress.md`、`README.md`、`knowledge/operations.md`、`testing.md`（无契约变化） |
 | 2026-11-29 | real smoke 支持 DeepSeek | `knowledge/provider-openai.md`、`operations.md`、`progress.md` |
+| 2026-11-29 | 真实 DeepSeek 验收通过，M1 阶段门关闭 | `progress.md`、`README.md`（知识库契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -258,3 +262,4 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M1-02/03 Provider、M1-08 上下文预算、M1-12 端到端，新增 23 个测试；M1 功能收尾。
 - **2026-11-29**：M1 最终双平台 CI 通过（[run 46174026780](https://github.com/onceccc/once-harness/actions/runs/46174026780)）；新增 `npm run smoke:real` 真实模型验收脚本。
 - **2026-11-29**：`smoke:real` 增加 DeepSeek（OpenAI 兼容，`api.deepseek.com`）与 `includeUsage` 开关；新增 1 个测试。
+- **2026-11-29**：真实模型验收通过（DeepSeek `openai/deepseek-chat`：read_file → edit_file → shell，测试 OK 2，turn stop）；M1 阶段门关闭，进入 M2。
