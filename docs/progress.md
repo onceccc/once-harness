@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2-01..M2-09 已完成并通过双平台 CI |
-| 下一阶段 | M2-10 热插拔验收套件 |
+| 当前阶段 | M2 阶段门已关闭（M2-01..M2-10 双平台 CI）；下一步 M3-01 |
+| 下一阶段 | M3-01 Electron 薄壳与宿主监管 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -20,8 +20,8 @@
 | --- | --- | --- | --- |
 | X-01 | CI 双平台矩阵 | ✅ | [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363)：macOS 与 Windows 的 `npm run verify` 均通过 |
 | X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、全包 LOC 预算、`process.platform` 收敛 |
-| X-03 | 协议契约测试 | ⬜ | M2-05 后开始 |
-| X-04 | 插件一致性测试 | ⬜ | M2-07 后开始 |
+| X-03 | 协议契约测试 | ✅ | `protocol.test.ts` / `transport.test.ts` / `sessions.test.ts`：initialize、版本校验、快照、审批首响、断线/后订阅 |
+| X-04 | 插件一致性测试 | ✅ | SDK `runPluginConformanceTests`；官方插件 `official-plugins.test.ts` 全部通过 |
 | X-05 | 安全清单 | ⬜ | 随 M1-10 / M2-03 / M3-01 推进 |
 | X-06 | 文档与决策记录 | ✅ | 新增 `docs/knowledge/`；architecture.md 已同步 3 处 M0 契约补充 |
 
@@ -81,6 +81,18 @@
 
 **阶段结论**：M1 阶段门已关闭——功能、测试、文档、双平台 CI 与真实模型闭环全部通过（真实模型使用 DeepSeek OpenAI 兼容接口）。按 roadmap 进入 M2-01。
 
+### M2 退出清单
+
+| 条件 | 状态 | 证据 |
+| --- | --- | --- |
+| 运行中禁用 tools-shell，下一轮工具列表变化；在途调用 wait/abort 结束 | ✅ | `m2-acceptance.test.ts` #1 |
+| 运行中 reload Provider，下一轮使用新配置；活跃 turn 拒绝或明确中止 | ✅ | #3；`hotplug.test.ts` |
+| 缺少协作插件时通过 `inspect()` 发现并降级，宿主/会话不受影响 | ✅ | #7 |
+| 插件 setup 抛错/超时，宿主仍启动，状态含 failed/lastError | ✅ | #6；`host.test.ts` setup 超时 |
+| MCP 工具与内置工具走同一注册、审批、审计路径 | ✅ | `mcp.test.ts` Host dispatch 审批用例 |
+| SDK 一致性测试可被第三方插件直接使用 | ✅ | `sdk.test.ts`；`official-plugins.test.ts` |
+| 插件 API、事件、JSON-RPC 方法冻结；后续只增不改 | ✅ | `API_VERSION=1`、`PROTOCOL_VERSION=1`；architecture §11 |
+
 ### M2：运行时插件系统
 
 | ID | 任务 | 状态 | 证据 / 说明 |
@@ -94,7 +106,7 @@
 | M2-07 | Plugin SDK 与一致性测试 | ✅ | `createTestKernel` / `createEchoProvider`、`runPluginConformanceTests`（清单/setup/钩子取消/dispose/卸载/冲突）；6 个测试；[CI run 46183182226](https://github.com/onceccc/once-harness/actions/runs/46183182226) 双平台通过 |
 | M2-08 | MCP Bridge | ✅ | 新增 `@once/plugin-mcp-bridge`：stdio JSON-RPC、initialize/tools.list/tools.call、注解映射、审批复用、reload 重新 spawn、`killTree` 清理；4 个测试；[CI run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708) 双平台通过 |
 | M2-09 | CLI 插件命令 | ✅ | `once plugin list/add/remove/enable/disable/reload`；优先连运行中宿主，否则一次嵌入式宿主；`--force`；args 测试 + smoke + 本地真实子进程验证；[CI run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) 双平台通过 |
-| M2-10 | 热插拔验收套件 | ⬜ | — |
+| M2-10 | 热插拔验收套件 | ✅ | `m2-acceptance.test.ts` 覆盖 architecture §14 十条；官方插件通过 SDK 一致性测试；[CI run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) 双平台通过 |
 
 ---
 
@@ -108,7 +120,7 @@
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
 | `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；知识库覆盖 15 个包 |
-| `npm test` | ✅ 214 / 214 通过（kernel 56、host 50、protocol 20、plugin-sdk 6、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 4） |
+| `npm test` | ✅ 226 / 226 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
@@ -124,6 +136,7 @@
 | GitHub Actions [run 46183182226](https://github.com/onceccc/once-harness/actions/runs/46183182226) | ✅ M2-07 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708) | ✅ M2-08 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) | ✅ M2-09 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
+| GitHub Actions [run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) | ✅ M2-10 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -134,6 +147,9 @@
 | M2-07 SDK 测试 | ✅ 6 / 6：definePlugin、createTestKernel 回显/注入/loadPlugin、一致性测试通过、setup 冲突、清单不兼容 |
 | M2-08 MCP 测试 | ✅ 4 / 4：tools 发现/调用、注解映射、结果映射、卸载/reload 子进程清理、缺 command |
 | M2-09 CLI 插件命令 | ✅ 参数/--force 测试；smoke `plugin list`；本地 serve + disable/list/enable 真实子进程验证 |
+| M2-10 验收套件 | ✅ 10 / 10：热禁用/启用/重载、策略替换、压缩插拔、崩溃隔离、无硬依赖、存储切换、中断恢复、单写者 |
+| X-04 官方插件一致性 | ✅ 9 个官方插件（含默认/自定义预算）全部通过 `runPluginConformanceTests` |
+| MCP 审批路径 | ✅ MCP echo 经 Host dispatch，触发审批并回灌 `echo:hi` |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
 | Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | CLI 冒烟 | ✅ 4 条：闭环、写入放行、session list、session resume 继续对话 |
@@ -296,6 +312,22 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - 嵌入式宿主的 enable/disable 不跨进程持久化；需要在运行中宿主或配置里声明。
 - CLI 预算 797/800 行；smoke 新增 `plugin list`。
 
+### M2-10 热插拔验收套件（2026-11-29）
+
+- 新增 `packages/host/test/m2-acceptance.test.ts`，逐条覆盖 architecture §14：
+  1. 热禁用 tools-shell：在途 shell wait 完成，下一轮工具列表移除。
+  2. 热启用：安装新插件后工具进入下一轮 schema。
+  3. 热重载 Provider：新配置生效；活跃 turn 默认 `plugin_busy`，force 中止。
+  4. 策略替换：禁用后回落内核 ask；新策略 deny；durable 历史不变。
+  5. 压缩插拔：启用产生 compacted；禁用后不再产生；durable 日志不变。
+  6. 崩溃隔离：setup 失败标记 failed/lastError，宿主继续。
+  7. 无硬依赖：`inspect()` 发现同伴缺失并结构化降级，其它会话正常。
+  8. 存储切换：无会话可切换；有会话拒绝；force 后 resume 明确不可用。
+  9. 中断恢复：启停插件后 resume 一致；半截 turn 修复为错误结果。
+  10. 单写者：第二宿主拒绝，JSONL 每行可解析。
+- 新增 `official-plugins.test.ts`：9 个官方插件全部通过 SDK 一致性测试。
+- MCP echo 工具经 Host dispatch 验证审批与审计路径。
+
 ### 测试覆盖
 
 kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
@@ -331,9 +363,11 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - M1-12 端到端既有脚本化 Provider 测试，也有 DeepSeek 真实模型实跑；CLI 默认 model 仍是 mock。
 - 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
 - 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
-- M2-01..M2-09 已提供 drain、enable/disable/reload、JSON-RPC、WS、会话订阅/审批、npm 安装/删除、`config.set`、SDK、MCP Bridge 与 CLI 插件命令；热插拔验收套件（M2-10）尚未完成。
+- M2-01..M2-10 已实现：drain、enable/disable/reload、JSON-RPC、WS、会话订阅/审批、npm 安装/删除、`config.set`、SDK、MCP Bridge、CLI 插件命令与验收套件；M2 后只增不改。
+- stdio 宿主传输（非 CLI/Electron 场景）尚未实现；CLI attach 目前只观察插件状态，交互式远程会话在 M3。
 - MCP 不是安全沙箱；不可信 Server 仍需审批与隔离评估。
 - CLI 一次性嵌入式宿主中的 enable/disable 不跨进程保留；运行中宿主或配置文件才是持久状态。
+- 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）。
 - 项目级 `pluginsConfig` 仍整体忽略（插件未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
 - CLI `attach` 目前只观察插件状态；交互式远程会话与审批界面在 M3 桌面客户端。
 - 无 npm 安装/lockfile、MCP、JSON-RPC、桌面端（M2 / M3）。
@@ -344,8 +378,8 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M2-10 热插拔验收套件**：architecture §14 十条全部自动化，macOS 与 Windows 全绿；补齐 X-03 协议契约测试与 X-04 插件一致性测试。
-2. **阶段收尾**：M2 退出清单逐条证据、插件 API/协议冻结说明、阶段 tag。
+1. **M2 阶段收尾**：双平台 CI 后更新退出清单、打阶段 tag；插件 API/协议冻结。
+2. **M3-01 Electron 薄壳与宿主监管**：main + utilityProcess、窗口、宿主重启、endpoint/WS、安全设置、崩溃恢复。
 
 ---
 
@@ -383,6 +417,8 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M2-08 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 | 2026-11-29 | M2-09 CLI 插件命令 | `knowledge/modules/cli.md`、`operations.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M2-09 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
+| 2026-11-29 | M2-10 验收套件与官方插件一致性 | `knowledge/testing.md`、`overview.md`、`mcp-bridge.md`、`progress.md` |
+| 2026-11-29 | M2 阶段门关闭（M2-01..M2-10 CI） | `progress.md`、`README.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -420,3 +456,5 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：M2-08 双平台 CI 通过（[run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708)），状态转为 ✅。
 - **2026-11-29**：完成 M2-09 CLI 插件命令（运行中宿主优先、嵌入式回退、`--force`），新增 args 测试与 smoke；本地 214 个测试全绿。
 - **2026-11-29**：M2-09 双平台 CI 通过（[run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030)），状态转为 ✅。
+- **2026-11-29**：完成 M2-10 验收套件（§14 十条）与官方插件一致性测试，新增 11 个测试；本地 226 个测试全绿。
+- **2026-11-29**：M2-10 双平台 CI 通过（[run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274)）；M2 阶段门关闭，插件 API 与协议冻结，进入 M3。

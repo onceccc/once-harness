@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createHost } from '@once/host';
 import { isProcessAlive } from '@once/platform';
 import { createTestKernel, silentLogger } from '@once/plugin-sdk';
 import mcpPlugin, { MCP_PLUGIN_ID, toToolResult } from '@once/plugin-mcp-bridge';
+import { createScriptedProvider, providerPlugin } from '../../../packages/kernel/test/helpers.ts';
 
 const FIXTURE = `import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
@@ -145,6 +147,47 @@ test('reload 重新 spawn，旧子进程被清理', async () => {
       assert.equal(isProcessAlive(secondPid), true);
     } finally {
       await kernel.harness.revokePlugin(MCP_PLUGIN_ID);
+    }
+  });
+});
+
+test('MCP 工具经 Host dispatch 走审批与审计路径', async () => {
+  await withFixture(async (script, pidFile) => {
+    const provider = createScriptedProvider([
+      { toolCalls: [{ id: 'c1', name: 'echo', input: { value: 'hi' } }] },
+      { text: 'done' },
+    ]);
+    const approvals: string[] = [];
+    const host = await createHost({
+      config: {
+        model: 'scripted/model',
+        cwd: '/work',
+        dataDir: dirname(pidFile),
+        pluginsConfig: {
+          [MCP_PLUGIN_ID]: { command: process.execPath, args: [script, pidFile], timeoutMs: 5_000 },
+        },
+      },
+      configFiles: false,
+      plugins: [mcpPlugin, providerPlugin('prov', provider.provider)],
+      approve: async (request) => {
+        approvals.push(request.tool.name);
+        return { allowed: true, scope: 'once' };
+      },
+      logger: silentLogger,
+    });
+    try {
+      const session = await host.createSession();
+      const result = await session.run('go');
+      assert.equal(result.reason, 'stop');
+      assert.deepEqual(approvals, ['echo']);
+      const completed = session
+        .view()
+        .messages.flatMap((message) => message.blocks)
+        .find((block) => block.type === 'tool_result');
+      assert.equal(completed?.type === 'tool_result' ? completed.isError : true, false);
+      assert.equal(completed?.type === 'tool_result' ? completed.content : '', 'echo:hi');
+    } finally {
+      await host.close();
     }
   });
 });

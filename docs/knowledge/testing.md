@@ -80,6 +80,8 @@ packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plug
 packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知/审批
 packages/protocol/test/sessions.test.ts              M2-05 会话订阅/turn/审批路由/快照
 packages/plugin-sdk/test/sdk.test.ts                 M2-07 createTestKernel/一致性测试
+packages/plugin-sdk/test/official-plugins.test.ts    官方插件一致性测试（X-04）
+packages/host/test/m2-acceptance.test.ts             M2-10 architecture §14 十条验收
 ```
 
 ---
@@ -195,6 +197,25 @@ Windows 重点检查：
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
 
+### M2-10 热插拔验收（architecture §14）
+
+`packages/host/test/m2-acceptance.test.ts` 逐条覆盖：
+
+| # | 场景 | 断言 |
+| ---: | --- | --- |
+| 1 | 热禁用 tools-shell | 在途 shell wait 完成；下一轮工具列表移除 |
+| 2 | 热启用新插件 | 安装后工具立即进入下一轮 schema |
+| 3 | 热重载 Provider | 新配置生效；活跃 turn 默认 `plugin_busy`，force 中止 |
+| 4 | 策略替换 | 禁用后回落 ask；新策略 deny；历史 durable 事件不变 |
+| 5 | 压缩插拔 | 启用产生 compacted；禁用后不再产生；durable 日志不变 |
+| 6 | 崩溃隔离 | setup 抛错 → failed/lastError，宿主仍启动 |
+| 7 | 无硬依赖 | `inspect()` 发现同伴缺失并结构化降级；其它会话正常 |
+| 8 | 存储切换 | 无会话可切换；有会话拒绝；force 后 resume 不可用 |
+| 9 | 中断恢复 | 启停插件后 resume 一致；半截 turn 修复为错误结果 |
+| 10 | 单写者 | 第二宿主拒绝；JSONL 每行可解析 |
+
+X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.test.ts` 覆盖；X-04 由 `official-plugins.test.ts` 与 `sdk.test.ts` 覆盖。
+
 ### M2-09 CLI 插件命令
 
 | 验收点 | 测试 / 验证 |
@@ -213,6 +234,7 @@ Windows 重点检查：
 | 文本、图片、resource、isError 结果映射 | 同上 |
 | 卸载关闭 stdin + killTree，子进程退出 | 同上 |
 | reload 重新 spawn，旧 pid 退出 | 同上 |
+| MCP 工具经 Host dispatch 触发审批并回灌结果 | 同上 |
 | 缺少 command setup 失败 | 同上 |
 
 ### M2-07 Plugin SDK 与一致性测试

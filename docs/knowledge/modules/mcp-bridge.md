@@ -92,4 +92,5 @@ Tool.execute(input)
 | 文本、图片、resource 与 isError 结果映射 |
 | 卸载关闭 stdin + killTree，子进程退出 |
 | reload 重新 spawn，旧 pid 不再存活 |
+| Host dispatch 下 MCP 工具触发审批并回灌结果 |
 | 缺少 command 时 setup 失败 |
