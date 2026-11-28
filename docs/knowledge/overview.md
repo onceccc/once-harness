@@ -156,10 +156,11 @@ M2 将补上运行中 enable/disable/reload/drain，内核机制不变。插件�
 - **M1-01**：`@once/platform` —— shell 探测与回退、进程树终止、路径逃逸/长路径、EOL 保留、UTF-8 编解码与环境；双平台单测。
 - **M1-09**：`@once/plugin-store-jsonl` —— append-only JSONL、单写者锁与 stale 接管、崩溃半行容错、list/replay 恢复。
 - **M1-10**：宿主配置分层与信任边界、`${env:VAR}` 插值、ESM 插件 manifest 校验与装载、store 选择、durable 事件批量落盘、resume。
+- **M1-04**：`@once/plugin-tools-fs` —— read/write/edit/glob/grep、路径防空、EOL/BOM、diff preview。
 
 尚未实现（不要当成可用能力）：
 
-- 真实模型 Provider、文件/Shell 工具、CLI 文件配置/resume 体验（M1 其余任务）；运行中热插拔与协议（M2）。
+- 真实模型 Provider、Shell 工具与默认策略、CLI 文件配置/resume 体验（M1 其余任务）；运行中热插拔与协议（M2）。
 - 运行时热插拔、MCP、JSON-RPC 协议、SDK 一致性测试（M2）。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。

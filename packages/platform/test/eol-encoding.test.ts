@@ -34,6 +34,7 @@ test('严格 UTF-8 解码拒绝非法字节，宽容解码使用替换符', () =
   const bytes = encodeUtf8('你好');
   assert.equal(bytes.length, 6);
   assert.equal(decodeUtf8(bytes), '你好');
+  assert.equal(decodeUtf8(encodeUtf8('\uFEFF你好')), '\uFEFF你好');
   assert.throws(() => decodeUtf8(new Uint8Array([0xff])), EncodingError);
   assert.equal(decodeUtf8Lossy(new Uint8Array([0xff])), '�');
 });

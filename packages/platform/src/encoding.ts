@@ -11,10 +11,10 @@ export class EncodingError extends Error {
   }
 }
 
-/** 严格 UTF-8 解码；非法字节抛 EncodingError。 */
+/** 严格 UTF-8 解码；保留 BOM（交由文件工具决定是否剥离）；非法字节抛 EncodingError。 */
 export function decodeUtf8(data: Uint8Array | ArrayBuffer): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
   } catch (err) {
     throw new EncodingError('输入不是合法的 UTF-8', { cause: err });
   }
@@ -22,7 +22,7 @@ export function decodeUtf8(data: Uint8Array | ArrayBuffer): string {
 
 /** 宽容解码：非法字节替换为 U+FFFD。 */
 export function decodeUtf8Lossy(data: Uint8Array | ArrayBuffer): string {
-  return new TextDecoder('utf-8', { fatal: false }).decode(data);
+  return new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(data);
 }
 
 export function encodeUtf8(text: string): Uint8Array {

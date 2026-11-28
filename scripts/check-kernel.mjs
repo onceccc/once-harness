@@ -17,7 +17,7 @@ checkLineBudget('packages/plugin-sdk/src', 400, 'plugin-sdk');
 checkLineBudget('packages/platform/src', 500, 'platform');
 checkLineBudget('packages/host/src', 2000, 'host');
 checkLineBudget('apps/cli/src', 800, 'cli');
-checkLineBudget('plugins/store-jsonl/src', 800, 'plugin-store-jsonl');
+checkPluginBudgets();
 checkPlatformBranches();
 
 if (problems.length > 0) {
@@ -80,6 +80,16 @@ function checkKernelDependents() {
     }
   }
   summary.push('kernel dependents: 仅 host / plugin-sdk');
+}
+
+function checkPluginBudgets() {
+  const pluginsDir = join(root, 'plugins');
+  if (!isDirectory(pluginsDir)) return;
+  for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const srcDir = join(pluginsDir, entry.name, 'src');
+    if (isDirectory(srcDir)) checkLineBudget(`plugins/${entry.name}/src`, 800, `plugin-${entry.name}`);
+  }
 }
 
 function checkLineBudget(relDir, budget, label) {

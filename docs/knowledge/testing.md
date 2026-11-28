@@ -63,6 +63,7 @@ packages/host/test/version.test.ts semver 范围
 packages/host/test/plugin-loader.test.ts  manifest 与 ESM 装载
 packages/host/test/host-store.test.ts   store 落盘/resume/双写者
 plugins/store-jsonl/test/store.test.ts  JSONL 存储、锁、崩溃恢复
+plugins/tools-fs/test/tools-fs.test.ts    文件工具、路径防护、EOL/BOM、glob/grep
 ```
 
 ---
@@ -173,6 +174,18 @@ Windows 重点检查：
 | durable 落盘、flush、resume、继续对话 | `host-store.test.ts` |
 | 双写者拒绝、store 不一致退化 | 同上 |
 | setup 隔离、审批桥、close 顺序 | `host.test.ts` |
+
+### M1-04 文件工具
+
+| 验收点 | 测试 |
+| --- | --- |
+| read UTF-8 / offset / limit / 二进制 / 大小上限 | `plugins/tools-fs/test/tools-fs.test.ts` |
+| 路径词法逃逸与符号链接逃逸 | 同上 |
+| write 创建、CRLF/BOM 保留、diff preview | 同上 |
+| edit 唯一匹配 / replace_all / EOL | 同上 |
+| glob ** 与依赖目录跳过、结果上限 | 同上 |
+| grep 行匹配 / glob 过滤 / 大小写 / 二进制 | 同上 |
+| 注解与插件注册 | 同上 |
 
 ### M1-09 JSONL 存储
 

@@ -1,0 +1,26 @@
+{
+  "name": "@once/plugin-tools-fs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "文件工具：read/write/edit/glob/grep，路径防逃逸、EOL 保留、大小上限",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/platform": "0.0.0",
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

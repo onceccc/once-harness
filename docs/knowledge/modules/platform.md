@@ -136,7 +136,7 @@ preserveEol(original, next); // 编辑内容沿用原文件 EOL
 ## 6. UTF-8
 
 ```ts
-decodeUtf8(bytes);       // 严格；非法字节抛 EncodingError(code = 'invalid_utf8')
+decodeUtf8(bytes);       // 严格；保留 BOM；非法字节抛 EncodingError(code = 'invalid_utf8')
 decodeUtf8Lossy(bytes);  // 非法字节替换为 U+FFFD
 encodeUtf8(text);
 utf8Env({ base: process.env });
@@ -149,6 +149,7 @@ utf8Env({ base: process.env });
 - POSIX 在完全没有 `LANG` / `LC_ALL` 时补 `LANG=en_US.UTF-8`。
 - Windows 不设置 `LANG`；控制台编码通过 `buildShellInvocation` 的命令前缀处理。
 
+解码默认保留 BOM（`ignoreBOM: true`），由文件工具决定是否剥离/恢复，避免写回时丢失 BOM。
 工具处理子进程输出时优先严格解码；确实需要容错时显式使用 `decodeUtf8Lossy` 并告知模型存在替换字符。
 
 ---
