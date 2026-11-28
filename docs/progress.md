@@ -67,8 +67,9 @@
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
+| GitHub Actions [run 46169591939](https://github.com/onceccc/once-harness/actions/runs/46169591939) | ✅ actions 升级至 v7 后，macOS 10s、Windows 通过，弃用提示消失 |
 
-CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通过，路径、编码与测试收集在 Windows 上未出现差异。日志中仅有 `actions/checkout@v4` / `actions/setup-node@v4` 的 Node 20 弃用提示（非失败），后续可升级 action 版本。
+CI 验证结论：macOS 与 Windows 均执行 `npm ci && npm run verify` 并通过，路径、编码与测试收集在 Windows 上未出现差异。actions 已升级到 `checkout@v7` / `setup-node@v7`（[run 46169591939](https://github.com/onceccc/once-harness/actions/runs/46169591939) 验证通过），Node 20 弃用提示消失。
 
 ---
 
@@ -161,6 +162,7 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 | --- | --- | --- |
 | 2026-11-28 | M0 完成；新增 5 个包、内核/宿主/CLI、测试与门禁 | `knowledge/README.md`、`overview.md`、`modules/*.md`、`plugin-development.md`、`plugin-api-reference.md`、`testing.md`、`operations.md` |
 | 2026-11-29 | M0 双平台 CI 通过，阶段门关闭 | `progress.md`、根 `README.md`（知识库契约无变化） |
+| 2026-11-29 | GitHub Actions 升级至 v7 | `progress.md`、`knowledge/testing.md`（无契约变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -170,3 +172,4 @@ kernel 53 个、host 6 个、cli 4 个，覆盖：闭环、工具异常、非法
 
 - **2026-11-28**：按 architecture v1.1 重置实现；完成 M0 全部任务与本地验证；建立进度文件与知识库；architecture.md 记录 3 处增量契约。
 - **2026-11-29**：首次双平台 CI 通过（`run 46169242363`），M0 阶段门关闭。
+- **2026-11-29**：`actions/checkout` 与 `actions/setup-node` 升级到 v7，双平台 CI 再次通过（`run 46169591939`）。

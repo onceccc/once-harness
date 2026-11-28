@@ -116,7 +116,7 @@ eventsOfType(events, 'tool.completed');
 
 ## 5. 双平台验证
 
-CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，`npm ci && npm run verify`。
+CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，`npm ci && npm run verify`。Actions 固定使用 `actions/checkout@v7` 与 `actions/setup-node@v7`（Node 24 运行时）。
 
 Windows 重点检查：
 
