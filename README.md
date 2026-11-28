@@ -2,7 +2,7 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1 功能已完成（真实模型 API 实跑待密钥）。CLI 支持配置、默认发行版、会话恢复与真实 Provider。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
+**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1 功能与双平台 CI 已完成（真实模型 API 实跑待密钥）。CLI 支持配置、默认发行版、会话恢复与真实 Provider。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
 
 ## 快速开始
 
@@ -12,6 +12,8 @@ npm run verify                       # typecheck + 门禁 + 157 个测试 + CLI 
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
+# 真实模型验收（可选，需要 API key）：
+ANTHROPIC_API_KEY=... npm run smoke:real
 ```
 
 ## 文档

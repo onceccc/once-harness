@@ -18,7 +18,8 @@
     "check": "node scripts/check-kernel.mjs && node scripts/check-knowledge.mjs",
     "test": "npm run build && node scripts/run-tests.mjs",
     "smoke": "node scripts/smoke-cli.mjs",
-    "verify": "npm run typecheck && npm run check && npm run test && npm run smoke"
+    "verify": "npm run typecheck && npm run check && npm run test && npm run smoke",
+    "smoke:real": "node scripts/smoke-real.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
