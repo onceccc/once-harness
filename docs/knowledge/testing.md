@@ -58,6 +58,10 @@ packages/kernel/test/
   dispatch.test.ts      直接调度/白名单/并发上限/preview 失败
 packages/host/test/host.test.ts    装载隔离/发行版/审批/关闭
 apps/cli/test/args.test.ts         参数解析
+packages/host/test/config.test.ts  配置优先级/信任边界/env
+packages/host/test/version.test.ts semver 范围
+packages/host/test/plugin-loader.test.ts  manifest 与 ESM 装载
+packages/host/test/host-store.test.ts   store 落盘/resume/双写者
 plugins/store-jsonl/test/store.test.ts  JSONL 存储、锁、崩溃恢复
 ```
 
@@ -156,6 +160,19 @@ Windows 重点检查：
 | CLI 参数与闭环 | `args.test.ts`、smoke |
 | 内核零 IO / LOC / 依赖 | `check-kernel.mjs` |
 | 知识库同步 | `check-knowledge.mjs` |
+
+### M1-10 Host 配置与装载
+
+| 验收点 | 测试 |
+| --- | --- |
+| 用户 < 项目 < CLI 优先级 | `packages/host/test/config.test.ts` |
+| 项目只能收紧插件、忽略新包/路径/pluginsConfig | 同上 |
+| env 插值、缺失变量、错误类型 | 同上 |
+| semver 范围 | `version.test.ts` |
+| 本地/裸包加载与 manifest 各失败分支 | `plugin-loader.test.ts` |
+| durable 落盘、flush、resume、继续对话 | `host-store.test.ts` |
+| 双写者拒绝、store 不一致退化 | 同上 |
+| setup 隔离、审批桥、close 顺序 | `host.test.ts` |
 
 ### M1-09 JSONL 存储
 

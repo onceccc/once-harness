@@ -1,11 +1,11 @@
 # 宿主模块（`@once/host`）
 
-宿主把内核跑起来：读配置、装载插件、注入 ID/时间/日志、把审批请求转给客户端、把事件转给存储或 UI。它**不含业务能力**，也不实现循环、权限或工具。
+宿主把内核跑起来：加载配置、解析并装载插件、连接 store、转发审批与事件。它不含工具、策略或模型实现。
 
 - 源码：`packages/host/src`
 - 公开入口：`@once/host`；内存发行版：`@once/host/demo`
-- 体量预算：≤ 2000 行；第三方运行依赖最多 1 个（预留 `ws`，M0 实际为 0）
-- 依赖：`@once/kernel`；M0 还声明了 `@once/platform` 以备平台能力接入
+- 体量预算：≤ 2000 行（当前 1181 行）
+- 状态：**M0 + M1-10 已实现**；桌面 / 协议传输在 M2 / M3
 
 ---
 
@@ -13,161 +13,209 @@
 
 | 宿主负责 | 宿主不负责 |
 | --- | --- |
-| 配置默认值与路径解析 | 权限判定（策略插件） |
-| 插件装载、setup 超时、失败隔离、卸载 | 工具执行语义 |
-| 生成会话/插件上下文与日志 | 循环编排（内核） |
-| 审批桥（客户端可替换） | 事件折叠（内核） |
-| 事件扇出（存储/协议/UI） | 提示词与上下文压缩（插件） |
+| 配置分层、信任边界、env 插值 | 权限判定（策略插件） |
+| 插件解析、manifest 校验、装载与隔离 | 工具执行语义 |
+| store 选择、durable 事件落盘、resume | 事件折叠（内核） |
+| 审批桥、日志、ID/时间注入 | 提示词与压缩（插件） |
+| 事件扇出（客户端 / 存储） | 循环编排（内核） |
 
 ---
 
-## 2. `createHost` 装载流程
+## 2. 配置
+
+### 来源与优先级
+
+```text
+内置默认值 < 用户 ~/.once/config.json < 项目 <cwd>/.once/config.json < CLI 覆盖
+```
+
+`HostOptions`：
 
 ```ts
 const host = await createHost({
-  config: {
-    model: 'mock/scripted',
-    cwd: '/work',
-    dataDir: '/tmp/once',
-    limits: { setupTimeoutMs: 5000 },
-    pluginsConfig: { '@once/plugin-demo-policy': { mode: 'ask' } },
-  },
-  plugins: createMemoryDistribution(),
-  approve,
-  logger,
-  onEvent: (event) => renderer.onEvent(event),
+  config: { model: 'mock/scripted' },     // CLI 覆盖（最高）
+  configFiles: false,                     // 关闭文件；默认读取上面两个路径
+  cwd: '/work',
+  homeDir, env,                           // 可注入，测试用
+  plugins: [/* 对象插件，测试/内嵌 */],
+  pluginSpecs: ['./local-plugin'],        // 显式 CLI --plugin，受信任
+  approve, logger, onEvent,
 });
 ```
 
-实际步骤：
+字段：
 
-1. `resolveHostConfig` 补全 `cwd`（默认 `process.cwd()`）与 `dataDir`（默认 `~/.once`）。
-2. `createHarness` 注入 `harnessVersion`、`newId`（默认 `prefix-randomUUID`）、`now`、limits、默认 Provider、审批器、日志。
-3. 若有 `onEvent`，订阅内核全部事件。
-4. 逐个装载插件（顺序即配置顺序）：
-   - 校验 id 非空、不重复；
-   - `createPluginContext` 打开暂存；
-   - `plugin.setup(ctx)` 用 `Promise.race` 加 `setupTimeoutMs`；
-   - `commitPlugin` 原子提交；
-   - 成功 → `active`；任何异常/超时/冲突 → 回滚并记录 `failed + lastError`；
-   - 单个插件失败不会阻止其余插件装载。
-5. `harness.setPluginIds(activeIds)`：后续 `session.created` 记录创建时的插件集。
-6. 返回 `Host`：`harness`、`config`、`pluginStates()`、`activePluginIds()`、`createSession`、`replaySession`、`close`。
+| 字段 | 说明 |
+| --- | --- |
+| `model` | 必填（合并后）；`<providerId>/<modelId>` |
+| `plugins` | 插件包说明符 / 本地路径数组 |
+| `store` | 选中的 store 插件 id |
+| `limits` | 逐项覆盖内核限制 |
+| `pluginsConfig` | 按插件 id 传给 `PluginContext.config` |
+| `defaultProviderId` | 模型无前缀时使用 |
+| `dataDir` | 用户数据目录，默认 `~/.once` |
+| `cwd` | 仅宿主参数/CLI 生效；项目配置不可改 |
+
+### 信任边界（M1）
+
+- **用户配置**可以声明插件包、本地路径、store、插件配置。
+- **项目配置**只能：
+  - 把 `plugins` 收紧为用户已声明插件的子集（等于禁用其余插件）；
+  - 在用户已声明的插件中选择 `store`；
+  - 覆盖 `model`、`limits`、`defaultProviderId`。
+- 项目配置中的**新包名、本地路径、未声明 store 一律忽略并告警**。
+- 项目配置的 `dataDir` / `cwd` 忽略并告警。
+- **M1 保守策略**：项目配置的 `pluginsConfig` 整体忽略并告警。原因：没有插件级“收紧 schema”时，项目可以通过配置放宽策略（例如把审批模式改为 allow）；等 M2-06 引入插件配置约束后再放开。
+- CLI 覆盖（`config`、`pluginSpecs`）受信任；`--plugin` 本地路径每次启动都需重新声明。
+
+### env 插值
+
+字符串中支持 `${env:NAME}`，递归应用于整份配置：
+
+- 在宿主解析，不进入日志或事件。
+- 变量缺失时抛 `ConfigError`，消息只包含变量名，不包含其它值。
+- 解析后的配置通过 `PluginContext.config` 只读地传给插件；插件不得把它写入日志/事件。
 
 ### 失败处理
 
-| 失败点 | 宿主行为 |
+| 情况 | 行为 |
 | --- | --- |
-| 插件缺少 id / id 重复 | 标记该插件 `failed`，继续 |
-| `setup` 抛错 | `revokePlugin` 回滚，`failed` |
-| `setup` 超时 | 同上；迟到的注册会因暂存关闭而失败 |
-| 注册冲突 | `commitPlugin` 抛错 → 回滚 → `failed` |
-| `plugin.dispose` 抛错 | 记日志，继续撤销与关闭 |
-| `onDispose` 抛错 | 内核记日志，继续其余清理 |
+| 配置文件缺失 | 跳过 |
+| JSON 非法 / 字段类型错误 | `ConfigError`，宿主不启动 |
+| 缺少 `model` | `ConfigError` |
+| 项目配置越权项 | 忽略 + `warn`，继续启动 |
 
-### 关闭顺序
+`loadHostConfig` 返回 `{ config, warnings, sources }`；`Host.warnings()` 暴露告警，宿主启动时写日志。
+
+---
+
+## 3. 插件装载
+
+来源顺序：
+
+1. `config.plugins`（文件/CLI 配置中的包说明符或本地路径）；
+2. `HostOptions.plugins`（对象插件，测试/内嵌发行版）；
+3. `HostOptions.pluginSpecs`（显式 `--plugin`）。
+
+每个来源都经过同一套装载流程：
 
 ```text
-host.close()
-  → 逆序遍历 active 插件
-      → plugin.dispose?.()
-      → harness.revokePlugin(id)  // 撤销贡献 + 反序 onDispose
-      → state = unloaded
-  → harness.setPluginIds([])
+解析说明符 → 读 package.json → 校验 harness 清单 → import → 校验 default export
+  → createPluginContext（暂存）→ setup（可超时）→ commit（原子）
 ```
 
-M0 没有会话关闭 API；`session.end` 钩子与 store flush 在 M1/M2 接入。
+### 解析
+
+- 裸包说明符：`import.meta.resolve`（Node ESM）。
+- 本地路径 / `file:`：相对 `cwd` 解析；目录或文件均可，目录读其 `package.json`。
+- 显式路径只允许用户配置或 CLI 传入；项目配置中的路径被忽略。
+
+### manifest 校验
+
+`package.json` 必须包含：
+
+```json
+{
+  "type": "module",
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}
+```
+
+| 检查 | 失败 |
+| --- | --- |
+| `apiVersion` 等于内核 `API_VERSION`（当前 1） | `PluginLoadError` → failed |
+| `main` 非空，路径存在且可导入 | 加载失败 → failed |
+| `platforms` 包含当前平台（缺省表示双平台） | `PluginSkippedError` → skipped |
+| `requires.harness` 满足宿主版本（最小 semver 范围） | `PluginLoadError` → failed |
+| 默认导出有 `id` 与 `setup` | `PluginLoadError` → failed |
+
+`PluginState.state`：`active` / `failed` / `skipped` / `unloaded`，失败带 `lastError` 与来源。
+
+### 失败隔离与原子性
+
+- 单个插件 setup 抛错/超时/注册冲突 → 回滚该插件，其他插件继续。
+- 一个插件失败不会阻止宿主启动。
+- 安装/热重载不在 M1；`plugin.install`、`plugin.reload` 属于 M2。
 
 ---
 
-## 3. 配置（M0 现状）
+## 4. Store 与事件落盘
 
-`resolveHostConfig` 接受：
+装载完成后：
 
-| 字段 | 必填 | 默认 | 说明 |
-| --- | :---: | --- | --- |
-| `model` | ✅ | — | `<providerId>/<modelId>` |
-| `cwd` | | `process.cwd()` | 会话工作目录 |
-| `dataDir` | | `~/.once` | 插件 `dataDir` 的根；M0 不写盘 |
-| `defaultProviderId` | | — | 模型无前缀时使用 |
-| `limits` | | 内核默认 | 逐项覆盖 |
-| `pluginsConfig` | | `{}` | 按插件 id 传入 `PluginContext.config` |
+1. 读取 `registry.getStore()` 与 `getStoreOwner()`。
+2. 选择规则：
+   - `config.store` 为空且存在 store → 自动选择（此时不会注入 root，store 使用自身 `ctx.dataDir`；默认发行版应显式配置 store）；
+   - `config.store` 等于 store 所有者 → 选中；
+   - 不一致 / store 缺失 → 告警并退化为内存会话（`resume` 不可用）。
+3. 选中 store 时，宿主自动给该插件注入 `pluginsConfig[id].root = dataDir`（若用户未显式配置），使 JSONL 存储落在 `<dataDir>/sessions`。
+4. `store.init()` 失败（例如数据目录已有写者）→ 卸载全部已装载插件并抛 `HostError('store_init_failed')`，宿主不启动。这是宿主级硬失败，避免双写。
+5. 订阅 `durable` 且带 `sessionId` 的事件，交给 `EventPersister`：
+   - 每个事件先入缓冲，`setTimeout(0)` 后按会话分组批量 `append`；
+   - 写失败只记日志，不阻断 turn；
+   - `host.flush()` 显式等待落盘；`host.close()` 先 flush 再卸载插件（store 插件在 `onDispose` 中释放锁）。
 
-M1-10 将加入：用户/项目配置文件、`${env:...}` 插值、项目配置只能收紧、插件解析与 npm 安装。当前不要依赖文件配置。
+### 恢复
 
----
+```ts
+const handle = await host.resumeSession('sess-1');
+// store.load → harness.replaySession → 内核折叠 + 半截 turn 修复
+```
 
-## 4. 日志
-
-`createConsoleLogger()` 写 stderr（避免污染 CLI 的 stdout 事件流）：
-
-- 格式：`[once:level] message {json}`
-- `ONCE_DEBUG=1` 或 `{ debug: true }` 才输出 debug
-- 测试使用内核导出的 `silentLogger`
-
-日志不得包含凭据；M1 的 env 插值解析也必须保证秘密不进入日志、事件、导出。
-
----
-
-## 5. M0 内存发行版（`@once/host/demo`）
-
-用途：在没有真实模型与文件系统的情况下验证内核闭环。它是演示，不是 v1 默认发行版。
-
-| 插件 id | 提供 | 行为 |
-| --- | --- | --- |
-| `@once/plugin-demo-mock-provider` | Provider `mock` / 模型 `scripted` | 没有工具结果时调用工具；有工具结果时输出总结 |
-| `@once/plugin-demo-tools` | `echo`、`demo_write` | echo 只读；demo_write 需审批、带 diff preview、不落盘 |
-| `@once/plugin-demo-policy` | `tool.before` / `approval.resolved` | 只读放行；写入 ask；支持 ask/allow/deny；记住会话级授权 |
-| `@once/plugin-demo-prompt` | `context.build` | 追加静态系统段（M1-07 才加入 cwd/平台信息） |
-
-Mock Provider 的脚本规则：
-
-- 取最后一条 user 消息之后的工具结果；
-- 有工具结果 → 输出 `已完成工具调用。结果：...`；
-- 无工具结果 → 用户文本以 `write:` 开头调用 `demo_write`，否则调用 `echo`；
-- 工具参数 JSON 分成两段 delta 发送，覆盖流式组装；
-- 每次调用附带确定性 usage。
-
-策略模式优先级：`pluginsConfig[<policy id>].mode` > `createMemoryDistribution({ policyMode })` > `ask`。CLI 的 `--yes` 只通过配置把策略切到 `allow`，内核仍然收到 allow 决策并写 `tool.decided`。
+- 缺失会话 → `SessionNotFoundError`。
+- store 不可用 → `HostError('store_unavailable')`。
+- 默认沿用 `session.created` 的 model；可用 `{ model }` 覆盖。
+- `host.listSessions()` 返回 store 摘要；无 store 时为空数组。
 
 ---
 
-## 6. 审批桥
+## 5. Host API
 
-宿主把 `approve` 原样交给内核；内核负责超时、取消与拒绝语义。宿主/客户端只负责展示与收集响应：
+```ts
+interface Host {
+  harness: Harness;
+  config: HostConfig;
+  pluginStates(): PluginState[];
+  activePluginIds(): string[];
+  warnings(): string[];
+  createSession(input?): Promise<SessionHandle>;
+  replaySession(events, fallback): Promise<SessionHandle>; // 内存事件
+  resumeSession(sessionId, opts?): Promise<SessionHandle>; // 经 store
+  listSessions(): Promise<SessionSummary[]>;
+  flush(): Promise<void>;
+  hasStore(): boolean;
+  close(): Promise<void>;
+}
+```
 
-- `ApprovalRequest` 含 `tool`、`input`、可选 `preview`（title/detail/diff）与 `risk`。
-- 返回 `{ allowed, scope?: 'once' | 'session', reason? }`。
-- 客户端断开或没有审批器时内核按拒绝处理；M2 会加入多客户端首响获胜与重路由。
-- CLI 实现见 [cli.md](cli.md#3-审批交互)。
-
----
-
-## 7. 扩展落点
-
-| 目标 | 在哪做 | 阶段 |
-| --- | --- | --- |
-| 文件/环境配置分层 | `config.ts` + 新 loader | M1-10 |
-| JSONL 会话存储 | 插件 + 宿主把 durable 事件交给 store | M1-09 |
-| 动态 ESM 装载、清单校验 | 新 `plugin-loader` | M2 |
-| 运行中启停/重载/drain | 新 `plugin-lifecycle`，调用内核 suspend/revoke/context | M2 |
-| JSON-RPC stdio/WS | 新 `transport`，订阅事件、转审批 | M2 |
-| 桌面 utilityProcess | M3 在 Electron main 中拉起宿主 | M3 |
-
-宿主超预算时先拆 `host-core` / `host-plugins` / `host-transport`，不要把逻辑挤回内核。
+`close()` 顺序：`persister.close()`（flush）→ 逆序 `plugin.dispose()` → `revokePlugin`（撤销贡献 + 反序 `onDispose`）→ `setPluginIds([])`。
 
 ---
 
-## 8. 测试
+## 6. 当前限制
 
-`packages/host/test/host.test.ts` 覆盖：
+- CLI 在 M1-10 暂时传 `configFiles: false`，避免演示发行版与真实配置混用；M1-11 接入文件配置与 `--plugin`。
+- 项目 `pluginsConfig` 被整体忽略（M1 保守策略，M2-06 细化）。
+- 只支持一个活跃 store；多 store 选择/冲突检测在 M2。
+- npm 安装、lockfile、`plugin add/remove`、运行中 reload 属于 M2。
+- 对象插件（`HostOptions.plugins`）不需要 manifest，仅用于测试与内嵌发行版；通过配置装载的插件必须带 manifest。
+- 插件进程内可信；不可信能力走 MCP（M2）。
 
-- 演示发行版闭环与 close 后完全撤销；
-- setup 抛错隔离；
-- setup 超时隔离；
-- 工具名冲突隔离；
-- 审批拒绝 + diff preview 透传；
-- 会话级授权跨 turn 生效；
-- `dispose` → `onDispose` 顺序。
+---
 
-新增宿主行为时至少补一个失败路径测试；双平台行为变化同时更新 [testing.md](../testing.md)。
+## 7. 测试
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `host.test.ts` | 演示发行版、失败隔离、setup 超时、冲突、审批、close 顺序 |
+| `config.test.ts` | 分层优先级、项目收紧、env 插值、错误类型、默认值 |
+| `version.test.ts` | semver 比较器、caret/tilde、OR |
+| `plugin-loader.test.ts` | 本地/裸包加载、manifest 各失败分支、平台跳过、默认导出 |
+| `host-store.test.ts` | durable 落盘、flush、resume、继续对话、双写者拒绝、store 不一致、配置动态加载 |
+
+双平台 CI 执行；临时目录使用 `mkdtemp` 并在测试结束清理。

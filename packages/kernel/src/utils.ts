@@ -1,5 +1,8 @@
 /** 内核共享的日志、限制与结构化错误。 */
 
+/** 内核契约版本：插件 manifest 的 apiVersion 必须与它相等。 */
+export const API_VERSION = 1;
+
 export interface Logger {
   debug(message: string, data?: unknown): void;
   info(message: string, data?: unknown): void;

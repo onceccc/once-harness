@@ -42,6 +42,7 @@ const echo: Tool = {
 test('演示发行版完成闭环，close 后插件与工具全部撤销', async () => {
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: createMemoryDistribution({ policyMode: 'allow' }),
     logger: silentLogger,
   });
@@ -70,6 +71,7 @@ test('单个插件 setup 抛错不影响宿主与其他插件', async () => {
   };
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: [broken, toolPlugin('healthy', [echo])],
     logger: silentLogger,
   });
@@ -89,6 +91,7 @@ test('setup 超时被标记 failed，宿主仍可启动', async () => {
   };
   const host = await createHost({
     config: { ...baseConfig, limits: { setupTimeoutMs: 20 } },
+    configFiles: false,
     plugins: [hanging],
     logger: silentLogger,
   });
@@ -102,6 +105,7 @@ test('setup 超时被标记 failed，宿主仍可启动', async () => {
 test('工具名冲突使后装载插件失败，先装载插件保持可用', async () => {
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: [toolPlugin('first', [echo]), toolPlugin('second', [echo])],
     logger: silentLogger,
   });
@@ -121,6 +125,7 @@ test('审批拒绝时 demo_write 不执行，审批请求携带 diff 预览', as
   };
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: createMemoryDistribution({ policyMode: 'ask' }),
     approve,
     logger: silentLogger,
@@ -147,6 +152,7 @@ test('会话级授权跨 turn 生效，后续写入不再询问', async () => {
   };
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: createMemoryDistribution({ policyMode: 'ask' }),
     approve,
     logger: silentLogger,
@@ -183,6 +189,7 @@ test('close 先调用插件 dispose，再执行 onDispose 清理', async () => {
   };
   const host = await createHost({
     config: baseConfig,
+    configFiles: false,
     plugins: [plugin],
     logger: silentLogger,
   });

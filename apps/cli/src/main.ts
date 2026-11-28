@@ -62,6 +62,7 @@ async function main(): Promise<void> {
           ? { pluginsConfig: { '@once/plugin-demo-policy': { mode: 'allow' } } }
           : {}),
       },
+      configFiles: false,
       plugins: createMemoryDistribution({ policyMode }),
       approve: createTerminalApprover({ prompter }),
       onEvent: (event) => renderer.onEvent(event),

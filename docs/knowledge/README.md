@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | [overview.md](overview.md) | 系统模型、四层概念、依赖方向、事件/钩子/插件总览、不变量 | 全局 |
 | [modules/kernel.md](modules/kernel.md) | `@once/kernel` 源文件地图、turn 时序、调度、会话重放、注册表、钩子总线、预算与门禁 | `packages/kernel` |
-| [modules/host.md](modules/host.md) | `@once/host` 装配流程、插件装载与失败隔离、配置/日志、M0 内存发行版 | `packages/host` |
+| [modules/host.md](modules/host.md) | `@once/host`：配置分层/信任边界、manifest 装载、store 落盘与 resume、失败隔离 | `packages/host` |
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
 | [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |

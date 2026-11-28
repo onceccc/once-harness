@@ -151,6 +151,10 @@ export class Registry {
     return this.store?.value;
   }
 
+  getStoreOwner(): string | undefined {
+    return this.store?.owner;
+  }
+
   snapshot(): RegistrySnapshot {
     return {
       tools: this.listTools(),

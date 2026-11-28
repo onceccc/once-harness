@@ -4,7 +4,7 @@
 
 - 插件作者只需要依赖 **`@once/plugin-sdk`**。
 - 插件在宿主进程内运行，拥有完整 Node 权限；**安装插件等同于安装本地程序**，不要运行不可信插件。不可信能力走 MCP（M2）。
-- 本文描述的是已实现契约（M0）。动态 ESM 装载、清单校验、npm 安装、一致性测试与热插拔属于 **M2 计划**，当前仓库内插件由宿主以对象方式装载。
+- 本文描述的是已实现契约（M0 + M1-10）。配置驱动的 ESM 动态装载与 manifest 校验（`apiVersion` / `main` / `platforms` / `requires`）已可用；npm 安装、一致性测试与运行中热插拔属于 **M2 计划**。仓库内测试与演示仍可使用对象插件直接装载。
 
 ---
 
@@ -346,7 +346,7 @@ test('hello 工具闭环', async () => {
 
 ---
 
-## 11. 打包与安装（M2 计划）
+## 11. 打包、清单与装载（M1-10 起）
 
 插件是 ESM 包，默认导出 `definePlugin` 结果，`package.json` 带 `harness` 清单：
 
@@ -360,14 +360,18 @@ test('hello 工具闭环', async () => {
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=1.0.0 <2.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
   }
 }
 ```
 
-- `platforms` 缺省表示双平台；不匹配时宿主跳过并说明原因。
-- `requires.harness` 是唯一硬性版本约束；不匹配拒绝装载。
-- 只有显式 `plugin add` 才联网安装；启动不自动联网。
+- `apiVersion` 必须等于内核 `API_VERSION`（当前 1）；不匹配拒绝装载。
+- `main` 是宿主实际 import 的入口；`package.json.harness` 是装载前的校验依据。
+- `platforms` 缺省表示双平台；不匹配时宿主标记 `skipped` 并说明原因。
+- `requires.harness` 是唯一硬性版本约束；宿主使用最小 semver 范围判断，不匹配拒绝装载。
+- 配置装载：用户级 `~/.once/config.json` 的 `plugins` 可以写包名或本地路径；CLI `--plugin <path>` 每次启动重新声明。项目级配置只能收紧已声明插件，不能新增包或路径。
+- 默认导出必须是 `definePlugin` 的结果（含 `id` 与 `setup`）；否则装载失败。
+- npm 安装（`once plugin add` / lockfile）与运行中 reload 属于 M2；当前插件需由宿主可解析的包或显式路径提供。
 - 默认插件不使用原生模块；需要原生能力时自行承担双平台构建，或走 sidecar。
 
 ---

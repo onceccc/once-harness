@@ -5,7 +5,7 @@
 - 源码：`plugins/store-jsonl/src`
 - 公开入口：`@once/plugin-store-jsonl`
 - 体量预算：≤ 800 行（当前 286 行）
-- 状态：**M1-09 已实现**；宿主选择 store 与 CLI `session list/resume` 接入在 M1-10 / M1-11
+- 状态：**M1-09 实现、M1-10 已接入宿主**（store 选择、durable 落盘、resume）；CLI `session list/resume` 在 M1-11
 
 ---
 
@@ -28,7 +28,7 @@
 1. 插件配置 `ctx.config.root`（字符串且非空）；
 2. 否则使用宿主提供的 `ctx.dataDir`。
 
-宿主在 M1-10 会把 store 插件的 root 指向宿主数据目录（默认 `~/.once`），从而得到架构约定的 `~/.once/sessions`；当前直接构造插件时默认落在插件自己的 dataDir 下。
+宿主在 M1-10 起会自动把选中 store 插件的 `config.root` 指向宿主 `dataDir`（默认 `~/.once`），从而得到架构约定的 `~/.once/sessions`；直接构造插件时默认落在插件自己的 `ctx.dataDir` 下。
 
 ```json
 {
@@ -124,10 +124,17 @@ interface SessionStore {
 
 ---
 
-## 7. M1 后续接入
+## 7. 宿主接入（M1-10）
 
-- **M1-10**：宿主读取 `config.store`，选择插件注册的 store，调用 `init()`；订阅 durable 事件并批量 `append`；load 用于 `replaySession`；存储失败只记日志、不阻断 turn。
+- 宿主按 `config.store` 选择插件注册的 store；无配置且只有一个候选时自动选择。
+- 选中后自动注入 `config.root = dataDir`（用户显式配置时优先）。
+- `init()` 失败（已有写者）→ 宿主启动失败并清理已装载插件；不会静默双写。
+- durable 事件经 `EventPersister` 缓冲后按会话批量 `append`；写失败只记日志。
+- `host.flush()` / `host.close()` 保证写入完成后再卸载 store 插件、释放锁。
+- `host.resumeSession(id)` = `store.load` → 内核重放 + 半截 turn 修复；`host.listSessions()` 读 store 摘要。
+
+剩余：
+
 - **M1-11**：CLI `session list` / `session resume`；无 store 时明确提示不可恢复。
 - **M1-12**：杀进程恢复、半截 turn、双平台验收。
-
-当前限制：无压缩/归档/保留策略；无跨主机共享；未接入宿主前只能通过 API 使用。
+- 当前限制：无压缩/归档/保留策略；无跨主机共享。

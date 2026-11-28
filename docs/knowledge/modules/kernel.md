@@ -196,6 +196,7 @@ harness.commitPlugin(plugin.id); // 原子提交
   - 任一冲突抛 `RegistryConflictError`（`HarnessError.code === 'conflict'`），整体不生效，暂存区被丢弃。
 - `revoke(owner)` 原子删除该 owner 的全部贡献。
 - `suspend(owner, true)`：工具解析、`listTools`、`snapshot`、Provider/命令解析立即忽略该插件。
+- `getStore()` / `getStoreOwner()`：宿主据此选择 store 并校验 `config.store`。
 - 快照是不可变数组，遍历期间不会看到半个注册表。
 
 Provider 解析：

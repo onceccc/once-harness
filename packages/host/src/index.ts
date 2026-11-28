@@ -1,6 +1,8 @@
 export * from './config.js';
 export * from './logger.js';
 export * from './host.js';
+export * from './plugin-loader.js';
+export * from './version.js';
 
 /**
  * 客户端需要的公共契约由宿主转出，客户端不直接依赖 @once/kernel。

@@ -122,11 +122,11 @@ interface RegistrySnapshot {
   commands: string[];
 }
 
-interface PluginManifest {          // M2 装载器使用
-  apiVersion: number;
-  main: string;
-  platforms?: string[];
-  requires?: { harness?: string };
+interface PluginManifest {          // 宿主在配置装载时校验
+  apiVersion: number;               // 必须等于内核 API_VERSION（当前 1）
+  main: string;                     // 实际 import 的入口
+  platforms?: string[];             // 缺省表示双平台；不匹配标记 skipped
+  requires?: { harness?: string };  // 最小 semver 范围
 }
 ```
 
@@ -481,6 +481,6 @@ type ApprovalHandler = (
 `@once/kernel` 与 `@once/plugin-sdk` 当前导出（节选）：
 
 - 类型与接口：`ContentBlock`、`Message`、`SessionView`、`Usage`、`TurnEndReason`、`HarnessEvent`、`StoredEvent`、`Decision`、`ApprovalResponse`、`ContextDraft`、`HookMap`、`Tool`、`ToolSpec`、`ToolContext`、`ToolResult`、`ToolPreview`、`Provider`、`ProviderEvent`、`ChatRequest`、`ModelInfo`、`Command`、`SessionStore`、`Plugin`、`PluginContext`、`PluginManifest`、`Limits`、`Logger`。
-- 值：`createHarness`、`HookBus`、`EventBus`、`Registry`、`Session`、`dispatchCalls`、`collectAssistant`、`foldSessionEvents`、`validateValue`、`truncateResult`、`resolveLimits`、`DEFAULT_LIMITS`、`silentLogger`、`HarnessError`、`RegistryConflictError`、`definePlugin`。
+- 值：`API_VERSION`、`createHarness`、`HookBus`、`EventBus`、`Registry`、`Session`、`dispatchCalls`、`collectAssistant`、`foldSessionEvents`、`validateValue`、`truncateResult`、`resolveLimits`、`DEFAULT_LIMITS`、`silentLogger`、`HarnessError`、`RegistryConflictError`、`definePlugin`。
 
 > `definePlugin` 只存在于 `@once/plugin-sdk`；`createTestKernel` / `runPluginConformanceTests` 是 M2-07 计划。
