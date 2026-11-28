@@ -58,6 +58,7 @@ packages/kernel/test/
   dispatch.test.ts      直接调度/白名单/并发上限/preview 失败
 packages/host/test/host.test.ts    装载隔离/发行版/审批/关闭
 apps/cli/test/args.test.ts         参数解析
+plugins/store-jsonl/test/store.test.ts  JSONL 存储、锁、崩溃恢复
 ```
 
 ---
@@ -104,7 +105,7 @@ eventsOfType(events, 'tool.completed');
 1. `packages/kernel/src` 禁止 `node:*`、`@once/*`、越界相对 import、`process`、`require`。
 2. `packages/kernel/package.json` 禁止任何运行时依赖。
 3. 只有 `@once/host` 与 `@once/plugin-sdk` 可以依赖 `@once/kernel`。
-4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、cli ≤ 800。
+4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、cli ≤ 800、每个默认插件 ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
 
 `scripts/check-knowledge.mjs`：
@@ -155,6 +156,18 @@ Windows 重点检查：
 | CLI 参数与闭环 | `args.test.ts`、smoke |
 | 内核零 IO / LOC / 依赖 | `check-kernel.mjs` |
 | 知识库同步 | `check-knowledge.mjs` |
+
+### M1-09 JSONL 存储
+
+| 验收点 | 测试 |
+| --- | --- |
+| append/load/list 往返与 summary | `plugins/store-jsonl/test/store.test.ts` |
+| 单写者拒绝、关闭释放 | 同上 |
+| stale lock 接管 | 同上 |
+| 崩溃半行被忽略 | 同上 |
+| 并发 append 不交错 | 同上 |
+| 插件卸载 flush + 释放锁 | 同上 |
+| store.load → 内核重放恢复 | 同上 |
 
 ### M1-01 platform
 

@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 最小可用发行版：M1-01 platform 完成（双平台 CI 全绿） |
-| 下一阶段 | M1 其余任务（先做 M1-09 JSONL 存储与 M1-10 配置装载） |
+| 当前阶段 | M1 最小可用发行版：M1-09 JSONL 存储完成（本地验证；本次 push 待双平台 CI） |
+| 下一阶段 | M1-10 Host 配置与基础装载 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -63,7 +63,7 @@
 | M1-06 | 默认策略插件 | ⬜ | |
 | M1-07 | 默认提示词插件 | ⬜ | 先改 architecture.md 补 `ContextDraft.cwd` |
 | M1-08 | 上下文预算插件 | ⬜ | |
-| M1-09 | JSONL 存储与恢复 | ⬜ | |
+| M1-09 | JSONL 存储与恢复 | ✅ | `plugins/store-jsonl`：append/load/list、单写者锁、stale 接管、崩溃半行容错、并发串行、store→replay；9 个测试；CI 待本次 push 验证 |
 | M1-10 | Host 配置与基础装载 | ⬜ | |
 | M1-11 | CLI 审批与恢复体验 | ⬜ | |
 | M1-12 | M1 端到端验收 | ⬜ | |
@@ -79,10 +79,11 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 5 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2186/2500、plugin-sdk 5/400、platform 296/500、host 463/2000、cli 290/800；无违规 import；知识库覆盖 5 个包 |
-| `npm test` | ✅ 79 / 79 通过（kernel 53、host 6、cli 4、platform 16） |
+| `npm run check` | ✅ kernel 2186/2500、plugin-sdk 5/400、platform 296/500、host 463/2000、cli 290/800、store 286/800；无违规 import；知识库覆盖 6 个包 |
+| `npm test` | ✅ 88 / 88 通过（kernel 53、host 6、cli 4、platform 16、store 9） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
+| 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
 | GitHub Actions [run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) | ✅ M1-01 双平台 `npm run verify` 通过（macOS 13s、Windows 53s） |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
@@ -133,9 +134,17 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - `encoding.ts`：严格/宽容 UTF-8 解码、编码、`utf8Env`（不修改调用方对象）。
 - 静态门禁扩展到 platform / host / cli 的体量预算。
 
+### M1-09 JSONL 存储（2026-11-29）
+
+- `plugins/store-jsonl`：`SessionStore` 实现（init/append/load/list/close）。
+- 原子锁：临时文件 + 硬链接创建，token + pid；stale 接管用 takeover 边车互斥；关闭只释放自己的锁。
+- 崩溃容错：容忍末尾半行；并发 append 串行；非法 sessionId 拒绝。
+- 插件封装：`ctx.registerStore` + `onDispose(close)`；配置 `root` 或 `ctx.dataDir`。
+- 测试覆盖 store→`harness.replaySession` 恢复。
+
 ### 测试覆盖
 
-kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
+kernel 53 个、host 6 个、cli 4 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
 
 ---
 
@@ -165,7 +174,7 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 ## 5. 已知限制
 
 - M1-01 的 shell / killTree / EOL / 编码已通过双平台 CI；文件与 Shell 工具尚未接入（M1-04 / M1-05），真实任务的平台行为仍待端到端验收。
-- 宿主没有文件配置、JSONL 存储、会话 resume 的落盘入口；`replaySession` 只接受内存事件（M1-09 / M1-10）。
+- JSONL store 已实现，但宿主尚未选择 store、未订阅 durable 事件落盘，CLI 无 `session list/resume`（M1-10 / M1-11）。
 - 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
 - 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
 - 无签名/公证、无自动更新、无钥匙串。
@@ -174,11 +183,10 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M1-09 JSONL 存储与恢复**：单写者锁、stale lock、append/load/list、崩溃修复、resume；接宿主与 CLI `session list/resume`。
-2. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥。
-3. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
-4. **M1-02 / M1-03 真实 Provider**（可与 1–3 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
-5. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+1. **M1-10 Host 配置与装载**：用户/项目配置分层、env 插值、插件解析与 setup 原子提交、审批桥、store 选择与 durable 事件落盘。
+2. **M1-04 / M1-05 文件与 Shell 工具**、**M1-06 默认策略**、**M1-11 CLI 审批与恢复体验**。
+3. **M1-02 / M1-03 真实 Provider**（可与 1–2 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
+4. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
 
 ---
 
@@ -191,6 +199,7 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 | 2026-11-29 | GitHub Actions 升级至 v7 | `progress.md`、`knowledge/testing.md`（无契约变化） |
 | 2026-11-29 | M1-01 platform 实现与测试 | `knowledge/modules/platform.md`、`overview.md`、`testing.md`、`README.md`、`progress.md` |
 | 2026-11-29 | M1-01 双平台 CI 通过 | `progress.md`（知识库契约无变化） |
+| 2026-11-29 | M1-09 JSONL 存储实现与测试 | `knowledge/modules/store-jsonl.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -203,3 +212,4 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 - **2026-11-29**：`actions/checkout` 与 `actions/setup-node` 升级到 v7，双平台 CI 再次通过（`run 46169591939`）。
 - **2026-11-29**：完成 M1-01 platform（shell / killTree / 路径 / EOL / UTF-8），新增 16 个测试；静态门禁覆盖全部包体量预算。
 - **2026-11-29**：M1-01 双平台 CI 通过（[run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051)）。
+- **2026-11-29**：完成 M1-09 JSONL 存储插件（锁 / 崩溃容错 / 恢复），新增 9 个测试。

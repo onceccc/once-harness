@@ -42,6 +42,7 @@
 | [modules/host.md](modules/host.md) | `@once/host` 装配流程、插件装载与失败隔离、配置/日志、M0 内存发行版 | `packages/host` |
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
+| [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
@@ -54,6 +55,7 @@
 - `@once/host` → [modules/host.md](modules/host.md)
 - `@once/platform` → [modules/platform.md](modules/platform.md)
 - `@once/cli` → [modules/cli.md](modules/cli.md)
+- `@once/plugin-store-jsonl` → [modules/store-jsonl.md](modules/store-jsonl.md)
 
 ---
 

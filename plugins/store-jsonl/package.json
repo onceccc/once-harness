@@ -1,0 +1,20 @@
+{
+  "name": "@once/plugin-store-jsonl",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "JSONL 会话存储：append/load/list、单写者锁、stale lock 接管、崩溃容错",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/platform": "0.0.0",
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}
