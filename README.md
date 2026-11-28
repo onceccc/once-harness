@@ -2,13 +2,13 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1-01/04/05/06/07/09/10/11 已完成，CLI 支持配置、默认发行版与会话恢复。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
+**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1 功能已完成（真实模型 API 实跑待密钥）。CLI 支持配置、默认发行版、会话恢复与真实 Provider。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 134 个测试 + CLI 冒烟
+npm run verify                       # typecheck + 门禁 + 157 个测试 + CLI 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
@@ -35,6 +35,9 @@ plugins/tools-fs      文件工具（read/write/edit/glob/grep）
 plugins/tools-shell   Shell 工具
 plugins/policy-default 默认策略
 plugins/prompt-default 默认提示词
+plugins/provider-anthropic Anthropic Provider
+plugins/provider-openai  OpenAI 兼容 Provider
+plugins/context-budget   上下文预算
 apps/cli              once chat / once run
 scripts               测试收集、静态门禁、知识库门禁、冒烟
 ```

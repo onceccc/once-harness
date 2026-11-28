@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 最小可用发行版：M1-07/M1-11 完成（本地验证；本次 push 待双平台 CI） |
-| 下一阶段 | M1-02 / M1-03 真实 Provider 与 M1-08 上下文预算 |
+| 当前阶段 | M1 实现完成；阶段门待真实 API 实跑与本次双平台 CI |
+| 下一阶段 | 关闭 M1 阶段门后进入 M2-01（插件生命周期与 drain） |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -56,17 +56,30 @@
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；[CI run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) 双平台通过 |
-| M1-02 | Anthropic Provider | ⬜ | |
-| M1-03 | OpenAI 兼容 Provider | ⬜ | |
+| M1-02 | Anthropic Provider | ✅ | Messages API SSE、工具/推理增量、usage、错误映射、abort；8 个录制夹具测试；真实 API 实跑待密钥；CI 待本次 push |
+| M1-03 | OpenAI 兼容 Provider | ✅ | Chat Completions SSE、工具调用、本地网关、error/abort；7 个录制夹具测试；真实 API 实跑待密钥；CI 待本次 push |
 | M1-04 | 文件工具插件 | ✅ | read/write/edit/glob/grep；路径词法+realpath 防护、EOL/BOM、diff preview、大小/二进制上限；7 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46171422670) 双平台通过 |
 | M1-05 | Shell 工具插件 | ✅ | 自动 shell、UTF-8、PowerShell 退出码映射、超时/取消终止进程树、cwd 防护、输出上限；7 个真实子进程测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
 | M1-06 | 默认策略插件 | ✅ | 只读放行/写入询问/高危拒绝、ask/allow/deny、按 sessionId 授权；6 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46172719848) 双平台通过 |
-| M1-07 | 默认提示词插件 | ✅ | `ContextDraft.cwd` 契约补充；系统段/cwd/平台/instructions；移除后循环正常；3 个测试；CI 待本次 push 验证 |
-| M1-08 | 上下文预算插件 | ⬜ | |
+| M1-07 | 默认提示词插件 | ✅ | `ContextDraft.cwd` 契约补充；系统段/cwd/平台/instructions；移除后循环正常；3 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46173216343) 双平台通过 |
+| M1-08 | 上下文预算插件 | ✅ | token 估算、阈值压缩视图、用户边界裁剪、工具成对、按 seq 缓存、transient 事件；日志不变；4 个测试；CI 待本次 push |
 | M1-09 | JSONL 存储与恢复 | ✅ | `plugins/store-jsonl`：append/load/list、单写者锁、stale 接管、崩溃半行容错、并发串行、store→replay；9 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46170254963) 双平台通过 |
 | M1-10 | Host 配置与基础装载 | ✅ | 配置分层/信任边界/env 插值、manifest 校验与 ESM 装载、store 选择与 durable 落盘、resume；26 个 host 测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46170868154) 双平台通过 |
-| M1-11 | CLI 审批与恢复体验 | ✅ | 文件配置/`--plugin`/`--no-config`/`--data-dir`/`--session`；默认发行版；session list/resume、历史摘要、resume+task；smoke 4 条；CI 待本次 push 验证 |
-| M1-12 | M1 端到端验收 | ⬜ | |
+| M1-11 | CLI 审批与恢复体验 | ✅ | 文件配置/`--plugin`/`--no-config`/`--data-dir`/`--session`；默认发行版；session list/resume、历史摘要、resume+task；smoke 4 条；[CI run](https://github.com/onceccc/once-harness/actions/runs/46173216343) 双平台通过 |
+| M1-12 | M1 端到端验收 | ✅ | 真实 fs/shell/policy/prompt/store/budget + 脚本化 Provider：读→改→跑测试、审批拒绝、截断 JSONL 半截修复、缺 fs 插件降级、压缩视图与恢复；4 个 e2e 测试；CI 待本次 push |
+
+### M1 退出清单
+
+| 条件 | 状态 | 证据 |
+| --- | --- | --- |
+| 真实模型驱动「读取 → 修改 → 跑测试」 | 🟡 | 真实工具/存储/审批闭环已由脚本化 Provider 驱动通过；Anthropic/OpenAI 协议用录制夹具覆盖；真实 API 实跑需 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` |
+| 写入与命令默认审批；拒绝后模型继续 | ✅ | `e2e.test.ts` 拒绝用例、policy 测试 |
+| 进程被杀后恢复，半截 turn 不失败 | ✅ | e2e 截断 JSONL 模拟崩溃窗口 + 内核半截修复；store 锁/stale 测试 |
+| 长会话触发压缩视图，事件日志不变 | ✅ | context-budget 测试 + e2e |
+| 缺少任意默认插件时退化不崩溃 | ✅ | e2e 缺少 fs 工具；host setup 失败隔离 |
+| macOS 与 Windows CI 全绿 | 🟡 | 本次 push 待验证 |
+
+**阶段结论**：M1 功能、测试与文档已完成；阶段门还差真实模型实跑（需密钥）与本次双平台 CI。按 roadmap 原则，M2 需在门关闭后开始。
 
 ---
 
@@ -78,18 +91,20 @@
 | --- | --- |
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
-| `npm run build` | ✅ 5 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2192/2500、host 1200/2000、cli 471/800、store 286/800、tools-fs 733/800、tools-shell 279/800、policy 85/800、prompt 33/800；platform 296/500；无违规 import；知识库覆盖 10 个包 |
-| `npm test` | ✅ 106 / 106 通过（kernel 51、host 26、cli 5、platform 16、store 9） |
+| `npm run build` | ✅ 13 个 workspace 产物 |
+| `npm run check` | ✅ kernel 2192/2500、host 1200/2000、cli 471/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 377、context-budget 227（均 ≤800）；无违规 import；知识库覆盖 13 个包 |
+| `npm test` | ✅ 157 / 157 通过（kernel 51、host 32、cli 7、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 7、context-budget 4） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
 | GitHub Actions [run 46170254963](https://github.com/onceccc/once-harness/actions/runs/46170254963) | ✅ M1-09 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46170868154](https://github.com/onceccc/once-harness/actions/runs/46170868154) | ✅ M1-10 双平台 `npm run verify` 通过 |
+| GitHub Actions [run 46173216343](https://github.com/onceccc/once-harness/actions/runs/46173216343) | ✅ M1-07/M1-11 双平台 `npm run verify` 通过 |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
 | Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | CLI 冒烟 | ✅ 4 条：闭环、写入放行、session list、session resume 继续对话 |
-| 宿主配置/装载测试 | ✅ 26 / 26：分层/信任、env、semver、manifest、store 落盘/resume、双写者 |
+| 宿主配置/装载测试 | ✅ 32 / 32：分层/信任、env、semver、manifest、store 落盘/resume、双写者、M1 端到端 |
+| Provider / 预算测试 | ✅ 19 / 19：Anthropic/OpenAI 流式协议与错误、压缩阈值/缓存 |
 | GitHub Actions [run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) | ✅ M1-01 双平台 `npm run verify` 通过（macOS 13s、Windows 53s） |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
@@ -188,22 +203,21 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 
 ## 5. 已知限制
 
-- M1-01 的 shell / killTree / EOL / 编码已通过双平台 CI；文件与 Shell 工具尚未接入（M1-04 / M1-05），真实任务的平台行为仍待端到端验收。
-- 宿主已接入 store 与 resume；CLI 尚未开放文件配置/`--plugin`/`session list/resume`（M1-11）。
-- 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入插件配置收紧 schema。
-- 无 npm 安装、lockfile、运行中 reload（M2）。
-- 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
-- 默认发行版与 CLI 恢复体验已接入；Provider 仍是 mock，真实文件/Shell 工具尚未被 Provider 驱动（M1-02/03、M1-12）。
-- 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
+- M1 功能已完整，但**真实模型 API 未实跑**：Anthropic/OpenAI 协议由录制夹具验证，需要密钥才能关闭 M1 阶段门。
+- M1-12 端到端使用脚本化 Provider 驱动真实工具；CLI 默认 model 仍是 mock。
+- 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
+- 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
+- 无 npm 安装/lockfile、运行中 reload/drain、MCP、JSON-RPC、桌面端（M2 / M3）。
+- CLI 无 `serve` / `attach` / `plugin` 命令（M2）。
 - 无签名/公证、无自动更新、无钥匙串。
 
 ---
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M1-02 / M1-03 真实 Provider**：Anthropic / OpenAI 兼容，录制夹具契约测试。
-2. **M1-08 上下文预算**：token 估算、阈值压缩、视图缓存，不改事件日志。
-3. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+1. 用 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` 实跑一次「读取 → 修改 → 跑测试」，关闭 M1 真实模型门。
+2. 确认本次 push 的双平台 CI 全绿，关闭 M1 阶段门。
+3. 门关闭后进入 M2-01（插件生命周期、drain）→ M2-02（热启停/reload）→ M2-03/M2-04/M2-05（协议与 WS）→ M2-06..M2-10。
 
 ---
 
@@ -221,6 +235,7 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M1-04 文件工具实现 | `knowledge/modules/tools-fs.md`、`platform.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M1-05/M1-06 Shell 与默认策略 | `knowledge/modules/tools-shell.md`、`policy-default.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M1-07 提示词与 M1-11 CLI | `knowledge/modules/prompt-default.md`、`cli.md`、`host.md`、`kernel.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M1-02/03 Provider、M1-08 预算、M1-12 端到端 | `knowledge/modules/provider-anthropic.md`、`provider-openai.md`、`context-budget.md`、`overview.md`、`testing.md`、`cli.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -238,3 +253,4 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M1-04 文件工具（read/write/edit/glob/grep），新增 7 个测试；`decodeUtf8` 保留 BOM。
 - **2026-11-29**：完成 M1-05 Shell 工具与 M1-06 默认策略，新增 13 个测试；会话级授权改为按 sessionId 隔离。
 - **2026-11-29**：完成 M1-07 提示词（`ContextDraft.cwd`）与 M1-11 CLI（默认发行版、配置、session list/resume），新增 8 个测试与 4 条 CLI 冒烟。
+- **2026-11-29**：完成 M1-02/03 Provider、M1-08 上下文预算、M1-12 端到端，新增 23 个测试；M1 功能收尾。

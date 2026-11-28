@@ -67,6 +67,10 @@ plugins/tools-fs/test/tools-fs.test.ts    文件工具、路径防护、EOL/BOM�
 plugins/tools-shell/test/tools-shell.test.ts Shell 真实执行、UTF-8、退出码、超时、cwd
 plugins/policy-default/test/policy.test.ts  策略模式、高危命令、会话授权
 plugins/prompt-default/test/prompt.test.ts  系统段、cwd/平台、可移除
+plugins/provider-anthropic/test/anthropic.test.ts  SSE/工具/推理/usage/错误
+plugins/provider-openai/test/openai.test.ts          SSE/工具/请求翻译/本地网关
+plugins/context-budget/test/context-budget.test.ts   阈值/裁剪/缓存/事件日志
+packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/拒绝/崩溃/缺插件
 ```
 
 ---
@@ -177,6 +181,19 @@ Windows 重点检查：
 | durable 落盘、flush、resume、继续对话 | `host-store.test.ts` |
 | 双写者拒绝、store 不一致退化 | 同上 |
 | setup 隔离、审批桥、close 顺序 | `host.test.ts` |
+
+### M1-02 / M1-03 Provider / M1-08 上下文预算 / M1-12 端到端
+
+| 验收点 | 测试 |
+| --- | --- |
+| Anthropic 文本/工具/推理/usage/错误/abort | `plugins/provider-anthropic/test/anthropic.test.ts` |
+| OpenAI 文本/工具/翻译/本地网关/错误/abort | `plugins/provider-openai/test/openai.test.ts` |
+| 阈值压缩、工具成对、缓存、日志不变 | `plugins/context-budget/test/context-budget.test.ts` |
+| 真实文件工具读→改→Shell 跑测试 | `packages/host/test/e2e.test.ts` |
+| 审批拒绝后继续 | 同上 |
+| 截断 JSONL 后的半截 turn 修复 | 同上 |
+| 缺少工具插件降级不崩溃 | 同上 |
+| 压缩视图 + JSONL 恢复 | 同上 |
 
 ### M1-07 默认提示词 / M1-11 CLI
 

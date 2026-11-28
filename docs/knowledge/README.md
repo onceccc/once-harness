@@ -47,6 +47,9 @@
 | [modules/tools-shell.md](modules/tools-shell.md) | Shell 工具：探测、UTF-8、退出码、超时与进程树终止 | `plugins/tools-shell` |
 | [modules/policy-default.md](modules/policy-default.md) | 默认策略：ask/allow/deny、高危拒绝、按会话授权 | `plugins/policy-default` |
 | [modules/prompt-default.md](modules/prompt-default.md) | 默认提示词：系统段、工作目录、平台、可移除性 | `plugins/prompt-default` |
+| [modules/provider-anthropic.md](modules/provider-anthropic.md) | Anthropic Provider：SSE、工具/推理增量、usage、错误与 abort | `plugins/provider-anthropic` |
+| [modules/provider-openai.md](modules/provider-openai.md) | OpenAI 兼容 Provider：SSE chunk、工具调用、本地网关 | `plugins/provider-openai` |
+| [modules/context-budget.md](modules/context-budget.md) | 上下文预算：估算、裁剪点、摘要视图、按 seq 缓存 | `plugins/context-budget` |
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
@@ -64,6 +67,9 @@
 - `@once/plugin-tools-shell` → [modules/tools-shell.md](modules/tools-shell.md)
 - `@once/plugin-policy-default` → [modules/policy-default.md](modules/policy-default.md)
 - `@once/plugin-prompt-default` → [modules/prompt-default.md](modules/prompt-default.md)
+- `@once/plugin-provider-anthropic` → [modules/provider-anthropic.md](modules/provider-anthropic.md)
+- `@once/plugin-provider-openai` → [modules/provider-openai.md](modules/provider-openai.md)
+- `@once/plugin-context-budget` → [modules/context-budget.md](modules/context-budget.md)
 
 ---
 

@@ -161,10 +161,13 @@ M2 将补上运行中 enable/disable/reload/drain，内核机制不变。插件�
 - **M1-06**：`@once/plugin-policy-default` —— 只读放行、写入询问、高危拒绝、按会话授权。
 - **M1-07**：`@once/plugin-prompt-default` —— 系统段、cwd、平台；`ContextDraft.cwd` 契约补充。
 - **M1-11**：CLI 配置加载、默认发行版、`--plugin`、`session list/resume`、diff 审批与恢复历史展示。
+- **M1-02 / M1-03**：Anthropic 与 OpenAI 兼容 Provider（SSE、工具/推理增量、usage、abort）。
+- **M1-08**：上下文预算（提取式压缩视图、按 seq 缓存、日志不变）。
+- **M1-12**：端到端验收（真实工具读改测、拒绝、崩溃修复、压缩、缺插件降级）。
 
 尚未实现（不要当成可用能力）：
 
-- 真实模型 Provider、上下文预算与端到端验收（M1 其余任务）；运行中热插拔与协议（M2）。
+- M1 功能已完整；真实 API 实跑需要密钥。运行中热插拔、MCP、JSON-RPC 与 SDK 一致性测试属于 M2。
 - 运行时热插拔、MCP、JSON-RPC 协议、SDK 一致性测试（M2）。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。

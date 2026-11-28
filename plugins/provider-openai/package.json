@@ -1,0 +1,25 @@
+{
+  "name": "@once/plugin-provider-openai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenAI 兼容 Provider：流式文本/推理/工具增量、usage、abort，支持本地网关",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

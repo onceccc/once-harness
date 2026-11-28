@@ -9,8 +9,11 @@
   },
   "dependencies": {
     "@once/host": "0.0.0",
+    "@once/plugin-context-budget": "0.0.0",
     "@once/plugin-policy-default": "0.0.0",
     "@once/plugin-prompt-default": "0.0.0",
+    "@once/plugin-provider-anthropic": "0.0.0",
+    "@once/plugin-provider-openai": "0.0.0",
     "@once/plugin-store-jsonl": "0.0.0",
     "@once/plugin-tools-fs": "0.0.0",
     "@once/plugin-tools-shell": "0.0.0"

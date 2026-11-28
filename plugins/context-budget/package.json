@@ -1,0 +1,25 @@
+{
+  "name": "@once/plugin-context-budget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "上下文预算：token 估算、阈值压缩视图、按 seq 缓存；不改写事件日志",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

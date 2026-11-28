@@ -43,10 +43,13 @@ CLI 通过 `HostOptions.defaults` 提供内置默认层（低于用户配置）�
 {
   model: 'mock/scripted',
   plugins: [
+    '@once/plugin-provider-anthropic',
+    '@once/plugin-provider-openai',
     '@once/plugin-prompt-default',
     '@once/plugin-tools-fs',
     '@once/plugin-tools-shell',
     '@once/plugin-policy-default',
+    '@once/plugin-context-budget',
     '@once/plugin-store-jsonl',
   ],
   store: '@once/plugin-store-jsonl',
@@ -120,8 +123,8 @@ sess-1          2026-11-29T...Z             mock/scripted      /work
 
 ## 7. M1 限制
 
-- Provider 仍是脚本化 mock；无法真正编码。真实 Provider 在 M1-02 / M1-03。
-- 默认插件里的文件/Shell 工具已装载，但 mock Provider 只调用 `echo` / `demo_write`；真实工具驱动在 M1-12 端到端。
+- 默认 model 仍是 `mock/scripted`；Anthropic/OpenAI Provider 已随默认发行版装载，配置密钥后用 `--model anthropic/<id>` 或 `openai/<id>` 即可切换。
+- mock Provider 只调用 `echo` / `demo_write`；真实工具驱动由 M1-12 端到端测试（脚本化 Provider）覆盖，真实模型实跑待密钥。
 - `serve` / `attach` / `json-rpc` / `plugin` 管理命令属于 M2。
 - 不支持在 chat 中切换 model/插件；修改配置后需重启（M2 reload）。
 - 桌面客户端不复用本 CLI 渲染器（M3）。

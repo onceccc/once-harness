@@ -26,6 +26,8 @@ const VERSION = '0.0.0 (M1)';
 const POLICY_PLUGIN = '@once/plugin-policy-default';
 const STORE_PLUGIN = '@once/plugin-store-jsonl';
 const DEFAULT_PLUGINS = [
+  '@once/plugin-provider-anthropic',
+  '@once/plugin-provider-openai',
   '@once/plugin-prompt-default',
   '@once/plugin-tools-fs',
   '@once/plugin-tools-shell',
