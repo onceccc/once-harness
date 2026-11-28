@@ -2,7 +2,7 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭，M1-01 platform（shell / killTree / 路径 / EOL / UTF-8）完成。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
+**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭，M1-01 platform（shell / killTree / 路径 / EOL / UTF-8）完成并通过双平台 CI。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
 
 ## 快速开始
 

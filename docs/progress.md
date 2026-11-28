@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 最小可用发行版：M1-01 platform 已完成（本地验证；本次 push 待双平台 CI） |
+| 当前阶段 | M1 最小可用发行版：M1-01 platform 完成（双平台 CI 全绿） |
 | 下一阶段 | M1 其余任务（先做 M1-09 JSONL 存储与 M1-10 配置装载） |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -55,7 +55,7 @@
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
-| M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；双平台 CI 待本次 push 验证 |
+| M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；[CI run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) 双平台通过 |
 | M1-02 | Anthropic Provider | ⬜ | |
 | M1-03 | OpenAI 兼容 Provider | ⬜ | |
 | M1-04 | 文件工具插件 | ⬜ | |
@@ -83,6 +83,7 @@
 | `npm test` | ✅ 79 / 79 通过（kernel 53、host 6、cli 4、platform 16） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
+| GitHub Actions [run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) | ✅ M1-01 双平台 `npm run verify` 通过（macOS 13s、Windows 53s） |
 | `npm run verify` | ✅ 上述串联 |
 | GitHub Actions [run 46169242363](https://github.com/onceccc/once-harness/actions/runs/46169242363) | ✅ macOS 11s、Windows 32s，两个 job 均通过 |
 | GitHub Actions [run 46169591939](https://github.com/onceccc/once-harness/actions/runs/46169591939) | ✅ actions 升级至 v7 后，macOS 10s、Windows 通过，弃用提示消失 |
@@ -163,7 +164,7 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 
 ## 5. 已知限制
 
-- M1-01 的 shell / killTree / EOL / 编码已在本地验证；文件与 Shell 工具尚未接入（M1-04 / M1-05），真实任务的平台行为仍待双平台验收。
+- M1-01 的 shell / killTree / EOL / 编码已通过双平台 CI；文件与 Shell 工具尚未接入（M1-04 / M1-05），真实任务的平台行为仍待端到端验收。
 - 宿主没有文件配置、JSONL 存储、会话 resume 的落盘入口；`replaySession` 只接受内存事件（M1-09 / M1-10）。
 - 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
 - 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
@@ -189,6 +190,7 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 | 2026-11-29 | M0 双平台 CI 通过，阶段门关闭 | `progress.md`、根 `README.md`（知识库契约无变化） |
 | 2026-11-29 | GitHub Actions 升级至 v7 | `progress.md`、`knowledge/testing.md`（无契约变化） |
 | 2026-11-29 | M1-01 platform 实现与测试 | `knowledge/modules/platform.md`、`overview.md`、`testing.md`、`README.md`、`progress.md` |
+| 2026-11-29 | M1-01 双平台 CI 通过 | `progress.md`（知识库契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -200,3 +202,4 @@ kernel 53 个、host 6 个、cli 4 个、platform 16 个，覆盖：闭环、工
 - **2026-11-29**：首次双平台 CI 通过（`run 46169242363`），M0 阶段门关闭。
 - **2026-11-29**：`actions/checkout` 与 `actions/setup-node` 升级到 v7，双平台 CI 再次通过（`run 46169591939`）。
 - **2026-11-29**：完成 M1-01 platform（shell / killTree / 路径 / EOL / UTF-8），新增 16 个测试；静态门禁覆盖全部包体量预算。
+- **2026-11-29**：M1-01 双平台 CI 通过（[run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051)）。
