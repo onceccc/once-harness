@@ -40,6 +40,11 @@ const cases = [
     args: ['session', 'resume', 'smoke-echo', 'hello again', ...common],
     expect: ['恢复会话 smoke-echo', '⚙ echo', 'hello again'],
   },
+  {
+    name: 'plugin list',
+    args: ['plugin', 'list', '--no-config', '--data-dir', dataDir],
+    expect: ['@once/plugin-tools-fs', '@once/plugin-store-jsonl', 'active', 'builtin'],
+  },
 ];
 
 let failed = 0;

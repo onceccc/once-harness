@@ -18,7 +18,13 @@ export type CliCommand =
   | ({ kind: 'session-list' } & CommonOptions)
   | ({ kind: 'session-resume'; resumeId: string; task?: string } & CommonOptions)
   | ({ kind: 'serve'; port?: number } & CommonOptions)
-  | ({ kind: 'attach'; url: string; token?: string } & CommonOptions);
+  | ({ kind: 'attach'; url: string; token?: string } & CommonOptions)
+  | ({
+      kind: 'plugin';
+      action: 'list' | 'add' | 'remove' | 'enable' | 'disable' | 'reload';
+      target?: string;
+      force: boolean;
+    } & CommonOptions);
 
 export class UsageError extends Error {}
 
@@ -27,6 +33,7 @@ export function parseArgs(argv: readonly string[]): CliCommand {
   const options: CommonOptions = { yes: false, noConfig: false, plugins: [] };
   let port: number | undefined;
   let token: string | undefined;
+  let force = false;
 
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -39,6 +46,10 @@ export function parseArgs(argv: readonly string[]): CliCommand {
     }
     if (arg === '--no-config') {
       options.noConfig = true;
+      continue;
+    }
+    if (arg === '--force') {
+      force = true;
       continue;
     }
     if (arg.startsWith('--model=')) {
@@ -129,6 +140,29 @@ export function parseArgs(argv: readonly string[]): CliCommand {
       ...options,
     };
   }
+  if (command === 'plugin') {
+    const action = positionals[1];
+    if (
+      action !== 'list' &&
+      action !== 'add' &&
+      action !== 'remove' &&
+      action !== 'enable' &&
+      action !== 'disable' &&
+      action !== 'reload'
+    ) {
+      throw new UsageError('plugin 子命令只能是 list / add / remove / enable / disable / reload');
+    }
+    if (port !== undefined) throw new UsageError('--port 仅用于 once serve');
+    if (token !== undefined) throw new UsageError('--token 仅用于 once attach');
+    const target = positionals[2];
+    if (action === 'list') {
+      if (positionals.length > 2) throw new UsageError('plugin list 不接受位置参数');
+      return { kind: 'plugin', action, force, ...options };
+    }
+    if (!target) throw new UsageError(`plugin ${action} 需要一个插件 id 或 npm 包说明符`);
+    if (positionals.length > 3) throw new UsageError(`plugin ${action} 只接受一个目标`);
+    return { kind: 'plugin', action, target, force, ...options };
+  }
   if (command === 'session') {
     const sub = positionals[1];
     if (sub === 'list') {
@@ -181,6 +215,7 @@ export const HELP_TEXT = `once-harness CLI（M2）
   once session resume <id> ["<task>"] [options]
   once serve [--port <n>] [options]
   once attach <url> [--token <token>] [options]
+  once plugin list|add <spec>|remove <id>|enable <id>|disable <id>|reload <id> [--force]
 
 选项:
   --yes                非交互模式：默认策略切到 allow（内核无旁路，高危仍拒绝）
@@ -191,6 +226,7 @@ export const HELP_TEXT = `once-harness CLI（M2）
   --plugin <path>      额外装载本地插件（可重复）
   --port <n>           serve 监听端口，0 表示随机（默认）
   --token <token>      attach 使用的握手 token；缺省读取 host.json
+  --force              plugin disable/reload 时强制中止活跃 turn
   --no-config          不读取 ~/.once/config.json 与 .once/config.json
   -h, --help           显示帮助
   -v, --version        显示版本

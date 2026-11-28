@@ -18,6 +18,8 @@ import {
   createWsServer,
   defaultEndpointPath,
   readHostEndpoint,
+  type PluginListResult,
+  type PluginStatus,
   type WsServer,
 } from '@once/protocol';
 import {
@@ -103,8 +105,8 @@ async function main(): Promise<void> {
   });
 
   try {
-    // attach 只作为协议客户端，不能启动内嵌宿主（会争抢同一数据目录的写锁）。
-    if (command.kind !== 'attach') {
+    // attach 只作为协议客户端；plugin 优先复用运行中的宿主，必要时才嵌入式启动。
+    if (command.kind !== 'attach' && command.kind !== 'plugin') {
       host = await createCliHost(command, prompter, renderer.onEvent);
     }
     const embedded = (): Host => {
@@ -196,6 +198,10 @@ async function main(): Promise<void> {
         });
         process.stdout.write('已连接；Ctrl+C 退出\n');
         await new Promise<void>(() => undefined);
+        break;
+      }
+      case 'plugin': {
+        await runPluginCommand(command, prompter, renderer.onEvent);
         break;
       }
     }
@@ -293,9 +299,152 @@ function oneLine(text: string, max: number): string {
   return flat.length <= max ? flat : `${flat.slice(0, max)}…`;
 }
 
+type PluginCommand = Extract<CliCommand, { kind: 'plugin' }>;
+
+async function runPluginCommand(
+  command: PluginCommand,
+  prompter: Prompter,
+  onEvent: Parameters<typeof createHost>[0]['onEvent'],
+): Promise<void> {
+  const endpoint = await readHostEndpoint(defaultEndpointPath(dataDirFor(command))).catch(
+    () => undefined,
+  );
+  if (endpoint) {
+    try {
+      const client = await ProtocolClient.connect(endpoint.url, {
+        token: endpoint.token,
+        client: { name: 'once-cli', version: VERSION, capabilities: ['admin'] },
+      });
+      try {
+        await runPluginRemote(client, command);
+      } finally {
+        await client.close();
+      }
+      return;
+    } catch {
+      // 运行中的宿主不可用时退回一次性嵌入式宿主。
+    }
+  }
+
+  const embedded = await createCliHost(command, prompter, onEvent);
+  try {
+    await runPluginLocal(embedded, command);
+  } finally {
+    await embedded.close();
+  }
+}
+
+async function runPluginRemote(client: ProtocolClient, command: PluginCommand): Promise<void> {
+  switch (command.action) {
+    case 'list': {
+      const result = await client.request<PluginListResult>('plugin.list', {});
+      printPlugins(result.plugins);
+      return;
+    }
+    case 'add': {
+      const result = await client.request<{ id: string; version: string; state: string }>(
+        'plugin.install',
+        { spec: requireTarget(command) },
+      );
+      process.stdout.write(`已安装 ${result.id}@${result.version}（${result.state}）\n`);
+      return;
+    }
+    case 'remove': {
+      const target = requireTarget(command);
+      await client.request('plugin.remove', { id: target });
+      process.stdout.write(`已删除 ${target}\n`);
+      return;
+    }
+    case 'enable':
+    case 'disable':
+    case 'reload': {
+      const result = await client.request<{ plugin: PluginStatus }>(
+        `plugin.${command.action}`,
+        { id: requireTarget(command), ...(command.force ? { force: true } : {}) },
+      );
+      printPlugins([result.plugin]);
+      return;
+    }
+  }
+}
+
+async function runPluginLocal(host: Host, command: PluginCommand): Promise<void> {
+  switch (command.action) {
+    case 'list':
+      printPlugins(
+        host.pluginStates().map((state) => ({
+          ...state,
+          builtin: host.isBuiltinPlugin(state.id),
+        })),
+      );
+      return;
+    case 'add': {
+      const result = await host.installPlugin(requireTarget(command));
+      process.stdout.write(`已安装 ${result.id}@${result.version}（${result.state.state}）\n`);
+      return;
+    }
+    case 'remove': {
+      const target = requireTarget(command);
+      await host.removePlugin(target);
+      process.stdout.write(`已删除 ${target}\n`);
+      return;
+    }
+    case 'enable': {
+      const target = requireTarget(command);
+      printPlugins([{ ...(await host.enablePlugin(target)), builtin: host.isBuiltinPlugin(target) }]);
+      return;
+    }
+    case 'disable': {
+      const target = requireTarget(command);
+      printPlugins([
+        {
+          ...(await host.disablePlugin(target, command.force ? { force: true } : {})),
+          builtin: host.isBuiltinPlugin(target),
+        },
+      ]);
+      return;
+    }
+    case 'reload': {
+      const target = requireTarget(command);
+      printPlugins([
+        {
+          ...(await host.reloadPlugin(target, { force: command.force })),
+          builtin: host.isBuiltinPlugin(target),
+        },
+      ]);
+      return;
+    }
+  }
+}
+
+function requireTarget(command: PluginCommand): string {
+  if (!command.target) throw new UsageError(`plugin ${command.action} 需要目标`);
+  return command.target;
+}
+
+function printPlugins(
+  plugins: ReadonlyArray<Pick<PluginStatus, 'id' | 'state' | 'lastError' | 'builtin'>>,
+): void {
+  if (plugins.length === 0) {
+    process.stdout.write('没有插件\n');
+    return;
+  }
+  for (const plugin of plugins) {
+    process.stdout.write(
+      `${plugin.state}\t${plugin.id}${plugin.builtin ? '\tbuiltin' : ''}` +
+        `${plugin.lastError ? `\t${plugin.lastError}` : ''}\n`,
+    );
+  }
+}
+
+function dataDirFor(command: { dataDir?: string }): string {
+  return command.dataDir ?? join(homedir(), '.once');
+}
+
 async function endpointToken(command: { dataDir?: string }): Promise<string | undefined> {
-  const dataDir = command.dataDir ?? join(homedir(), '.once');
-  const endpoint = await readHostEndpoint(defaultEndpointPath(dataDir)).catch(() => undefined);
+  const endpoint = await readHostEndpoint(defaultEndpointPath(dataDirFor(command))).catch(
+    () => undefined,
+  );
   return endpoint?.token;
 }
 
@@ -313,11 +462,7 @@ function printAttached(result: import('@once/protocol').InitializeResult | undef
       );
     }
   }
-  process.stdout.write(
-    `能力：${result.capabilities.tools.length} 工具 / ` +
-      `${result.capabilities.providers.length} Provider / ` +
-      `${result.capabilities.commands.length} 命令\n`,
-  );
+  process.stdout.write(`能力：${result.capabilities.tools.length} 工具 / ${result.capabilities.providers.length} Provider / ${result.capabilities.commands.length} 命令\n`);
 }
 
 function exitCodeFor(reason: string): number {
