@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2 阶段门已关闭（M2-01..M2-10 双平台 CI）；下一步 M3-01 |
+| 当前阶段 | M2 阶段门已关闭（tag `v0.2.0`，M2-01..M2-10 双平台 CI）；下一步 M3-01 |
 | 下一阶段 | M3-01 Electron 薄壳与宿主监管 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -458,3 +458,4 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：M2-09 双平台 CI 通过（[run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030)），状态转为 ✅。
 - **2026-11-29**：完成 M2-10 验收套件（§14 十条）与官方插件一致性测试，新增 11 个测试；本地 226 个测试全绿。
 - **2026-11-29**：M2-10 双平台 CI 通过（[run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274)）；M2 阶段门关闭，插件 API 与协议冻结，进入 M3。
+- **2026-11-29**：创建并推送阶段 tag `v0.2.0`。
