@@ -71,6 +71,7 @@ plugins/prompt-default/test/prompt.test.ts  系统段、cwd/平台、可移除
 plugins/provider-anthropic/test/anthropic.test.ts  SSE/工具/推理/usage/错误
 plugins/provider-openai/test/openai.test.ts          SSE/工具/请求翻译/本地网关
 plugins/context-budget/test/context-budget.test.ts   阈值/裁剪/缓存/事件日志
+plugins/mcp-bridge/test/mcp.test.ts                 M2-08 MCP 发现/调用/注解/进程清理
 packages/host/test/e2e.test.ts                      M1 端到端：读写跑测/拒绝/崩溃/缺插件
 packages/host/test/lifecycle.test.ts                M2-01 drain/超时/迟到注册/store force/plugins.changed
 packages/host/test/hotplug.test.ts                  M2-02 enable/disable/reload/ESM 刷新/活跃 turn/setConfig
@@ -193,6 +194,17 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-08 MCP Bridge
+
+| 验收点 | 测试 |
+| --- | --- |
+| initialize / tools.list / tools.call 闭环 | `plugins/mcp-bridge/test/mcp.test.ts` |
+| readonly/destructive 注解与 risk 映射 | 同上 |
+| 文本、图片、resource、isError 结果映射 | 同上 |
+| 卸载关闭 stdin + killTree，子进程退出 | 同上 |
+| reload 重新 spawn，旧 pid 退出 | 同上 |
+| 缺少 command setup 失败 | 同上 |
 
 ### M2-07 Plugin SDK 与一致性测试
 
