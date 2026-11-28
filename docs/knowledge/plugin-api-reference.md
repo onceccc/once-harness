@@ -511,6 +511,7 @@ type ApprovalHandler = (
 `@once/kernel` 与 `@once/plugin-sdk` 当前导出（节选）：
 
 - 类型与接口：`ContentBlock`、`Message`、`SessionView`、`Usage`、`TurnEndReason`、`HarnessEvent`、`StoredEvent`、`PluginStateName`、`Decision`、`ApprovalResponse`、`ContextDraft`、`HookMap`、`Tool`、`ToolSpec`、`ToolContext`、`ToolResult`、`ToolPreview`、`Provider`、`ProviderEvent`、`ChatRequest`、`ModelInfo`、`Command`、`SessionStore`、`Plugin`、`PluginContext`、`PluginManifest`、`PluginOperations`、`PluginOperation`、`PluginBusySnapshot`、`Limits`、`Logger`。
-- 值：`API_VERSION`、`createHarness`、`HookBus`、`EventBus`、`Registry`、`Session`、`dispatchCalls`、`collectAssistant`、`foldSessionEvents`、`validateValue`、`truncateResult`、`resolveLimits`、`DEFAULT_LIMITS`、`silentLogger`、`HarnessError`、`RegistryConflictError`、`definePlugin`。
+- 值：`API_VERSION`、`createHarness`、`HookBus`、`EventBus`、`Registry`、`Session`、`dispatchCalls`、`collectAssistant`、`foldSessionEvents`、`validateValue`、`truncateResult`、`resolveLimits`、`DEFAULT_LIMITS`、`silentLogger`、`HarnessError`、`RegistryConflictError`、`definePlugin`、`createTestKernel`、`createEchoProvider`、`runPluginConformanceTests`。
+- SDK 测试类型：`TestKernelOptions`、`TestKernel`、`ConformanceOptions`、`ConformanceCaseResult`、`ConformanceReport`。
 
-> `definePlugin` 只存在于 `@once/plugin-sdk`；`createTestKernel` / `runPluginConformanceTests` 是 M2-07 计划。
+> `definePlugin`、`createTestKernel`、`runPluginConformanceTests` 只存在于 `@once/plugin-sdk`（M2-07 已实现）。

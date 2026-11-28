@@ -2,13 +2,13 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M2（运行时插件系统）进行中** — M0、M1 阶段门均已关闭：真实 DeepSeek 模型闭环与双平台 CI 通过。M2-01~M2-06 已通过双平台 CI，包含插件安装/删除与配置更新。CLI 支持配置、默认发行版、会话恢复、真实 Provider 与 `serve`/`attach`；CLI 插件命令、MCP 与桌面端尚未实现。
+**当前状态：M2（运行时插件系统）进行中** — M0、M1 阶段门均已关闭：真实 DeepSeek 模型闭环与双平台 CI 通过。M2-01~M2-07 已通过双平台 CI，包含 SDK 测试工具与一致性测试。CLI 支持配置、默认发行版、会话恢复、真实 Provider 与 `serve`/`attach`；CLI 插件命令、MCP 与桌面端尚未实现。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 203 个测试 + CLI 冒烟
+npm run verify                       # typecheck + 门禁 + 209 个测试 + CLI 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes

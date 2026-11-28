@@ -78,6 +78,7 @@ packages/host/test/install.test.ts                  M2-06 npm 安装/删除/lock
 packages/protocol/test/protocol.test.ts              M2-03 initialize/admin/plugin.*/通知/错误码
 packages/protocol/test/transport.test.ts             M2-04 WS/token/Origin/endpoint/单写者/通知/审批
 packages/protocol/test/sessions.test.ts              M2-05 会话订阅/turn/审批路由/快照
+packages/plugin-sdk/test/sdk.test.ts                 M2-07 createTestKernel/一致性测试
 ```
 
 ---
@@ -192,6 +193,15 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-07 Plugin SDK 与一致性测试
+
+| 验收点 | 测试 |
+| --- | --- |
+| `createTestKernel` 默认 Provider、工具/钩子注入、loadPlugin | `packages/plugin-sdk/test/sdk.test.ts` |
+| 一致性测试全通过（清单/setup/钩子取消/dispose/卸载/冲突） | 同上 |
+| setup 冲突报告失败 | 同上 |
+| 清单 apiVersion 不兼容报告失败 | 同上 |
 
 ### M2-06 配置信任与安装边界
 
