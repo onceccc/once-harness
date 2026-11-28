@@ -1,6 +1,6 @@
 # 运行与排障
 
-适用于当前 M0 演示发行版。真实 Provider、文件工具、持久化与会话恢复在 M1 之后才有。
+适用于 M1 + M2 当前实现：默认发行版、真实 Provider、文件/Shell 工具、JSONL 恢复、插件热启停与 WS 守护进程。
 
 ---
 
@@ -46,7 +46,26 @@ node apps/cli/dist/main.js --help
 
 ---
 
-## 3. 审批
+## 3. 守护进程与 attach
+
+```bash
+node apps/cli/dist/main.js serve --data-dir /tmp/once-demo
+# once serve listening on ws://127.0.0.1:52712
+# token: <随机 token>
+# endpoint: /tmp/once-demo/run/host.json
+
+node apps/cli/dist/main.js attach ws://127.0.0.1:52712 \
+  --token <随机 token> --data-dir /tmp/once-demo
+```
+
+- endpoint 文件权限 0600；同一数据目录已有存活宿主时第二个 `serve` 会报 `数据目录已被 pid ... 占用`。
+- 缺省 `--token` 时 attach 读取 `<data-dir>/run/host.json`。
+- attach 当前完成 initialize、打印插件/能力快照并跟踪 `plugins.changed`；提交会话与审批在 M2-05。
+- 退出 `serve` 后 endpoint 会被删除；若进程崩溃遗留文件，下一次启动会检测 pid 是否存活并自动接管。
+
+---
+
+## 4. 审批
 
 不加 `--yes` 时，`demo_write` 会询问：
 
@@ -63,7 +82,7 @@ node apps/cli/dist/main.js --help
 
 ---
 
-## 4. 退出码
+## 5. 退出码
 
 | 码 | 含义 |
 | ---: | --- |
@@ -74,7 +93,7 @@ node apps/cli/dist/main.js --help
 
 ---
 
-## 5. 常见问题
+## 6. 常见问题
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -91,7 +110,7 @@ node apps/cli/dist/main.js --help
 
 ---
 
-## 6. 调试
+## 7. 调试
 
 - `ONCE_DEBUG=1`：宿主输出 debug 日志（stderr）。
 - 日志位置：CLI 下 stdout 是事件渲染，stderr 是日志；不要把日志写进 stdout。
@@ -113,7 +132,7 @@ console.log(events.map((event) => event.type));
 
 ---
 
-## 7. 清理与重置
+## 8. 清理与重置
 
 - `dist/` 可安全删除；`npm run build` 重建。
 - `node_modules/` 可删除；`npm ci` 重建（需要 `package-lock.json`）。
@@ -122,7 +141,7 @@ console.log(events.map((event) => event.type));
 
 ---
 
-## 8. 真实模型验收（M1）
+## 9. 真实模型验收（M1）
 
 需要外部 API 与费用，默认不进入 CI：
 
@@ -149,12 +168,13 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - DeepSeek 使用 OpenAI 兼容 Provider：默认 `openai/deepseek-chat`，baseUrl `https://api.deepseek.com`，并关闭 `stream_options` 以兼容网关。
 - 无密钥时脚本以退出码 2 提前终止，不会发起请求。
 
-## 9. M0/M1 能力提醒
+## 10. M1/M2 能力提醒
 
-- 没有会话恢复：进程退出后无法 `resume`。
+- 会话恢复需要启用 `plugin-store-jsonl`；`--no-config` 且未启用 store 时只能内存会话。
 - 默认模型仍是 `mock/scripted`；真实 Provider 需要配置密钥与 `--model`。
-- 没有文件/Shell 工具：`demo_write` 不落盘。
-- 没有插件安装/热插拔：`once plugin ...` 不存在。
+- 文件/Shell 工具已可用；`demo_write` 仍是不落盘的演示工具。
+- 宿主已支持 drain / enable / disable / reload，并已暴露 JSON-RPC；CLI 的 `once plugin ...` 命令在 M2-09。
+- WS 传输已可用；会话订阅、远程提交与审批路由在 M2-05。
 - 没有桌面端与安装包。
 
 规划见 [roadmap.md](../roadmap.md)；当前状态见 [progress.md](../progress.md)。

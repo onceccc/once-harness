@@ -95,7 +95,7 @@
 | `packages/kernel` | ≤ 2500 行 | 零运行时依赖，禁止 `node:*` |
 | `packages/plugin-sdk` | ≤ 400 行 | 只 re-export 内核契约与测试工具 |
 | `packages/host` | ≤ 2000 行 | 最多 1 个第三方依赖（`ws`） |
-| `packages/protocol` | ≤ 800 行 | 只依赖 `@once/host`；不得被 host / kernel import |
+| `packages/protocol` | ≤ 1400 行 | 只依赖 `@once/host` 与 `ws`；不得被 host / kernel import |
 | `packages/platform` | ≤ 500 行 | 只用 `node:*` |
 | 每个默认插件 | 200–800 行 | 按需，但默认插件优先纯 JS |
 | `apps/cli` | ≤ 800 行 | 只用 `node:*` |

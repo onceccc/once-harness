@@ -11,9 +11,13 @@
     }
   },
   "dependencies": {
-    "@once/host": "0.0.0"
+    "@once/host": "0.0.0",
+    "ws": "^8.23.1"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

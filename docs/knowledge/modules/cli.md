@@ -4,8 +4,8 @@ CLI 是宿主入口与协议客户端：加载配置、装配默认发行版、�
 
 - 源码：`apps/cli/src`
 - 入口：`dist/main.js`（`once` bin）
-- 体量预算：≤ 800 行（当前 471 行）
-- 状态：**M1-11 已实现**；`serve` / `attach` / `plugin` 命令属于 M2
+- 体量预算：≤ 800 行（当前 625 行）
+- 状态：**M1-11 + M2-04 已实现**；`serve` / `attach` 已可用，`plugin` 命令属于 M2-09
 
 ---
 
@@ -16,6 +16,8 @@ once chat [options]
 once run "<task>" [options]
 once session list [options]
 once session resume <id> ["<task>"] [options]
+once serve [--port <n>] [options]
+once attach <url> [--token <token>] [options]
 once --help | -h
 once --version | -v
 ```
@@ -28,10 +30,20 @@ once --version | -v
 | `--data-dir <path>` | 数据目录，默认 `~/.once` |
 | `--session <id>` | 新建会话使用指定 id（便于脚本化） |
 | `--plugin <path>` | 额外本地插件，可重复；参与 manifest 校验 |
+| `--port <n>` | 仅 `serve`：监听端口，0（默认）表示随机 |
+| `--token <token>` | 仅 `attach`：握手 token；缺省读取数据目录的 `run/host.json` |
 | `--no-config` | 不读取 `~/.once/config.json` 与 `<cwd>/.once/config.json` |
 | `--model=value` 等 | 等号形式等价 |
 
 `run` 的多个位置参数合并为任务文本；`session resume` 的第三个及之后参数合并为可选任务文本。
+
+### serve / attach（M2-04）
+
+- `once serve` 启动内嵌宿主 + WS 守护进程，监听 `127.0.0.1`（默认随机端口），写入 `<data-dir>/run/host.json`，并输出 URL、token、endpoint。
+- `once attach <url>` **不启动内嵌宿主**，只作为协议客户端连接；token 可显式传入，否则读取 `host.json`。
+- attach 完成 `initialize`（admin 能力）后打印服务端/插件/能力快照，并持续打印 `plugins.changed`；Ctrl+C 退出。
+- 同一数据目录已有存活宿主时，`serve` 因 endpoint 锁或 store 写锁拒绝启动。
+- 会话提交、订阅与审批路由在 M2-05；当前 attach 只覆盖 initialize 与插件管理。
 
 ---
 
@@ -76,8 +88,9 @@ parseArgs
 
 - 配置默认启用：用户 `~/.once/config.json` < 项目 `.once/config.json` < CLI 覆盖。
 - `--no-config` 用于脚本/冒烟与隔离环境。
-- `SIGINT`：有活跃 turn → cancel；空闲 → 关闭宿主，退出码 130。
+- `SIGINT`：`serve` → 停止监听；有活跃 turn → cancel；空闲 → 关闭宿主/连接，退出码 130。
 - 每次退出都 `host.close()`：先 flush 事件，再卸载插件（store 释放锁）。
+- `serve` 退出顺序：关闭 WS 服务并删除自己的 endpoint → 关闭宿主；`attach` 退出只关闭客户端连接。
 
 ---
 

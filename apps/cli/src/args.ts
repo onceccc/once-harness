@@ -1,4 +1,4 @@
-/** CLI 参数解析：chat/run/session list/resume。插件包管理与协议命令在 M2 加入。 */
+/** CLI 参数解析：chat/run/session/serve/attach。插件包管理命令在 M2-09 加入。 */
 
 export interface CommonOptions {
   yes: boolean;
@@ -16,13 +16,17 @@ export type CliCommand =
   | ({ kind: 'chat' } & CommonOptions)
   | ({ kind: 'run'; task: string } & CommonOptions)
   | ({ kind: 'session-list' } & CommonOptions)
-  | ({ kind: 'session-resume'; resumeId: string; task?: string } & CommonOptions);
+  | ({ kind: 'session-resume'; resumeId: string; task?: string } & CommonOptions)
+  | ({ kind: 'serve'; port?: number } & CommonOptions)
+  | ({ kind: 'attach'; url: string; token?: string } & CommonOptions);
 
 export class UsageError extends Error {}
 
 export function parseArgs(argv: readonly string[]): CliCommand {
   const positionals: string[] = [];
   const options: CommonOptions = { yes: false, noConfig: false, plugins: [] };
+  let port: number | undefined;
+  let token: string | undefined;
 
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -69,6 +73,22 @@ export function parseArgs(argv: readonly string[]): CliCommand {
       options.sessionId = requireValue(argv, ++index, '--session');
       continue;
     }
+    if (arg.startsWith('--port=')) {
+      port = parsePort(requireInline(arg, '--port'));
+      continue;
+    }
+    if (arg === '--port') {
+      port = parsePort(requireValue(argv, ++index, '--port'));
+      continue;
+    }
+    if (arg.startsWith('--token=')) {
+      token = requireInline(arg, '--token');
+      continue;
+    }
+    if (arg === '--token') {
+      token = requireValue(argv, ++index, '--token');
+      continue;
+    }
     if (arg.startsWith('--plugin=')) {
       options.plugins.push(requireInline(arg, '--plugin'));
       continue;
@@ -92,6 +112,23 @@ export function parseArgs(argv: readonly string[]): CliCommand {
     if (!task) throw new UsageError('run 需要任务文本，例如 once run "回显 hello"');
     return { kind: 'run', task, ...options };
   }
+  if (command === 'serve') {
+    if (positionals.length > 1) throw new UsageError('serve 不接受位置参数');
+    if (token !== undefined) throw new UsageError('--token 仅用于 once attach');
+    return { kind: 'serve', ...(port !== undefined ? { port } : {}), ...options };
+  }
+  if (command === 'attach') {
+    const url = positionals[1];
+    if (!url) throw new UsageError('attach 需要 WebSocket URL，例如 once attach ws://127.0.0.1:1234');
+    if (positionals.length > 2) throw new UsageError('attach 只接受一个 URL');
+    if (port !== undefined) throw new UsageError('--port 仅用于 once serve');
+    return {
+      kind: 'attach',
+      url,
+      ...(token !== undefined ? { token } : {}),
+      ...options,
+    };
+  }
   if (command === 'session') {
     const sub = positionals[1];
     if (sub === 'list') {
@@ -114,6 +151,15 @@ export function parseArgs(argv: readonly string[]): CliCommand {
   throw new UsageError(`未知命令: ${command}`);
 }
 
+function parsePort(value: string): number {
+  if (!/^\d+$/.test(value)) throw new UsageError('--port 必须是 0-65535 的整数');
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) {
+    throw new UsageError('--port 必须是 0-65535 的整数');
+  }
+  return port;
+}
+
 function requireValue(argv: readonly string[], index: number, flag: string): string {
   const value = argv[index];
   if (!value || value.startsWith('-')) throw new UsageError(`${flag} 需要一个值`);
@@ -126,13 +172,15 @@ function requireInline(arg: string, flag: string): string {
   return value;
 }
 
-export const HELP_TEXT = `once-harness CLI（M1）
+export const HELP_TEXT = `once-harness CLI（M2）
 
 用法:
   once chat [options]
   once run "<task>" [options]
   once session list [options]
   once session resume <id> ["<task>"] [options]
+  once serve [--port <n>] [options]
+  once attach <url> [--token <token>] [options]
 
 选项:
   --yes                非交互模式：默认策略切到 allow（内核无旁路，高危仍拒绝）
@@ -141,6 +189,8 @@ export const HELP_TEXT = `once-harness CLI（M1）
   --data-dir <path>    数据目录，默认 ~/.once
   --session <id>       新建会话使用指定 id
   --plugin <path>      额外装载本地插件（可重复）
+  --port <n>           serve 监听端口，0 表示随机（默认）
+  --token <token>      attach 使用的握手 token；缺省读取 host.json
   --no-config          不读取 ~/.once/config.json 与 .once/config.json
   -h, --help           显示帮助
   -v, --version        显示版本
