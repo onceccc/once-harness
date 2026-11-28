@@ -58,7 +58,7 @@ packages/kernel/test/
   dispatch.test.ts      直接调度/白名单/并发上限/preview 失败
   operations.test.ts    在途操作计数/等待/abort、Provider/工具/命令随插件中止
 packages/host/test/host.test.ts    装载隔离/发行版/审批/关闭
-apps/cli/test/args.test.ts         参数解析
+apps/cli/test/args.test.ts         参数解析（chat/run/session/serve/attach/plugin）
 packages/host/test/config.test.ts  配置优先级/信任边界/env
 packages/host/test/version.test.ts semver 范围
 packages/host/test/plugin-loader.test.ts  manifest 与 ESM 装载
@@ -194,6 +194,15 @@ Windows 重点检查：
 | setup 超时后迟到注册被忽略并告警 | 同上 |
 | store 有活跃会话默认拒绝；force 先 flush 再关闭 | 同上 |
 | `plugins.changed`（active/failed/draining/unloaded）与能力快照 | 同上 |
+
+### M2-09 CLI 插件命令
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| `plugin list/add/remove/enable/disable/reload` 参数与 `--force` | `apps/cli/test/args.test.ts` |
+| 无宿主时嵌入式 `plugin list` | `scripts/smoke-cli.mjs` |
+| 运行中宿主：disable → list → enable | 本地真实子进程冒烟（serve + plugin 命令） |
+| 内置插件标记与协议错误透传 | 同上；协议测试覆盖 |
 
 ### M2-08 MCP Bridge
 

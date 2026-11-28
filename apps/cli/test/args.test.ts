@@ -87,6 +87,33 @@ test('attach 解析 URL 与 token', () => {
   });
 });
 
+test('plugin 子命令与 --force', () => {
+  assert.deepEqual(parseArgs(['plugin', 'list']), {
+    kind: 'plugin',
+    action: 'list',
+    force: false,
+    yes: false,
+    noConfig: false,
+    plugins: [],
+  });
+  assert.deepEqual(parseArgs(['plugin', 'add', 'pkg@1.0.0', '--force']), {
+    kind: 'plugin',
+    action: 'add',
+    target: 'pkg@1.0.0',
+    force: true,
+    yes: false,
+    noConfig: false,
+    plugins: [],
+  });
+  const disable = parseArgs(['plugin', 'disable', '@once/plugin-tools-shell', '--force']);
+  assert.equal(disable.kind, 'plugin');
+  if (disable.kind === 'plugin') {
+    assert.equal(disable.action, 'disable');
+    assert.equal(disable.target, '@once/plugin-tools-shell');
+    assert.equal(disable.force, true);
+  }
+});
+
 test('帮助与版本', () => {
   assert.equal(parseArgs(['--help']).kind, 'help');
   assert.equal(parseArgs(['-v']).kind, 'version');
@@ -109,4 +136,10 @@ test('非法输入抛 UsageError', () => {
   assert.throws(() => parseArgs(['attach']), UsageError);
   assert.throws(() => parseArgs(['attach', 'ws://x', '--port', '1']), UsageError);
   assert.throws(() => parseArgs(['attach', 'ws://x', 'extra']), UsageError);
+  assert.throws(() => parseArgs(['plugin']), UsageError);
+  assert.throws(() => parseArgs(['plugin', 'wat']), UsageError);
+  assert.throws(() => parseArgs(['plugin', 'add']), UsageError);
+  assert.throws(() => parseArgs(['plugin', 'list', 'extra']), UsageError);
+  assert.throws(() => parseArgs(['plugin', 'enable', 'a', 'b']), UsageError);
+  assert.throws(() => parseArgs(['plugin', 'enable', 'a', '--port', '1']), UsageError);
 });

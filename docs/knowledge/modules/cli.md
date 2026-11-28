@@ -4,8 +4,8 @@ CLI 是宿主入口与协议客户端：加载配置、装配默认发行版、�
 
 - 源码：`apps/cli/src`
 - 入口：`dist/main.js`（`once` bin）
-- 体量预算：≤ 800 行（当前 625 行）
-- 状态：**M1-11 + M2-04 已实现**；`serve` / `attach` 已可用，`plugin` 命令属于 M2-09
+- 体量预算：≤ 800 行（当前 797 行）
+- 状态：**M1-11 + M2-04 + M2-09 已实现**；`serve` / `attach` / `plugin` 命令均可用
 
 ---
 
@@ -18,6 +18,12 @@ once session list [options]
 once session resume <id> ["<task>"] [options]
 once serve [--port <n>] [options]
 once attach <url> [--token <token>] [options]
+once plugin list
+once plugin add <spec>
+once plugin remove <id>
+once plugin enable <id>
+once plugin disable <id> [--force]
+once plugin reload <id> [--force]
 once --help | -h
 once --version | -v
 ```
@@ -32,6 +38,7 @@ once --version | -v
 | `--plugin <path>` | 额外本地插件，可重复；参与 manifest 校验 |
 | `--port <n>` | 仅 `serve`：监听端口，0（默认）表示随机 |
 | `--token <token>` | 仅 `attach`：握手 token；缺省读取数据目录的 `run/host.json` |
+| `--force` | 仅 `plugin disable/reload`：强制中止活跃 turn / store 会话限制 |
 | `--no-config` | 不读取 `~/.once/config.json` 与 `<cwd>/.once/config.json` |
 | `--model=value` 等 | 等号形式等价 |
 
@@ -45,6 +52,15 @@ once --version | -v
 - 同一数据目录已有存活宿主时，`serve` 因 endpoint 锁或 store 写锁拒绝启动。
 - `serve` 的审批由协议 Hub 路由给订阅会话且声明 `approval` 的客户端；没有客户端时按拒绝处理。
 - 会话订阅、远程 turn 与审批路由已在协议层可用（M2-05）；CLI 的交互式远程会话/审批界面留到桌面客户端（M3）。
+
+### plugin 命令（M2-09）
+
+- 先读取 `<data-dir>/run/host.json` 并连接运行中的宿主（admin 能力）；连接失败才启动一次性嵌入式宿主。
+- `list`：输出 `state<TAB>id<TAB>builtin<TAB>lastError?`。
+- `add <spec>`：只接受 npm 包说明符；运行中宿主安装后立即激活；嵌入式宿主安装后进程退出，包保留在 `<data-dir>/plugins`。
+- `remove <id>`：内置插件拒绝；运行中宿主会先 drain 再 npm uninstall。
+- `enable/disable/reload`：语义与协议一致；`--force` 传给宿主（活跃 turn / store 会话特例）。
+- 一次性嵌入式宿主中的 enable/disable 不会跨进程持久化；需要持久启停时请使用运行中的 `once serve` 或配置文件。
 
 ---
 

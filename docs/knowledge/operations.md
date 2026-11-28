@@ -61,6 +61,17 @@ node apps/cli/dist/main.js attach ws://127.0.0.1:52712 \
 - endpoint 文件权限 0600；同一数据目录已有存活宿主时第二个 `serve` 会报 `数据目录已被 pid ... 占用`。
 - 缺省 `--token` 时 attach 读取 `<data-dir>/run/host.json`。
 - attach 当前完成 initialize、打印插件/能力快照并跟踪 `plugins.changed`；会话订阅/远程 turn/审批已由协议层提供，CLI 交互界面在 M3。
+- 插件管理：
+
+```bash
+node apps/cli/dist/main.js plugin list --data-dir /tmp/once-demo
+node apps/cli/dist/main.js plugin disable @once/plugin-tools-shell --force --data-dir /tmp/once-demo
+node apps/cli/dist/main.js plugin enable @once/plugin-tools-shell --data-dir /tmp/once-demo
+node apps/cli/dist/main.js plugin add some-mcp-wrapper@1.2.0 --data-dir /tmp/once-demo
+node apps/cli/dist/main.js plugin remove @once/plugin-mcp-bridge --data-dir /tmp/once-demo
+```
+
+- 优先连接运行中的宿主；没有宿主时使用一次性嵌入式宿主，改动不跨进程保留（安装包本身会留在 `<data-dir>/plugins`）。
 - 退出 `serve` 后 endpoint 会被删除；若进程崩溃遗留文件，下一次启动会检测 pid 是否存活并自动接管。
 
 ---

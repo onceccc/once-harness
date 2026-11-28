@@ -182,11 +182,12 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M2-06**：配置信任与安装边界 —— npm 参数数组安装/删除、`<dataDir>/plugins` lockfile、内置插件不可删、`config.set` 返回 `requiresReload`、`PluginStatus.builtin`。
 - **M2-07**：Plugin SDK 与一致性测试 —— `createTestKernel`、`createEchoProvider`、`runPluginConformanceTests`（清单/setup/钩子取消/dispose/卸载/冲突）。
 - **M2-08**：MCP Bridge —— stdio JSON-RPC、initialize/tools.list/tools.call、注解映射、审批复用、reload 重新 spawn 与 `killTree` 清理。
+- **M2-09**：CLI 插件命令 —— `once plugin list/add/remove/enable/disable/reload`，优先连接运行中的宿主，否则一次性嵌入式宿主。
 
 尚未实现（不要当成可用能力）：
 
 - stdio 宿主传输（CLI/Electron 以外的协议传输）属于 M2 后续；CLI 的交互式远程会话/审批界面属于 M3 桌面客户端。
-- CLI `once plugin ...` 命令属于 M2-09；项目级 `pluginsConfig` 仍整体忽略（安全默认）。
+- 项目级 `pluginsConfig` 仍整体忽略（安全默认）；热插拔验收套件（M2-10）尚未完成。
 - Electron 桌面与安装包（M3）。
 - 插件沙箱、钥匙串、自动更新（M4）。
 
