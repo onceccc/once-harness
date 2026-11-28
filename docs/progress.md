@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2-08 已实现（本地全绿，待双平台 CI） |
+| 当前阶段 | M2-01..M2-08 已完成并通过双平台 CI |
 | 下一阶段 | M2-09 CLI 插件命令 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -92,7 +92,7 @@
 | M2-05 | 会话订阅与审批路由 | ✅ | `session.*`/`turn.*`/`tools.list`/`command.invoke`、事件只推订阅者、快照 `pendingApproval`、审批广播首响获胜/全断开拒绝、WS 审批回包；6 个订阅测试 + 1 个 WS 审批测试；[CI run 46182044411](https://github.com/onceccc/once-harness/actions/runs/46182044411) 双平台通过 |
 | M2-06 | 配置信任与安装边界 | ✅ | npm 参数数组安装/删除、`<dataDir>/plugins` package-lock、内置插件不可删、`PluginStatus.builtin`、`config.set` → `requiresReload`；4 个新测试；[CI run 46182697086](https://github.com/onceccc/once-harness/actions/runs/46182697086) 双平台通过 |
 | M2-07 | Plugin SDK 与一致性测试 | ✅ | `createTestKernel` / `createEchoProvider`、`runPluginConformanceTests`（清单/setup/钩子取消/dispose/卸载/冲突）；6 个测试；[CI run 46183182226](https://github.com/onceccc/once-harness/actions/runs/46183182226) 双平台通过 |
-| M2-08 | MCP Bridge | 🟡 | 新增 `@once/plugin-mcp-bridge`：stdio JSON-RPC、initialize/tools.list/tools.call、注解映射、审批复用、reload 重新 spawn、`killTree` 清理；4 个测试；本地全绿，待双平台 CI |
+| M2-08 | MCP Bridge | ✅ | 新增 `@once/plugin-mcp-bridge`：stdio JSON-RPC、initialize/tools.list/tools.call、注解映射、审批复用、reload 重新 spawn、`killTree` 清理；4 个测试；[CI run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708) 双平台通过 |
 | M2-09 | CLI 插件命令 | ⬜ | — |
 | M2-10 | 热插拔验收套件 | ⬜ | — |
 
@@ -122,6 +122,7 @@
 | GitHub Actions [run 46182044411](https://github.com/onceccc/once-harness/actions/runs/46182044411) | ✅ M2-05 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46182697086](https://github.com/onceccc/once-harness/actions/runs/46182697086) | ✅ M2-06 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46183182226](https://github.com/onceccc/once-harness/actions/runs/46183182226) | ✅ M2-07 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
+| GitHub Actions [run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708) | ✅ M2-08 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -368,6 +369,7 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M2-07 Plugin SDK 与一致性测试 | `knowledge/plugin-development.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M2-07 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 | 2026-11-29 | M2-08 MCP Bridge | 新增 `knowledge/modules/mcp-bridge.md`；`README.md`、`overview.md`、`testing.md`、`progress.md` |
+| 2026-11-29 | M2-08 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -402,3 +404,4 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M2-07 SDK 与一致性测试（createTestKernel、runPluginConformanceTests），新增 6 个测试；本地 209 个测试全绿。
 - **2026-11-29**：M2-07 双平台 CI 通过（[run 46183182226](https://github.com/onceccc/once-harness/actions/runs/46183182226)），状态转为 ✅。
 - **2026-11-29**：完成 M2-08 MCP Bridge（stdio JSON-RPC、tools 发现/调用、注解映射、reload 与 killTree），新增 4 个测试；本地 213 个测试全绿。
+- **2026-11-29**：M2-08 双平台 CI 通过（[run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708)），状态转为 ✅。
