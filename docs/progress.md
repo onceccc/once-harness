@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M1 最小可用发行版：M1-04 文件工具完成（本地验证；本次 push 待双平台 CI） |
-| 下一阶段 | M1-05 Shell 工具与 M1-06 默认策略 |
+| 当前阶段 | M1 最小可用发行版：M1-05/M1-06 完成（本地验证；本次 push 待双平台 CI） |
+| 下一阶段 | M1-11 CLI 审批与恢复体验 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -58,9 +58,9 @@
 | M1-01 | platform 包 | ✅ | shell 探测与回退、`killTree`、`resolveWithin` / `toLongPath`、EOL 保留、UTF-8；16 个平台测试；[CI run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) 双平台通过 |
 | M1-02 | Anthropic Provider | ⬜ | |
 | M1-03 | OpenAI 兼容 Provider | ⬜ | |
-| M1-04 | 文件工具插件 | ✅ | read/write/edit/glob/grep；路径词法+realpath 防护、EOL/BOM、diff preview、大小/二进制上限；7 个测试；CI 待本次 push 验证 |
-| M1-05 | Shell 工具插件 | ⬜ | |
-| M1-06 | 默认策略插件 | ⬜ | |
+| M1-04 | 文件工具插件 | ✅ | read/write/edit/glob/grep；路径词法+realpath 防护、EOL/BOM、diff preview、大小/二进制上限；7 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46171422670) 双平台通过 |
+| M1-05 | Shell 工具插件 | ✅ | 自动 shell、UTF-8、PowerShell 退出码映射、超时/取消终止进程树、cwd 防护、输出上限；7 个真实子进程测试；CI 待本次 push 验证 |
+| M1-06 | 默认策略插件 | ✅ | 只读放行/写入询问/高危拒绝、ask/allow/deny、按 sessionId 授权；6 个测试；CI 待本次 push 验证 |
 | M1-07 | 默认提示词插件 | ⬜ | 先改 architecture.md 补 `ContextDraft.cwd` |
 | M1-08 | 上下文预算插件 | ⬜ | |
 | M1-09 | JSONL 存储与恢复 | ✅ | `plugins/store-jsonl`：append/load/list、单写者锁、stale 接管、崩溃半行容错、并发串行、store→replay；9 个测试；[CI run](https://github.com/onceccc/once-harness/actions/runs/46170254963) 双平台通过 |
@@ -79,7 +79,7 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 5 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2190/2500、plugin-sdk 5/400、platform 296/500、host 1181/2000、cli 291/800、store 286/800、tools-fs 733/800；无违规 import；知识库覆盖 7 个包 |
+| `npm run check` | ✅ kernel 2190/2500、plugin-sdk 5/400、platform 296/500、host 1181/2000、cli 291/800、store 286/800、tools-fs 733/800、tools-shell 279/800、policy 71/800；无违规 import；知识库覆盖 9 个包 |
 | `npm test` | ✅ 106 / 106 通过（kernel 51、host 26、cli 5、platform 16、store 9） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
@@ -87,6 +87,7 @@
 | GitHub Actions [run 46170254963](https://github.com/onceccc/once-harness/actions/runs/46170254963) | ✅ M1-09 双平台 `npm run verify` 通过 |
 | GitHub Actions [run 46170868154](https://github.com/onceccc/once-harness/actions/runs/46170868154) | ✅ M1-10 双平台 `npm run verify` 通过 |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
+| Shell / 策略测试 | ✅ 13 / 13：真实命令、UTF-8、退出码、超时、会话授权、高危命令 |
 | 宿主配置/装载测试 | ✅ 26 / 26：分层/信任、env、semver、manifest、store 落盘/resume、双写者 |
 | GitHub Actions [run 46170152051](https://github.com/onceccc/once-harness/actions/runs/46170152051) | ✅ M1-01 双平台 `npm run verify` 通过（macOS 13s、Windows 53s） |
 | `npm run verify` | ✅ 上述串联 |
@@ -191,7 +192,7 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入插件配置收紧 schema。
 - 无 npm 安装、lockfile、运行中 reload（M2）。
 - 插件仅支持宿主内对象装载；ESM 动态加载、清单校验、npm 安装、热插拔（M2）。
-- 文件工具已实现；Shell 工具与默认策略尚未实现（M1-05 / M1-06）。
+- 文件、Shell 工具与默认策略已实现；默认发行版组合与 CLI 配置/恢复体验尚未接入（M1-11 / M1-12）。
 - 无真实 Provider（M1-02 / M1-03）、无 MCP（M2-08）、无桌面端（M3）。
 - 无签名/公证、无自动更新、无钥匙串。
 
@@ -199,10 +200,9 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M1-05 / M1-06**：Shell 工具与默认策略插件。
-2. **M1-11 CLI 审批与恢复体验**：配置文件/`--plugin`、diff 预览、拒绝后继续、`session list/resume`。
-3. **M1-02 / M1-03 真实 Provider**（可与 1–2 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
-4. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
+1. **M1-11 CLI 审批与恢复体验**：文件配置/`--plugin`、diff 预览、拒绝后继续、`session list/resume`。
+2. **M1-02 / M1-03 真实 Provider**（可与 1 并行），**M1-07 提示词**（先改契约）、**M1-08 上下文预算**。
+3. **M1-12 端到端验收**：双平台「读取 → 修改 → 跑测试」、拒绝后继续、杀进程恢复、压缩视图、缺插件降级。
 
 ---
 
@@ -218,6 +218,7 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M1-09 JSONL 存储实现与测试 | `knowledge/modules/store-jsonl.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M1-10 Host 配置与装载实现 | `knowledge/modules/host.md`、`store-jsonl.md`、`plugin-development.md`、`plugin-api-reference.md`、`kernel.md`、`overview.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M1-04 文件工具实现 | `knowledge/modules/tools-fs.md`、`platform.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
+| 2026-11-29 | M1-05/M1-06 Shell 与默认策略 | `knowledge/modules/tools-shell.md`、`policy-default.md`、`README.md`、`overview.md`、`testing.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -233,3 +234,4 @@ kernel 51 个、host 25 个、cli 5 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M1-09 JSONL 存储插件（锁 / 崩溃容错 / 恢复），新增 9 个测试。
 - **2026-11-29**：完成 M1-10 Host 配置分层、manifest 装载、store 落盘与 resume，新增 18 个测试。
 - **2026-11-29**：完成 M1-04 文件工具（read/write/edit/glob/grep），新增 7 个测试；`decodeUtf8` 保留 BOM。
+- **2026-11-29**：完成 M1-05 Shell 工具与 M1-06 默认策略，新增 13 个测试；会话级授权改为按 sessionId 隔离。

@@ -2,13 +2,13 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1-01 platform、M1-09 JSONL 存储、M1-10 宿主配置与装载、M1-04 文件工具已完成。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
+**当前状态：M1（最小可用发行版）进行中** — M0 阶段门已关闭；M1-01 platform、M1-09 JSONL 存储、M1-10 宿主配置与装载、M1-04/05/06 文件/Shell 工具与默认策略已完成。真实 Provider、文件/Shell 工具、持久化与桌面端尚未实现。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 114 个测试 + CLI 冒烟
+npm run verify                       # typecheck + 门禁 + 127 个测试 + CLI 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
@@ -32,6 +32,8 @@ packages/host         配置分层/信任边界、manifest 装载、store 落盘
 packages/platform     平台差异收敛层
 plugins/store-jsonl   JSONL 会话存储
 plugins/tools-fs      文件工具（read/write/edit/glob/grep）
+plugins/tools-shell   Shell 工具
+plugins/policy-default 默认策略
 apps/cli              once chat / once run
 scripts               测试收集、静态门禁、知识库门禁、冒烟
 ```

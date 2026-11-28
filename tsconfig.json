@@ -9,6 +9,8 @@
       "@once/plugin-sdk": ["packages/plugin-sdk/src/index.ts"],
       "@once/plugin-store-jsonl": ["plugins/store-jsonl/src/index.ts"],
       "@once/plugin-tools-fs": ["plugins/tools-fs/src/index.ts"],
+      "@once/plugin-tools-shell": ["plugins/tools-shell/src/index.ts"],
+      "@once/plugin-policy-default": ["plugins/policy-default/src/index.ts"],
       "@once/host": ["packages/host/src/index.ts"],
       "@once/host/demo": ["packages/host/src/demo/index.ts"],
       "@once/platform": ["packages/platform/src/index.ts"]

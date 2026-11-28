@@ -1,0 +1,25 @@
+{
+  "name": "@once/plugin-policy-default",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "默认策略：只读放行、写入询问、高危拒绝；支持 ask/allow/deny 与会话级授权",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

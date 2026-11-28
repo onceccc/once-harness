@@ -1,0 +1,26 @@
+{
+  "name": "@once/plugin-tools-shell",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shell 工具：自动探测 shell、UTF-8、超时与进程树终止",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/platform": "0.0.0",
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

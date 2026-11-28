@@ -64,6 +64,8 @@ packages/host/test/plugin-loader.test.ts  manifest 与 ESM 装载
 packages/host/test/host-store.test.ts   store 落盘/resume/双写者
 plugins/store-jsonl/test/store.test.ts  JSONL 存储、锁、崩溃恢复
 plugins/tools-fs/test/tools-fs.test.ts    文件工具、路径防护、EOL/BOM、glob/grep
+plugins/tools-shell/test/tools-shell.test.ts Shell 真实执行、UTF-8、退出码、超时、cwd
+plugins/policy-default/test/policy.test.ts  策略模式、高危命令、会话授权
 ```
 
 ---
@@ -174,6 +176,19 @@ Windows 重点检查：
 | durable 落盘、flush、resume、继续对话 | `host-store.test.ts` |
 | 双写者拒绝、store 不一致退化 | 同上 |
 | setup 隔离、审批桥、close 顺序 | `host.test.ts` |
+
+### M1-05 Shell 工具 / M1-06 默认策略
+
+| 验收点 | 测试 |
+| --- | --- |
+| 真实命令执行、stdout/stderr、UTF-8 | `plugins/tools-shell/test/tools-shell.test.ts` |
+| 非零退出码（含 PowerShell 映射） | 同上 |
+| 超时终止与快速返回 | 同上 |
+| cwd 子目录与逃逸拒绝 | 同上 |
+| 输出截断、注解与插件注册 | 同上 |
+| 只读/写入/破坏性判定 | `plugins/policy-default/test/policy.test.ts` |
+| 高危命令在三种模式都拒绝 | 同上 |
+| 会话授权按 sessionId 隔离 | 同上 |
 
 ### M1-04 文件工具
 
