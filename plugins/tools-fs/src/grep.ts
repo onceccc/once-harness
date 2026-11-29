@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import type { Tool } from '@once/plugin-sdk';
 import { decodeUtf8Lossy } from '@once/platform';
 import {
+  displayPath,
   errorMessage,
+  fsPath,
   globToRegExp,
   isProbablyBinary,
   resolveReadablePath,
   walkFiles,
   type FsToolsConfig,
+  type WalkStats,
 } from './fs-utils.js';
 
 export function createGrepTool(config: FsToolsConfig): Tool {
@@ -38,6 +41,7 @@ export function createGrepTool(config: FsToolsConfig): Tool {
       };
       try {
         if (input.pattern === '') throw new Error('pattern 不能为空');
+        if (input.pattern.length > 500) throw new Error('pattern 过长（上限 500 字符）');
         let regex: RegExp;
         try {
           regex = new RegExp(input.pattern, input.case_sensitive === false ? 'i' : '');
@@ -47,7 +51,7 @@ export function createGrepTool(config: FsToolsConfig): Tool {
 
         const baseInput = input.path ?? '.';
         const base = await resolveReadablePath(ctx.cwd, baseInput);
-        const info = await stat(base);
+        const info = await stat(fsPath(base));
         if (!info.isDirectory()) throw new Error(`不是目录: ${baseInput}`);
         const filter = input.glob ? globToRegExp(input.glob) : undefined;
         const limit = Math.min(
@@ -58,8 +62,9 @@ export function createGrepTool(config: FsToolsConfig): Tool {
         const matches: string[] = [];
         let scanned = 0;
         let truncated = false;
+        const stats: WalkStats = { scanned: 0, capped: false };
 
-        outer: for await (const rel of walkFiles(base)) {
+        outer: for await (const rel of walkFiles(base, { maxScanned: config.maxScannedFiles, stats })) {
           if (filter && !filter.test(rel)) continue;
           scanned++;
           if (scanned > config.maxScannedFiles) {
@@ -69,7 +74,7 @@ export function createGrepTool(config: FsToolsConfig): Tool {
           const abs = join(base, rel);
           let size: number;
           try {
-            size = (await stat(abs)).size;
+            size = (await stat(fsPath(abs))).size;
           } catch {
             continue;
           }
@@ -77,7 +82,7 @@ export function createGrepTool(config: FsToolsConfig): Tool {
 
           let buffer: Buffer;
           try {
-            buffer = await readFile(abs);
+            buffer = await readFile(fsPath(abs));
           } catch {
             continue;
           }
@@ -91,24 +96,23 @@ export function createGrepTool(config: FsToolsConfig): Tool {
               truncated = true;
               break outer;
             }
-            matches.push(`${displayPath(baseInput, rel)}:${index + 1}: ${line}`);
+            const shown = line.length > 400 ? `${line.slice(0, 400)}…` : line;
+            matches.push(`${displayPath(baseInput, rel)}:${index + 1}: ${shown}`);
           }
         }
 
+        if (stats.capped) truncated = true;
         if (matches.length === 0) {
           return { content: '没有匹配内容', data: { count: 0, scanned, truncated } };
         }
-        const content =
-          matches.join('\n') + (truncated ? `\n[... 结果已截断，最多 ${limit} 条]` : '');
+        const note = stats.capped
+          ? `\n[... 扫描已达上限 ${config.maxScannedFiles} 个条目]`
+          : `\n[... 结果已截断，最多 ${limit} 条]`;
+        const content = matches.join('\n') + (truncated ? note : '');
         return { content, data: { count: matches.length, scanned, truncated } };
       } catch (err) {
         return { content: `[grep_failed] ${errorMessage(err)}`, isError: true };
       }
     },
   };
-}
-
-function displayPath(baseInput: string, rel: string): string {
-  const normalized = baseInput.replaceAll('\\', '/').replace(/\/+$/, '');
-  return normalized === '' || normalized === '.' ? rel : `${normalized}/${rel}`;
 }

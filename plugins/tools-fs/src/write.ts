@@ -5,6 +5,7 @@ import { preserveEol } from '@once/platform';
 import {
   createDiff,
   errorMessage,
+  fsPath,
   readTextFile,
   resolveWritablePath,
   stripBom,
@@ -56,8 +57,8 @@ export function createWriteTool(config: FsToolsConfig): Tool {
       try {
         const abs = await resolveWritablePath(ctx.cwd, input.path);
         const prepared = await prepareWrite(abs, input.path, input.content, config);
-        await mkdir(dirname(abs), { recursive: true });
-        await writeFile(abs, prepared.finalContent, 'utf8');
+        await mkdir(fsPath(dirname(abs)), { recursive: true });
+        await writeFile(fsPath(abs), prepared.finalContent, 'utf8');
         const bytes = Buffer.byteLength(prepared.finalContent, 'utf8');
         return {
           content: `${prepared.existed ? '已覆盖' : '已创建'} ${input.path}（${bytes} 字节）`,
@@ -81,7 +82,7 @@ async function prepareWrite(
   content: string,
   config: FsToolsConfig,
 ): Promise<PreparedWrite> {
-  const exists = await stat(abs)
+  const exists = await stat(fsPath(abs))
     .then((info) => info.isFile())
     .catch((err: unknown) => {
       if (isCode(err, 'ENOENT')) return false;

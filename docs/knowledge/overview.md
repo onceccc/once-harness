@@ -189,6 +189,7 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M3-03**：桌面打包 —— workspace 依赖物化 staging、electron-builder、asar + unpack、图标、dmg 与 NSIS；CI 在双平台运行安装冒烟（挂载 dmg / 静默安装 NSIS）。
 - **M3-04..07**：签名/公证流水线与验证脚本、桌面端到端、tag 发布流水线（draft release + checksum）、用户文档。真实签名/公证证据待证书 secrets。
 - **M4-01**：系统钥匙串 —— `@once/platform` 的 `keychainGet/Set/Delete`（macOS `security` / Windows `PasswordVault`），宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警），CLI `once keychain set/get/delete`，`config.get` 凭据脱敏。
+- **M4-06**：边界加固 —— glob/grep 遍历上限、Windows 长路径 `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`、grep 正则/行长度上限。
 
 尚未实现（不要当成可用能力）：
 

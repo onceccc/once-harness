@@ -310,6 +310,17 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
 | 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
+### M4-06 性能与边界加固
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| glob/grep 遍历受 `maxScannedFiles` 限制并标注 | `plugins/tools-fs/test/tools-fs.test.ts` |
+| grep 正则长度 500、匹配行展示 400 字符 | 同上 |
+| UTF-16 BOM 明确报错 | 同上 |
+| Windows 长路径经 `toLongPath` 进入 fs 调用 | `packages/platform/test/path.test.ts` + 双平台工具测试 |
+| shell stdout+stderr 合计上限 | `plugins/tools-shell/test/tools-shell.test.ts` |
+| 多字节字符跨 chunk 不出现 U+FFFD | 同上 |
+
 ### M4-01 钥匙串
 
 | 验收点 | 测试 / 验证 |
