@@ -17,6 +17,7 @@ export function createMockProviderPlugin(): Plugin {
         supportsTools: true,
       },
     ],
+    isConfigured: () => false,
     async *stream(req, signal): AsyncIterable<ProviderEvent> {
       if (signal.aborted) throw abortError();
 

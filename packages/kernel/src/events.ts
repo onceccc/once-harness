@@ -23,6 +23,12 @@ export interface SessionCreatedEvent extends BaseEvent {
   readonly plugins: readonly string[];
 }
 
+export interface SessionModelChangedEvent extends BaseEvent {
+  readonly type: 'session.model.changed';
+  readonly durable: true;
+  readonly model: string;
+}
+
 export interface TurnStartedEvent extends BaseEvent {
   readonly type: 'turn.started';
   readonly durable: true;
@@ -127,6 +133,7 @@ export interface PluginsChangedEvent extends BaseEvent {
 
 export type KnownEvent =
   | SessionCreatedEvent
+  | SessionModelChangedEvent
   | TurnStartedEvent
   | MessageCommittedEvent
   | ToolRequestedEvent

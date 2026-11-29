@@ -4,3 +4,4 @@ export * from './ipc.js';
 export * from './supervisor.js';
 export * from './node-child.js';
 export * from './security.js';
+export * from './provider-setup.js';

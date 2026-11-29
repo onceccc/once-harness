@@ -92,7 +92,7 @@
 
 | 包 | 预算 | 依赖限制 |
 | --- | ---: | --- |
-| `packages/kernel` | ≤ 2500 行 | 零运行时依赖，禁止 `node:*` |
+| `packages/kernel` | ≤ 2600 行 | 零运行时依赖，禁止 `node:*` |
 | `packages/plugin-sdk` | ≤ 400 行 | 只 re-export 内核契约与测试工具 |
 | `packages/host` | ≤ 2100 行 | 最多 1 个第三方依赖（`ws`） |
 | `packages/protocol` | ≤ 1800 行 | 只依赖 `@once/host` 与 `ws`；不得被 host / kernel import |
@@ -100,6 +100,8 @@
 | 每个默认插件 | 200–800 行 | 按需，但默认插件优先纯 JS |
 | `plugins/sidecar`（XL 可选插件） | ≤ 1200 行 | 进程隔离桥接；必须在本文档列明，不得成为默认插件 |
 | `apps/cli` | ≤ 900 行 | 只用 `node:*` |
+| `apps/desktop/src`（main / supervisor 顶层） | ≤ 1500 行 | 不含子目录 |
+| `apps/desktop/src/client`（渲染层） | ≤ 2500 行 | 禁止 `node:` / `electron` / `process.` |
 
 预算不是装饰：它是「极简」唯一可度量的验收标准。超预算的改动必须先修改本文档。宿主超预算时先拆成 `host-core` / `host-plugins` / `host-transport`，不得把逻辑挤回内核。
 
@@ -226,6 +228,8 @@ export interface PromptSection {
 export interface Provider {
   readonly id: string;
   listModels(): ModelInfo[];
+  /** 可选：是否已有可用凭据；缺省视为已配置（如 sidecar 自管凭据）。 */
+  isConfigured?(): boolean;
   stream(req: ChatRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
 }
 
@@ -413,6 +417,7 @@ export interface HarnessEvent {
 | 事件 | 持久化 | 说明 |
 | --- | --- | --- |
 | `session.created` | 是 | 含 `cwd`、使用中的 `model`、`harnessVersion` 与创建时插件集 |
+| `session.model.changed` | 是 | 会话切换模型；折叠时更新 `SessionView.model`，重放沿用 |
 | `turn.started` | 是 | 含用户输入，折叠时生成 user 消息 |
 | `text.delta` / `reasoning.delta` / `tool_call.start` / `tool_call.delta` | 否 | 流式渲染用（`tool_call.start` 携带工具名，便于 UI 先展示卡片） |
 | `message.committed` | 是 | 一条完整 assistant 消息 |
@@ -425,6 +430,7 @@ export interface HarnessEvent {
 
 折叠规则固定：
 
+- `session.model.changed` → 更新会话使用的模型，不追加消息。
 - `turn.started` → 追加 user 消息，会话进入 running。
 - `message.committed` → 追加 assistant 消息。
 - `tool.completed` → 追加 tool 消息。
@@ -783,7 +789,9 @@ JSON-RPC 2.0，两种传输：
 | 方法 | 参数 | 返回 |
 | --- | --- | --- |
 | `initialize` | `{ protocolVersion, client: { name, capabilities } }` | `{ protocolVersion, server, plugins }` |
-| `session.create` | `{ cwd }` | `{ sessionId }` |
+| `session.create` | `{ cwd?, model? }` | `{ sessionId }` |
+| `session.setModel` | `{ sessionId, model }` | `{ model }` |
+| `models.list` | `{}` | `{ providers: [{ provider, configured, models }], defaultModel }` |
 | `session.resume` | `{ sessionId }` | `{ sessionId, messages, seq, model }` |
 | `session.subscribe` | `{ sessionId }` | `{ snapshot: { messages, status, seq, pendingApproval? }, tools, model }` |
 | `session.unsubscribe` | `{ sessionId }` | `{}` |
@@ -798,6 +806,8 @@ JSON-RPC 2.0，两种传输：
 | `plugin.reload` | `{ id, force? }` | `{ state }` |
 | `plugin.install` | `{ spec }` | `{ id, version }` |
 | `plugin.remove` | `{ id }` | `{}` |
+
+`models.list` 是只读、无凭据的目录，不要求 `admin`；`session.setModel` 只允许会话的创建/订阅方在空闲时调用，切换写入 durable 事件。
 
 服务端通知与请求：
 
@@ -858,7 +868,8 @@ Kernel            Host                     Client
 - main 对宿主非预期退出做指数退避重启：默认 500ms 起、8s 封顶；连续失败超过 5 次进入 `failed` 并暴露 `lastError`；稳定运行 30s 后清零失败计数。每次重启生成新的端口与 token。
 - 渲染层从 preload 取得 `{ url, token }` 并直连 WebSocket；main 在宿主状态变化时推送新的 endpoint 快照，渲染层重新 `initialize` 并 `session.subscribe` 取快照。会话从 store 恢复，main 不保存业务状态。
 - 渲染层通过自定义 `app://once` 协议加载，而不是 `file://`：该协议只服务 `renderer/` 与编译后的客户端资源，给页面稳定 Origin 并允许 ES 模块；不放开通用的文件访问开关。
-- 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照与宿主状态订阅。
+- 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照、宿主状态订阅与受校验的 `configureProvider`，不暴露通用 IPC。
+- 桌面 Provider 引导：渲染层拒绝直接编辑文件或钥匙串；提交 `{ provider, apiKey, baseUrl?, model? }` 后由 main 校验白名单与字符集，把密钥写入系统钥匙串，只把 `${keychain:NAME}` 占位符合并进 `~/.once/config.json`（0600，临时文件 + rename），再重启宿主。明文密钥不落盘、不进日志；配置失败或缺少钥匙串条目时，界面自动打开引导并显示宿主错误。
 - 对话客户端只消费协议快照与 `event` / `plugins.changed` / `approval.*` 消息，按 `seq` 去重；断线后重新 `session.resume`（重建句柄）再 `session.subscribe` 取快照。审批弹窗只展示 `approval.request` 的 `tool`、`input`、`preview`，回包 `scope` 为 `once` 或 `session`。
 - 桌面打包由 electron-builder 生成 dmg/NSIS。工作区依赖先 staging 成自包含目录再进入 asar；宿主入口、`dist` 与 `node_modules` 解包到 `app.asar.unpacked`，utilityProcess 的入口与 cwd 指向解包目录，渲染资源从 asar 读取。安装包产物必须能直接启动并通过一次真实对话冒烟。
 - 发布产物必须带可验证的开发者签名；macOS 额外完成公证并 staple。没有证书时只产出 unsigned 降级构建，并在构建日志、签名报告与 release notes 中明确标注，不得冒充可信任发布。
@@ -916,7 +927,7 @@ export interface SessionStore {
 
 ### 7.3 恢复与中断修复
 
-`session.resume` 的流程：读取 durable 事件 → `kernel.replay(events)` → 重建消息历史 → 继续接受输入。默认沿用 `session.created` 记录的 model；客户端可以显式覆盖。
+`session.resume` 的流程：读取 durable 事件 → `kernel.replay(events)` → 重建消息历史 → 继续接受输入。模型沿用 `session.created` 与最后一次 `session.model.changed`；客户端可以在创建或恢复后显式切换。
 
 重放时必须修复「半截 turn」：
 

@@ -55,10 +55,11 @@ test('渲染页面沿用严格 CSP 且没有 Node 依赖', () => {
   assert.doesNotMatch(script, /\.innerHTML\s*=/);
 });
 
-test('preload 只暴露启动快照与宿主状态订阅', () => {
+test('preload 只暴露启动快照、状态订阅与受校验的 Provider 配置', () => {
   const preload = read('../runtime/preload.cjs');
   assert.match(preload, /contextBridge\.exposeInMainWorld\('once'/);
   assert.match(preload, /bootstrap:/);
+  assert.match(preload, /configureProvider:/);
   assert.match(preload, /onHostState:/);
   assert.doesNotMatch(preload, /exposeInMainWorld\([^)]*ipcRenderer/);
   assert.doesNotMatch(preload, /nodeIntegration/);

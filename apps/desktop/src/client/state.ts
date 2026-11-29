@@ -103,6 +103,8 @@ export function applySessionEvent(
         ...(event.cwd !== undefined ? { cwd: event.cwd } : {}),
         ...(event.model !== undefined ? { model: event.model } : {}),
       };
+    case 'session.model.changed':
+      return event.model !== undefined ? { ...state, model: event.model } : state;
     case 'turn.started': {
       // 与内核折叠一致：turn.started 折叠为用户消息。
       const userText = event.input?.text ?? '';

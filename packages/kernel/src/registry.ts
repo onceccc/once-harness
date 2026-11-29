@@ -1,7 +1,7 @@
 /** 能力注册表：owner 标记、暂存/提交/撤销、不可变快照、冲突检测。 */
 
 import type { Command, RegistrySnapshot } from './plugin.js';
-import type { Provider } from './provider.js';
+import type { ModelInfo, Provider } from './provider.js';
 import type { SessionStore } from './store.js';
 import type { Tool, ToolSpec } from './tool.js';
 import { HarnessError } from './utils.js';
@@ -39,6 +39,12 @@ export interface ResolvedProvider {
 export interface ResolvedCommand {
   command: Command;
   owner: string;
+}
+
+export interface ProviderModelCatalog {
+  provider: string;
+  configured: boolean;
+  models: ModelInfo[];
 }
 
 export class Registry {
@@ -186,6 +192,17 @@ export class Registry {
         .filter(([, owned]) => !this.suspended.has(owned.owner))
         .map(([name]) => name),
     };
+  }
+
+  /** 模型目录给客户端选择用；不含凭据，只暴露提供方是否已配置。 */
+  listProviderModels(): ProviderModelCatalog[] {
+    return [...this.providers.entries()]
+      .filter(([, owned]) => !this.suspended.has(owned.owner))
+      .map(([id, owned]) => ({
+        provider: id,
+        configured: owned.value.isConfigured?.() ?? true,
+        models: owned.value.listModels().map((model) => ({ ...model })),
+      }));
   }
 
   private requireStaging(owner: string): Staged {

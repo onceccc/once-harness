@@ -11,9 +11,11 @@ import {
   type InitializeResult,
   type JsonRpcNotification,
   type JsonRpcResponse,
+  type ModelsListResult,
   type PluginActionResult,
   type PluginListResult,
   type ProtocolConnection,
+  type SubscribeResult,
 } from '@once/protocol';
 import { testTool } from '../../kernel/test/helpers.ts';
 
@@ -27,6 +29,23 @@ const toolsPlugin: Plugin = {
   id: 'tools',
   setup(ctx) {
     ctx.registerTool(testTool({ name: 'echo' }));
+  },
+};
+
+const providerPlugin: Plugin = {
+  id: 'provider',
+  setup(ctx) {
+    ctx.registerProvider({
+      id: 'prov',
+      listModels: () => [
+        { id: 'm1', contextWindow: 1_000, supportsTools: true },
+        { id: 'm2', contextWindow: 2_000, supportsTools: true },
+      ],
+      isConfigured: () => true,
+      async *stream() {
+        yield { type: 'finish' as const, reason: 'stop' as const };
+      },
+    });
   },
 };
 
@@ -91,6 +110,59 @@ test('admin 能力门禁：plugin.list 可用，插件管理不可用', async ()
     );
   } finally {
     await close();
+  }
+});
+
+test('models.list 不需要 admin，session.create / setModel 可切换会话模型', async () => {
+  const host = await createHost({
+    config,
+    configFiles: false,
+    plugins: [toolsPlugin, providerPlugin],
+  });
+  const server = createProtocolServer(host, { serverVersion: 'test' });
+  const connection = server.createConnection();
+  try {
+    await connection.handle(request('initialize', 1, { protocolVersion: 1 }));
+    const catalog = resultOf<ModelsListResult>(
+      await connection.handle(request('models.list', 2, {})),
+    );
+    assert.deepEqual(
+      catalog.providers.map((provider) => [provider.provider, provider.configured]),
+      [['prov', true]],
+    );
+    assert.deepEqual(catalog.providers[0]?.models.map((model) => model.id), ['m1', 'm2']);
+    assert.equal(catalog.defaultModel, 'scripted/model');
+
+    const created = resultOf<{ sessionId: string }>(
+      await connection.handle(request('session.create', 3, { model: 'prov/m1' })),
+    );
+    const subscribed = resultOf<SubscribeResult>(
+      await connection.handle(request('session.subscribe', 4, { sessionId: created.sessionId })),
+    );
+    assert.equal(subscribed.model, 'prov/m1');
+
+    const changed = resultOf<{ model: string }>(
+      await connection.handle(
+        request('session.setModel', 5, { sessionId: created.sessionId, model: 'prov/m2' }),
+      ),
+    );
+    assert.equal(changed.model, 'prov/m2');
+    const again = resultOf<SubscribeResult>(
+      await connection.handle(request('session.subscribe', 6, { sessionId: created.sessionId })),
+    );
+    assert.equal(again.model, 'prov/m2');
+
+    expectError(
+      await connection.handle(request('session.create', 7, { model: '' })),
+      JsonRpcErrorCode.invalidParams,
+    );
+    expectError(
+      await connection.handle(request('session.setModel', 8, { sessionId: 'missing', model: 'x' })),
+      JsonRpcErrorCode.invalidParams,
+    );
+  } finally {
+    server.close();
+    await host.close();
   }
 });
 

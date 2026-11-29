@@ -68,10 +68,21 @@ export class SessionHub {
     this.subscribers.clear();
   }
 
-  async createSession(options: { cwd?: string }): Promise<{ sessionId: string }> {
-    const handle = await this.host.createSession(options.cwd ? { cwd: options.cwd } : undefined);
+  async createSession(options: { cwd?: string; model?: string }): Promise<{ sessionId: string }> {
+    const input = {
+      ...(options.cwd ? { cwd: options.cwd } : {}),
+      ...(options.model ? { model: options.model } : {}),
+    };
+    const handle = await this.host.createSession(
+      Object.keys(input).length > 0 ? input : undefined,
+    );
     this.handles.set(handle.id, handle);
     return { sessionId: handle.id };
+  }
+
+  setModel(sessionId: string, model: string): { model: string } {
+    const handle = this.requireSession(sessionId);
+    return { model: this.host.harness.setSessionModel(handle.id, model) };
   }
 
   async resumeSession(sessionId: string): Promise<{

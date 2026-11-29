@@ -63,11 +63,14 @@ async function main(): Promise<void> {
 
   const dataDir = process.env['ONCE_DESKTOP_DATA_DIR'] ?? join(homedir(), '.once');
   const cwd = process.env['ONCE_DESKTOP_CWD'] || process.cwd();
+  // 冒烟固定使用内置 defaults，不能受开发机 ~/.once/config.json 的真实 Provider 影响。
+  const smoke = process.env['ONCE_DESKTOP_SMOKE'] === '1';
 
   try {
     host = await createHost({
       cwd,
       config: { dataDir },
+      ...(smoke ? { configFiles: false } : {}),
       defaults: {
         model: 'mock/scripted',
         plugins: DEFAULT_PLUGINS,

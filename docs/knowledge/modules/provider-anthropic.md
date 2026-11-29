@@ -4,7 +4,7 @@
 
 - 源码：`plugins/provider-anthropic/src`
 - 公开入口：`@once/plugin-provider-anthropic`
-- 体量预算：≤ 800 行（当前 382 行）
+- 体量预算：≤ 800 行（当前 388 行）
 - 状态：**M1-02 已实现**；真实 API 实跑需要 `ANTHROPIC_API_KEY`（录制夹具已覆盖协议）
 
 ---
@@ -32,7 +32,7 @@
 | `models` | 内置 Claude 5 列表 | `listModels()` 返回值，可覆盖 |
 | `headers` | — | 额外请求头（仅工厂参数，不来自 JSON 配置） |
 
-Provider id 为 `anthropic`，模型解析使用 `anthropic/<modelId>`。
+Provider id 为 `anthropic`，模型解析使用 `anthropic/<modelId>`。`isConfigured()` 在配置或环境变量提供 `apiKey` 时为 true；桌面 `models.list` 用它标记「已装载但未配置」。
 
 ---
 

@@ -594,9 +594,21 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 渲染层预算 1900 → 2200（当前 2057）；desktop-main 1234/1300。
 - 验证：`npm test`（295/295）、`npm run smoke:desktop`（插件 tab → README → 返回）、`npm run smoke:packaged`（asar 内 plugin-docs 可读）、`npm run check`；隐藏窗口截图确认两行列表与 README 渲染。
 
+### 模型切换与 API Key 引导（2026-11-29）
+
+- 输入框左侧新增模型下拉框：连接后调用 `models.list`，按 Provider 分组；无会话时选择决定下一次 `session.create` 的模型，有会话且空闲时调用 `session.setModel`。
+- 契约：`Provider` 增加可选 `isConfigured?()`；`models.list` 返回 `{ providers: [{ provider, configured, models }], defaultModel }`，不需要 admin；新增 durable 事件 `session.model.changed` 与 `Harness.setSessionModel`；协议新增 `session.setModel`，`session.create` 支持 `model`。存储 `list()` 以最后一次模型切换为准。
+- 没有已配置 Provider（或宿主因缺少钥匙串/环境变量失败）时自动弹出配置引导：Anthropic / OpenAI / OpenAI 兼容网关；保存后 main 写系统钥匙串、只把 `${keychain:NAME}` 合并进 `~/.once/config.json`（0600，临时文件 + rename），再重启宿主。
+- 渲染层不接触 Node/文件系统：preload 只新增受校验的 `configureProvider`；main 校验发送者、Provider 白名单、ASCII 字符集与 Base URL，密钥不进入配置、localStorage 或日志。
+- 预算调整（architecture §2.4 同步）：kernel 2500 → 2600（当前 2539）、desktop-client 2200 → 2500（当前 2438）、desktop-main 1300 → 1500（当前 1489）。
+- Base URL 校验：自定义 OpenAI 兼容网关填 `https://api.deepseek.com/anthropic` 时直接拒绝，并提示 Anthropic 兼容与 OpenAI 兼容端点的区别；`provider-openai.md` / `user-guide.md` 同步。
+- 引导切换 Provider 时模型跟随：换 Provider 或模型不再属于新配置时切到目标模型；同一 Provider 下保留用户已选模型（Anthropic 任意模型、OpenAI `gpt-4.1`/`gpt-4o`、兼容网关同一模型）。OpenAI 选项标注为「OpenAI / ChatGPT（API Key）」。
+- 模型下拉框只列已配置 Provider；未配置组隐藏，当前会话/默认模型若来自未配置 Provider 仅保留一个回退项。
+- 验证：`npm test`（303/303）、`npm run check`、`npm run smoke:desktop`（模型下拉框非空断言；smoke 使用独立 userData 与 `configFiles:false`，不读取开发机真实配置）通过。
+
 ### 测试覆盖
 
-共 295 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 34。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、侧栏 tab 与 README 渲染、分栏尺寸约束、插件描述目录、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
+共 303 个：kernel 58、host 62、protocol 22、plugin-sdk 7、cli 11、platform 21、store 10、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 39。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、侧栏 tab 与 README 渲染、分栏尺寸约束、插件描述目录、模型目录与切换、Provider 引导写钥匙串/占位符、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
 
 ---
 
@@ -608,6 +620,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 2. 新增 transient 事件 `tool_call.start`（§4.7）。
 3. `PluginContext.emit` 增加可选 `sessionId`；缺省为宿主级事件，不写入会话日志（§5.3）。
 4. `PluginContext.resolveProvider(model)` 只读解析 Provider，供模型摘要等插件能力使用（§5.3、§13 D-15）。
+5. 新增 durable 事件 `session.model.changed` 与 `Harness.setSessionModel`；`session.create` 接受 `model`（§4.6、§6.1）。
+6. `Provider.isConfigured?()` 与只读协议方法 `models.list`；桌面 preload 新增受校验的 `configureProvider`（§5.3、§6.1、§6.3）。
 
 实现层面的取舍（不改变契约）：
 
@@ -638,7 +652,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - CLI 一次性嵌入式宿主中的 enable/disable 不跨进程保留；运行中宿主或配置文件才是持久状态。
 - 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
 - 桌面消息按纯文本展示，不做 Markdown 渲染；长输出在 UI 中截断，完整内容仍可从事件恢复。
-- 桌面没有工作目录选择器、设置界面与插件启停按钮（插件面板只读）；真实模型需通过 `~/.once/config.json` 配置。
+- 桌面没有工作目录选择器与完整设置页、插件启停按钮（插件面板只读）；API Key 可通过应用内引导配置，工作目录仍需编辑 `~/.once/config.json`。
 - 签名/公证流水线与验证已实现，但**已决定不采购证书（D-17）**；当前产物为 unsigned 降级构建，macOS Gatekeeper 与 Windows SmartScreen 会提示，需用户手动放行。
 - 无自动更新（M4-02，按 D-17 暂缓）；卸载不清理 `~/.once` 数据。
 - grep 仍是同步 JS 正则，没有执行超时；已限制正则长度与单行长度，但复杂回溯仍可能拖慢单个 turn。
@@ -647,7 +661,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 模型摘要会增加一次额外模型请求（延迟与费用），但不进内核 usage 记账；预算只按调用次数与输入字符粗控，摘要缓存只在进程内按会话保存。
 - sidecar 不是安全沙箱：子进程仍有完整文件/网络权限；工具调用不能中途取消（父进程超时后结果被丢弃），不自动重启，子进程状态不保留。
 - 钥匙串条目只支持可打印 ASCII（API key / token 足够）；Windows `PasswordVault` 在无用户会话的服务账户下可能不可用，此时 `${keychain:...}` 回退环境变量并告警；macOS 经 `/usr/bin/security` 读写，密钥短暂存在于宿主内存。
-- 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
+- 桌面默认 mock Provider；应用内引导只覆盖 Anthropic、OpenAI 与单一 OpenAI 兼容网关，复杂 `models` / `headers` / 多网关配置仍需编辑 `~/.once/config.json`。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
 - Electron 下插件原生模块 ABI 未验证；默认插件均为纯 JS，原生依赖应走按 ABI 构建或 sidecar。
 
@@ -716,6 +730,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M4-05 审计导出 | 新增 `knowledge/modules/audit-export.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`user-guide.md`、`security.md`（引用）、`progress.md` |
 | 2026-11-29 | M4-04 模型摘要压缩 | `architecture.md`（§5.3 / §13 D-15）、`knowledge/modules/context-budget.md`、`kernel.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | M4-03 插件进程隔离 | `architecture.md`（§2.4 / §5.5 / D-16）、新增 `knowledge/modules/sidecar.md`；`README.md`、`overview.md`、`testing.md`、`security.md`、`operations.md`、`user-guide.md`、`progress.md` |
+| 2026-11-29 | 模型切换与 API Key 引导 | `architecture.md`（§2.4 / §4.6 / §5.3 / §6.1 / §6.3）、`knowledge/modules/kernel.md`、`protocol.md`、`desktop.md`、`provider-anthropic.md`、`provider-openai.md`、`store-jsonl.md`、`plugin-api-reference.md`、`testing.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | 决定不采购证书，M3-04 / M4-02 暂缓 | `architecture.md`（D-17）、`knowledge/signing.md`、`knowledge/release.md`、`user-guide.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
@@ -786,3 +801,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M4-03 插件进程隔离（sidecar 子进程、NDJSON 协议、能力 API、环境变量白名单、崩溃隔离、shutdown/killTree），新增 7 个测试；本地 verify 通过，待双平台 CI。
 - **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 已合并（`00c783d`）。
 - **2026-11-29**：确认 v1 不采购代码签名证书（architecture D-17）：unsigned 降级发布，M3-04 真实签名与 M4-02 自动更新暂缓，不阻塞里程碑；恢复路径保留。
+- **2026-11-29**：桌面模型选择与 API Key 引导：`models.list`、`session.setModel` / `session.model.changed`、`Provider.isConfigured?()`；输入框左侧模型下拉框（只列已配置 Provider），无已配置 Provider 或宿主因缺 Key 失败时自动弹出引导；main 写入系统钥匙串并只把 `${keychain:NAME}` 合并进用户配置后重启宿主；冒烟隔离 userData 与用户配置；新增 8 个测试，本地 `npm test`（303/303）、`npm run check`、`npm run smoke:desktop` 通过。

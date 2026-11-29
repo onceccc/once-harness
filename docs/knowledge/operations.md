@@ -44,7 +44,16 @@ node apps/cli/dist/main.js --help
 
 `chat` 的每次输入都会提交一个 turn；Ctrl+C 取消当前 turn，空闲时退出。
 
-### 2.1 钥匙串凭据（M4-01）
+### 2.1 桌面端配置模型
+
+启动桌面后：
+
+- 输入框左侧的下拉框列出 `models.list` 返回的 Provider/model；运行中的 turn 结束前禁用切换。
+- 没有已配置 Provider，或宿主因缺少钥匙串/环境变量启动失败时，自动弹出「配置模型」；齿轮按钮可随时重开。
+- 保存后 main 把 Key 写入系统钥匙串，只把 `${keychain:NAME}` 写进 `~/.once/config.json`，随后重启宿主；界面会自动重连。
+- 也可手动执行下面的钥匙串命令并编辑配置，效果相同。
+
+### 2.2 钥匙串凭据（M4-01）
 
 ```bash
 once keychain set ANTHROPIC_API_KEY     # 隐藏输入；也可 echo -n KEY | once keychain set NAME
@@ -57,7 +66,7 @@ once keychain delete ANTHROPIC_API_KEY
 - 只接受可打印 ASCII，长度 ≤ 8192；密钥不进 argv、shell 历史或日志。
 - 拿到真实 key 后可用 `npm run smoke:real` 验收（见 §9）。
 
-### 2.2 审计导出（M4-05）
+### 2.3 审计导出（M4-05）
 
 ```json
 {
@@ -74,7 +83,7 @@ once keychain delete ANTHROPIC_API_KEY
 - 默认不包含 `text.delta` 等 transient 事件；需要流式增量时设 `includeTransient: true`。
 - 审计文件是敏感数据，长期使用需自行清理或归档；不做轮转与加密。
 
-### 2.3 进程隔离（M4-03）
+### 2.4 进程隔离（M4-03）
 
 ```json
 {

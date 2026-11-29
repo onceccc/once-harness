@@ -90,6 +90,38 @@ export interface SubscribeResult {
   model: string;
 }
 
+export interface ModelInfo {
+  id: string;
+  contextWindow: number;
+  maxOutputTokens?: number;
+  supportsTools: boolean;
+  supportsReasoning?: boolean;
+}
+
+export interface ProviderModels {
+  provider: string;
+  configured: boolean;
+  models: ModelInfo[];
+}
+
+export interface ModelsListResult {
+  providers: ProviderModels[];
+  defaultModel: string;
+}
+
+export interface ProviderSetupInput {
+  provider: 'anthropic' | 'openai' | 'custom';
+  apiKey: string;
+  baseUrl?: string;
+  model?: string;
+}
+
+export interface ProviderSetupResult {
+  configPath: string;
+  model: string;
+  keyName: string;
+}
+
 /** 只覆盖渲染层消费的字段；未知字段允许存在。 */
 export interface SessionEvent {
   type: string;

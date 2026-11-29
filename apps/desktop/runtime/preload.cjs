@@ -1,5 +1,5 @@
 'use strict';
-/* 渲染层唯一的特权桥：只暴露启动快照与宿主状态订阅，不暴露任何 Node/Electron 能力。 */
+/* 渲染层唯一的特权桥：只暴露启动快照、宿主状态订阅与受校验的 Provider 配置。 */
 
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -7,6 +7,7 @@ const HOST_STATE_CHANNEL = 'once:host-state';
 
 contextBridge.exposeInMainWorld('once', {
   bootstrap: () => ipcRenderer.invoke('once:bootstrap'),
+  configureProvider: (input) => ipcRenderer.invoke('once:provider-setup', input),
   onHostState: (callback) => {
     if (typeof callback !== 'function') {
       throw new TypeError('onHostState 需要回调函数');

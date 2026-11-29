@@ -77,6 +77,8 @@ export interface Harness {
 
   subscribe(handler: (event: HarnessEvent) => void): () => void;
   createSession(input: CreateSessionInput): Promise<SessionHandle>;
+  /** 切换会话模型；写入 durable 事件，重启后由重放沿用。活跃 turn 中拒绝。 */
+  setSessionModel(sessionId: string, model: string): string;
   replaySession(events: readonly StoredEvent[], fallback: SessionFallback): Promise<SessionHandle>;
   runTurn(sessionId: string, input: UserInput | string): Promise<TurnResult>;
   cancelTurn(turnId: string): boolean;
@@ -176,6 +178,24 @@ export function createHarness(options: HarnessOptions): Harness {
         { sessionId: session.id, log },
       );
       return makeHandle(entry);
+    },
+
+    setSessionModel(sessionId, model) {
+      const entry = sessions.get(sessionId);
+      if (!entry) throw new HarnessError('unknown_session', `未知会话: ${sessionId}`);
+      if (!model) throw new HarnessError('invalid_model', '模型不能为空');
+      if (entry.controller) {
+        throw new HarnessError('session_busy', `会话 ${sessionId} 已有活跃 turn`);
+      }
+      if (entry.session.model === model) return model;
+      const changed = events.emit({
+        type: 'session.model.changed',
+        sessionId,
+        durable: true,
+        model,
+      });
+      entry.session.apply(changed);
+      return model;
     },
 
     async replaySession(stored, fallback) {

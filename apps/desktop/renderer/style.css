@@ -796,6 +796,65 @@ body.resizing-x * {
   padding: 14px 26px 18px;
 }
 
+.model-picker {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 4px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.model-select {
+  max-width: 236px;
+  height: 42px;
+  padding: 0 6px 0 12px;
+  border: none;
+  border-radius: 10px 0 0 10px;
+  background: transparent;
+  color: var(--text);
+  font: 12px/1.2 var(--mono);
+  outline: none;
+  cursor: pointer;
+}
+
+.model-select:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(106, 167, 255, 0.55);
+}
+
+.model-select:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.model-config {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.model-config:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.model-config svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
 .composer textarea {
   flex: 1;
   min-height: 44px;
@@ -872,6 +931,79 @@ body.resizing-x * {
 .backdrop[hidden],
 [hidden] {
   display: none !important;
+}
+
+.setup {
+  display: flex;
+  width: min(470px, 100%);
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #131a23;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.setup-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-head h2 {
+  font-size: 17px;
+}
+
+.setup-head code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-field input,
+.setup-field select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: 13px/1.2 var(--mono);
+  outline: none;
+}
+
+.setup-field input:focus,
+.setup-field select:focus {
+  border-color: rgba(106, 167, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(106, 167, 255, 0.08);
+}
+
+.setup-error {
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 112, 120, 0.35);
+  border-radius: 8px;
+  background: rgba(239, 112, 120, 0.08);
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.setup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .approval {

@@ -47,7 +47,11 @@ import {
 import type {
   ApprovalResponse,
   ApprovalView,
+  ModelsListResult,
   PluginInfo,
+  ProviderModels,
+  ProviderSetupInput,
+  ProviderSetupResult,
   SessionEvent,
   SessionSummary,
   SubscribeResult,
@@ -76,6 +80,7 @@ interface Bootstrap {
 
 interface Bridge {
   bootstrap(): Promise<Bootstrap>;
+  configureProvider(input: ProviderSetupInput): Promise<ProviderSetupResult>;
   onHostState(callback: (snapshot: HostSnapshot) => void): () => void;
 }
 
@@ -101,6 +106,11 @@ interface ClientStatus {
   pluginDocOpen: boolean;
   pluginDocId: string;
   pluginDocLoaded: boolean;
+  model: string;
+  modelCount: number;
+  configuredProviders: number;
+  setupOpen: boolean;
+  setupError: string;
   lastError: string;
 }
 
@@ -143,8 +153,20 @@ const els = {
   messages: byId('messages'),
   emptyState: byId('empty-state'),
   composer: byId<HTMLFormElement>('composer'),
+  modelSelect: byId<HTMLSelectElement>('model-select'),
+  modelConfig: byId<HTMLButtonElement>('model-config'),
   input: byId<HTMLTextAreaElement>('input'),
   send: byId<HTMLButtonElement>('send'),
+  setupBackdrop: byId('setup-backdrop'),
+  setupProvider: byId<HTMLSelectElement>('setup-provider'),
+  setupKey: byId<HTMLInputElement>('setup-key'),
+  setupBaseRow: byId('setup-base-row'),
+  setupBase: byId<HTMLInputElement>('setup-base'),
+  setupModelRow: byId('setup-model-row'),
+  setupModel: byId<HTMLInputElement>('setup-model'),
+  setupError: byId('setup-error'),
+  setupSave: byId<HTMLButtonElement>('setup-save'),
+  setupLater: byId<HTMLButtonElement>('setup-later'),
   approvalBackdrop: byId('approval-backdrop'),
   approvalTitle: byId('approval-title'),
   approvalRisk: byId('approval-risk'),
@@ -187,6 +209,19 @@ let docs: Readonly<Record<string, string>> | undefined;
 let docsPromise: Promise<Record<string, string>> | undefined;
 let docsLoaded = false;
 let docsGeneration = 0;
+const MODEL_STORAGE_KEY = 'once.model.selected';
+const SETUP_DISMISSED_KEY = 'once.setup.dismissed';
+
+let modelCatalog: ProviderModels[] = [];
+let defaultModel = '';
+let selectedModel = readStoredModel() ?? '';
+let modelSignature = '';
+let setupOpen = false;
+let setupBusy = false;
+let setupAutoOpened = false;
+let setupError = '';
+/** 引导保存后，宿主重启完成时把空会话切到新模型一次。 */
+let pendingModel: string | undefined;
 
 wire();
 publishStatus([]);
@@ -219,6 +254,18 @@ function wire(): void {
   els.tabPlugins.addEventListener('click', () => setSidebarTab('plugins'));
   els.docsBack.addEventListener('click', closeDocs);
   els.newSession.addEventListener('click', () => void createSession());
+  els.modelSelect.addEventListener('change', () => void changeModel(els.modelSelect.value));
+  els.modelConfig.addEventListener('click', openSetup);
+  els.setupProvider.addEventListener('change', updateSetupFields);
+  els.setupSave.addEventListener('click', () => void saveSetup());
+  els.setupLater.addEventListener('click', closeSetup);
+  for (const input of [els.setupKey, els.setupBase, els.setupModel]) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      void saveSetup();
+    });
+  }
   els.composer.addEventListener('submit', (event) => {
     event.preventDefault();
     void submitTurn();
@@ -248,7 +295,8 @@ function wire(): void {
   els.deny.addEventListener('click', () => decide(false, undefined, '用户拒绝'));
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (approval) decide(false, undefined, '用户关闭审批');
+    if (setupOpen) closeSetup();
+    else if (approval) decide(false, undefined, '用户关闭审批');
     else if (selectedPluginId) closeDocs();
   });
 }
@@ -372,6 +420,12 @@ function applyHostSnapshot(snapshot: HostSnapshot): void {
     endpoint = undefined;
     resetConnection();
   }
+  const failure = snapshot.state === 'failed' ? (snapshot.lastError ?? '') : '';
+  if (failure !== '' && /keychain|钥匙串|环境变量|config|配置/i.test(failure) && !setupOpen) {
+    setupAutoOpened = true;
+    openSetup();
+    setupError = failure;
+  }
   scheduleRender();
 }
 
@@ -402,8 +456,9 @@ async function connect(target: HostEndpoint): Promise<void> {
       scheduleReconnect();
       scheduleRender();
     });
-    await refreshSessions();
+    await Promise.all([refreshSessions(), refreshModels()]);
     if (currentSessionId) await restoreSession(currentSessionId);
+    maybeOpenSetup();
     scheduleRender();
   } catch (err) {
     if (my !== generation) return;
@@ -467,11 +522,46 @@ async function refreshSessions(): Promise<void> {
   scheduleRender();
 }
 
+async function refreshModels(): Promise<void> {
+  const active = client;
+  if (!active) return;
+  try {
+    const result = await active.request<ModelsListResult>('models.list', {});
+    if (active !== client) return;
+    modelCatalog = result.providers;
+    defaultModel = result.defaultModel;
+    if (!session && selectedModel === '') selectedModel = defaultModel;
+    maybeOpenSetup();
+  } catch {
+    // 宿主刚重启或协议版本较旧时可能暂时不可用；保留当前选项，不打断对话。
+  }
+  scheduleRender();
+}
+
+/** 没有已配置的 Provider 时自动弹出引导；用户主动关掉后不再重复打扰。 */
+function maybeOpenSetup(): void {
+  if (setupOpen || setupBusy || setupAutoOpened) return;
+  if (hasConfiguredProvider()) return;
+  if (storageGet(SETUP_DISMISSED_KEY) === '1') return;
+  setupAutoOpened = true;
+  openSetup();
+}
+
+function hasConfiguredProvider(): boolean {
+  return modelCatalog.some((provider) => provider.configured && provider.models.length > 0);
+}
+
+function configuredProviderCount(): number {
+  return modelCatalog.filter((provider) => provider.configured && provider.models.length > 0).length;
+}
+
 async function createSession(): Promise<void> {
   const active = client;
   if (!active) return;
   try {
-    const result = await active.request<{ sessionId: string }>('session.create', {});
+    const model = resolvedModel();
+    const params = model === '' ? {} : { model };
+    const result = await active.request<{ sessionId: string }>('session.create', params);
     await attachSession(result.sessionId);
     await refreshSessions();
     setSidebarTab('sessions');
@@ -504,12 +594,36 @@ async function attachSession(id: string): Promise<void> {
     const summary = sessions.find((item) => item.id === id);
     currentSessionId = id;
     stickToBottom = true;
+    selectedModel = result.model;
+    storageSet(MODEL_STORAGE_KEY, result.model);
     session = createSessionState({
       id,
       cwd: summary?.cwd ?? '',
       model: result.model,
       snapshot: result.snapshot,
     });
+    // 刚配置完 Provider：空会话自动切到新模型；有历史则保持原模型，由用户显式切换。
+    if (pendingModel !== undefined) {
+      const target = pendingModel;
+      pendingModel = undefined;
+      if (result.model !== target && result.snapshot.messages.length === 0) {
+        try {
+          const changed = await active.request<{ model: string }>('session.setModel', {
+            sessionId: id,
+            model: target,
+          });
+          if (active !== client) return;
+          if (session && session.id === id) session = { ...session, model: changed.model };
+          selectedModel = changed.model;
+          storageSet(MODEL_STORAGE_KEY, changed.model);
+          sessions = sessions.map((item) =>
+            item.id === id ? { ...item, model: changed.model, updatedAt: Date.now() } : item,
+          );
+        } catch {
+          // 保持原模型；下拉框仍可手动切换。
+        }
+      }
+    }
     // 新会话的 session.created 可能还没落盘，先放进侧栏；refreshSessions 会保留当前会话。
     sessions = mergeSessionSummaries(
       sessions,
@@ -526,6 +640,162 @@ async function attachSession(id: string): Promise<void> {
     session = undefined;
     bannerText = `打开会话失败：${messageOf(err)}`;
     scheduleRender();
+  }
+}
+
+// ---- 模型选择与 Provider 引导 ----
+
+function resolvedModel(): string {
+  return session?.model || selectedModel || defaultModel;
+}
+
+async function changeModel(model: string): Promise<void> {
+  if (model === '') {
+    scheduleRender();
+    return;
+  }
+  selectedModel = model;
+  storageSet(MODEL_STORAGE_KEY, model);
+  const active = client;
+  const current = session;
+  if (!active || !current || current.status === 'running') {
+    scheduleRender();
+    return;
+  }
+  try {
+    const result = await active.request<{ model: string }>('session.setModel', {
+      sessionId: current.id,
+      model,
+    });
+    if (active !== client) return;
+    if (session && session.id === current.id) session = { ...session, model: result.model };
+    sessions = sessions.map((item) =>
+      item.id === current.id ? { ...item, model: result.model, updatedAt: Date.now() } : item,
+    );
+  } catch (err) {
+    selectedModel = current.model;
+    storageSet(MODEL_STORAGE_KEY, current.model);
+    bannerText = `切换模型失败：${messageOf(err)}`;
+  }
+  scheduleRender();
+}
+
+function openSetup(): void {
+  setupOpen = true;
+  setupError = '';
+  updateSetupFields();
+  els.setupBackdrop.hidden = false;
+  scheduleRender();
+  els.setupKey.focus();
+}
+
+function closeSetup(): void {
+  hideSetup(true);
+}
+
+function hideSetup(dismiss: boolean): void {
+  setupOpen = false;
+  setupError = '';
+  if (dismiss) storageSet(SETUP_DISMISSED_KEY, '1');
+  else storageRemove(SETUP_DISMISSED_KEY);
+  scheduleRender();
+}
+
+function updateSetupFields(): void {
+  const custom = els.setupProvider.value === 'custom';
+  els.setupBaseRow.hidden = !custom;
+  els.setupModelRow.hidden = !custom;
+}
+
+async function saveSetup(): Promise<void> {
+  if (setupBusy) return;
+  const provider = els.setupProvider.value;
+  if (provider !== 'anthropic' && provider !== 'openai' && provider !== 'custom') return;
+  const apiKey = els.setupKey.value.trim();
+  if (apiKey === '') {
+    setupError = '请输入 API Key';
+    scheduleRender();
+    els.setupKey.focus();
+    return;
+  }
+  let baseUrl: string | undefined;
+  let model: string | undefined;
+  if (provider === 'custom') {
+    baseUrl = els.setupBase.value.trim();
+    model = els.setupModel.value.trim();
+    if (baseUrl === '') {
+      setupError = '请填写 Base URL';
+      scheduleRender();
+      els.setupBase.focus();
+      return;
+    }
+    if (model === '') {
+      setupError = '请填写模型名称';
+      scheduleRender();
+      els.setupModel.focus();
+      return;
+    }
+  }
+  const bridge = window.once;
+  if (!bridge?.configureProvider) {
+    setupError = '当前版本不支持应用内配置，请编辑 ~/.once/config.json';
+    scheduleRender();
+    return;
+  }
+
+  setupBusy = true;
+  setupError = '';
+  scheduleRender();
+  try {
+    const result = await bridge.configureProvider({
+      provider,
+      apiKey,
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+      ...(model !== undefined ? { model } : {}),
+    });
+    els.setupKey.value = '';
+    if (result.model !== '') {
+      selectedModel = result.model;
+      storageSet(MODEL_STORAGE_KEY, result.model);
+      if (session) pendingModel = result.model;
+    }
+    setupAutoOpened = true;
+    hideSetup(false);
+    bannerText = '配置已保存，正在重启宿主…';
+  } catch (err) {
+    setupError = messageOf(err);
+  } finally {
+    setupBusy = false;
+    scheduleRender();
+  }
+}
+
+function readStoredModel(): string | undefined {
+  const value = storageGet(MODEL_STORAGE_KEY);
+  return value !== null && value !== '' ? value : undefined;
+}
+
+function storageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 隐私模式下禁用存储：选择仍在本进程内有效。
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 同上。
   }
 }
 
@@ -596,6 +866,7 @@ function handleNotification(message: Record<string, unknown>): void {
   }
   if (method === 'plugins.changed' && isRecord(params)) {
     upsertPlugin(params);
+    void refreshModels();
     scheduleRender();
     return;
   }
@@ -612,6 +883,14 @@ function handleEvent(event: SessionEvent): void {
   if (!session || event.sessionId !== session.id) return;
   if (event.type === 'turn.started' && typeof event.turnId === 'string') {
     lastTurnId = event.turnId;
+  }
+  if (event.type === 'session.model.changed' && typeof event.model === 'string') {
+    const model = event.model;
+    selectedModel = model;
+    storageSet(MODEL_STORAGE_KEY, model);
+    sessions = sessions.map((item) =>
+      item.id === event.sessionId ? { ...item, model, updatedAt: Date.now() } : item,
+    );
   }
   session = applySessionEvent(session, event);
   if (event.type === 'turn.finished') {
@@ -705,6 +984,8 @@ function renderAll(): void {
   renderChat(timeline);
   renderDocs();
   renderApproval();
+  renderSetup();
+  renderModelPicker();
   renderBanner();
   publishStatus(timeline);
   updateComposer();
@@ -904,6 +1185,102 @@ function renderToolCard(card: ToolCard, openDetails: ReadonlySet<string>): HTMLE
   return article;
 }
 
+interface ModelOption {
+  value: string;
+  label: string;
+  group: string;
+}
+
+function renderModelPicker(): void {
+  const options = modelOptions();
+  const value = resolvedModel();
+  const signature = JSON.stringify([
+    options.map((option) => [option.value, option.label, option.group]),
+    value,
+  ]);
+  if (signature !== modelSignature) {
+    modelSignature = signature;
+    clear(els.modelSelect);
+    if (options.length === 0) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = '配置模型…';
+      option.disabled = true;
+      els.modelSelect.append(option);
+    } else {
+      const groups = new Map<string, HTMLOptGroupElement>();
+      for (const item of options) {
+        let group = groups.get(item.group);
+        if (!group) {
+          group = document.createElement('optgroup');
+          group.label = item.group;
+          groups.set(item.group, group);
+          els.modelSelect.append(group);
+        }
+        const option = document.createElement('option');
+        option.value = item.value;
+        option.textContent = item.label;
+        option.title = item.value;
+        group.append(option);
+      }
+      els.modelSelect.value = value;
+    }
+  }
+  const running = session?.status === 'running';
+  els.modelSelect.disabled = !connected || options.length === 0 || running;
+  els.modelSelect.title = running
+    ? '当前 turn 运行中，结束后可切换模型'
+    : value === ''
+      ? '尚未配置模型'
+      : `当前模型：${value}`;
+}
+
+function modelOptions(): ModelOption[] {
+  const options: ModelOption[] = [];
+  const seen = new Set<string>();
+  const providers = modelCatalog
+    .filter((provider) => provider.configured && provider.models.length > 0)
+    .sort((a, b) => a.provider.localeCompare(b.provider));
+  for (const provider of providers) {
+    for (const model of provider.models) {
+      const value = `${provider.provider}/${model.id}`;
+      if (seen.has(value)) continue;
+      seen.add(value);
+      options.push({ value, label: model.id, group: provider.provider });
+    }
+  }
+  // 已存在的 mock 会话或默认模型仍要能显示；只为它保留一个回退项，不展开其它未配置模型。
+  const fallbacks: Array<[string, string]> = [
+    [valueOrEmpty(session?.model), '当前会话'],
+    [selectedModel, '当前选择'],
+    [defaultModel, '默认'],
+  ];
+  for (const [value, group] of fallbacks) {
+    if (value === '' || seen.has(value)) continue;
+    seen.add(value);
+    options.push({ value, label: value, group });
+  }
+  return options;
+}
+
+function valueOrEmpty(value: string | undefined): string {
+  return value ?? '';
+}
+
+function renderSetup(): void {
+  els.setupBackdrop.hidden = !setupOpen;
+  if (!setupOpen) return;
+  els.setupSave.disabled = setupBusy;
+  els.setupLater.disabled = setupBusy;
+  els.setupProvider.disabled = setupBusy;
+  els.setupKey.disabled = setupBusy;
+  els.setupBase.disabled = setupBusy;
+  els.setupModel.disabled = setupBusy;
+  els.setupSave.textContent = setupBusy ? '保存中…' : '保存并重启宿主';
+  els.setupError.hidden = setupError === '';
+  els.setupError.textContent = setupError;
+}
+
 function renderApproval(): void {
   const view = approval?.view;
   els.approvalBackdrop.hidden = view === undefined;
@@ -978,6 +1355,11 @@ function publishStatus(timeline: readonly TimelineEntry[]): void {
     pluginDocOpen: selectedPluginId !== undefined,
     pluginDocId: selectedPluginId ?? '',
     pluginDocLoaded: docsLoaded,
+    model: resolvedModel(),
+    modelCount: modelOptions().length,
+    configuredProviders: configuredProviderCount(),
+    setupOpen,
+    setupError,
     lastError: bannerText || host.lastError || '',
   };
 }

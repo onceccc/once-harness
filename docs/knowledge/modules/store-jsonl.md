@@ -4,7 +4,7 @@
 
 - 源码：`plugins/store-jsonl/src`
 - 公开入口：`@once/plugin-store-jsonl`
-- 体量预算：≤ 800 行（当前 286 行）
+- 体量预算：≤ 800 行（当前 293 行）
 - 状态：**M1-09 实现、M1-10 已接入宿主**（store 选择、durable 落盘、resume）；CLI `session list/resume` 在 M1-11
 
 ---
@@ -56,7 +56,7 @@ interface SessionStore {
 | `init()` | 创建目录、获取单写者锁；已被活跃写者占用时抛 `StoreLockedError` |
 | `append()` | 序列化全部事件为一行一个 JSON，原子追加；未初始化/正在关闭/非法 sessionId 直接拒绝 |
 | `load()` | 读取并解析；最后一行崩溃残留被忽略并告警；会话不存在抛 `SessionNotFoundError` |
-| `list()` | 扫描 `sessions/*/events.jsonl`，以 `session.created` 推导 cwd/model，按最后事件时间倒序 |
+| `list()` | 扫描 `sessions/*/events.jsonl`，以 `session.created` 推导 cwd，model 取最后一次 `session.model.changed`，按最后事件时间倒序 |
 
 类额外提供 `close()`：等待在途写入，按 token 匹配释放锁。插件通过 `ctx.onDispose(() => store.close())` 调用；宿主关闭（撤销插件）时自动执行。
 

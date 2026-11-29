@@ -35,5 +35,7 @@ export type ProviderEvent =
 export interface Provider {
   readonly id: string;
   listModels(): ModelInfo[];
+  /** 是否已有可用凭据；缺省视为已配置（如进程隔离插件自管的 Provider）。 */
+  isConfigured?(): boolean;
   stream(req: ChatRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
 }

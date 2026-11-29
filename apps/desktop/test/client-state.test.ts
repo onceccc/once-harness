@@ -150,6 +150,23 @@ test('按 seq 去重，旧事件被忽略', () => {
   assert.equal(state.seq, 7);
 });
 
+test('session.model.changed 更新当前会话模型', () => {
+  let state = createSessionState({ id: 's1', model: 'prov/a' });
+  state = applySessionEvent(state, {
+    type: 'session.model.changed',
+    sessionId: 's1',
+    seq: 1,
+    model: 'prov/b',
+  });
+  assert.equal(state.model, 'prov/b');
+  state = applySessionEvent(state, {
+    type: 'session.model.changed',
+    sessionId: 'other',
+    model: 'prov/c',
+  });
+  assert.equal(state.model, 'prov/b');
+});
+
 test('忽略其他会话的事件', () => {
   const state = createSessionState({ id: 's1' });
   const next = applySessionEvent(state, {

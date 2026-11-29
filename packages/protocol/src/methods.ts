@@ -29,7 +29,17 @@ export async function dispatchMethod(
     case 'session.create': {
       const value = paramsObject(params);
       const cwd = optionalString(value['cwd'], 'params.cwd');
-      return ctx.hub.createSession(cwd !== undefined ? { cwd } : {});
+      const model = optionalModel(value['model']);
+      return ctx.hub.createSession({
+        ...(cwd !== undefined ? { cwd } : {}),
+        ...(model !== undefined ? { model } : {}),
+      });
+    }
+    case 'session.setModel': {
+      const value = paramsObject(params);
+      const sessionId = requireString(value, 'sessionId');
+      const model = requireString(value, 'model');
+      return ctx.hub.setModel(sessionId, model);
     }
     case 'session.resume':
       return ctx.hub.resumeSession(requireString(params, 'sessionId'));
@@ -51,6 +61,11 @@ export async function dispatchMethod(
       ctx.hub.cancelTurn(turnId);
       return {};
     }
+    case 'models.list':
+      return {
+        providers: host.harness.registry.listProviderModels(),
+        defaultModel: host.config.model,
+      };
     case 'tools.list': {
       const value = paramsObject(params);
       if (value['sessionId'] !== undefined) {
@@ -195,6 +210,14 @@ function optionalString(value: unknown, name: string): string | undefined {
     throw new ProtocolError(JsonRpcErrorCode.invalidParams, `${name} 必须是字符串`);
   }
   return value;
+}
+
+function optionalModel(value: unknown): string | undefined {
+  const model = optionalString(value, 'params.model');
+  if (model !== undefined && model.length === 0) {
+    throw new ProtocolError(JsonRpcErrorCode.invalidParams, 'params.model 必须是非空字符串');
+  }
+  return model;
 }
 
 function parseInput(value: unknown): UserInput {

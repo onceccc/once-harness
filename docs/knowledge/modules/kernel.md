@@ -4,7 +4,7 @@
 
 - 源码：`packages/kernel/src`
 - 公开入口：`packages/kernel/src/index.ts`（全部 re-export）
-- 体量预算：**≤ 2500 行**（当前 2477 行，`npm run check` 统计非空非注释行）
+- 体量预算：**≤ 2600 行**（当前 2539 行，`npm run check` 统计非空非注释行）
 - 依赖：零运行时依赖；禁止 `node:*`、`process`、`require`、上层包 import
 
 ---
@@ -115,6 +115,7 @@ harness.commitPlugin(plugin.id); // 原子提交
 | durable 事件 | 折叠结果 |
 | --- | --- |
 | `session.created` | 记录 cwd / model（只取第一条） |
+| `session.model.changed` | 更新 model；不追加消息 |
 | `turn.started` | 追加 user 消息，status = running |
 | `message.committed` | 追加 assistant 消息 |
 | `tool.completed` | 追加一条只含一个 `tool_result` 块的 tool 消息 |
@@ -279,7 +280,9 @@ Provider 解析：
 | `drainTimeoutMs` | 30000 | 宿主 drain 等待在途操作的上限；超时转 abort |
 | `disposeTimeoutMs` | 2000 | 插件 `dispose` / `onDispose` 清理上限；超时强制撤销 |
 
-`HarnessError.code`：`session_busy`、`no_provider`、`provider_error`、`aborted`、`tool_not_found`、`tool_timeout`、`conflict`、`staging_closed`、`invalid_plugin_event`、`plugin_unloaded`、`unknown_session`、`unknown_command`。
+`harness.setSessionModel(sessionId, model)` 在会话空闲时写入 durable 的 `session.model.changed`，后续 turn 与重放都使用新模型；活跃 turn 中返回 `session_busy`，空模型返回 `invalid_model`。
+
+`HarnessError.code`：`session_busy`、`invalid_model`、`no_provider`、`provider_error`、`aborted`、`tool_not_found`、`tool_timeout`、`conflict`、`staging_closed`、`invalid_plugin_event`、`plugin_unloaded`、`unknown_session`、`unknown_command`。
 
 工具结果错误前缀：`tool_not_allowed`、`tool_unavailable`、`invalid_json`、`invalid_input`、`permission_denied`、`aborted`、`tool_timeout`、`tool_error`。
 
