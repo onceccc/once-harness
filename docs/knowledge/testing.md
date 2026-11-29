@@ -310,6 +310,17 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
 | 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
+### M4-03 进程隔离（sidecar）
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 工具/Provider/命令/钩子/事件经子进程代理 | `plugins/sidecar/test/sidecar.test.ts`（真实子进程） |
+| 未授予能力在 setup 阶段拒绝 | 同上（`denied-plugin.mjs`） |
+| 子进程崩溃只影响该插件调用 | 同上（工具 `die` 退出，返回 `[sidecar_unavailable]`） |
+| 卸载等待 shutdown，超时 killTree | 同上 + `revokePlugin` |
+| 环境变量白名单与 childConfig 透传 | 同上（配置解析用例） |
+| 协议超长消息/非法 JSON | `plugins/sidecar/src/protocol.ts` 行读取器 |
+
 ### M4-04 模型摘要压缩
 
 | 验收点 | 测试 / 验证 |

@@ -18,6 +18,7 @@
       "@once/plugin-context-budget": ["plugins/context-budget/src/index.ts"],
       "@once/plugin-mcp-bridge": ["plugins/mcp-bridge/src/index.ts"],
       "@once/plugin-audit-export": ["plugins/audit-export/src/index.ts"],
+      "@once/plugin-sidecar": ["plugins/sidecar/src/index.ts"],
       "@once/host": ["packages/host/src/index.ts"],
       "@once/host/demo": ["packages/host/src/demo/index.ts"],
       "@once/protocol": ["packages/protocol/src/index.ts"],

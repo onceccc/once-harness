@@ -192,6 +192,7 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M4-06**：边界加固 —— glob/grep 遍历上限、Windows 长路径 `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`、grep 正则/行长度上限。
 - **M4-05**：审计导出 —— `@once/plugin-audit-export` 把事件写入本地 JSONL，redacted/metadata 两种模式，字段名与常见凭据形态脱敏，默认关闭、无网络。
 - **M4-04**：模型摘要压缩 —— `context-budget` 增加可替换 `Summarizer`：`createModelSummarizer` 通过 `ctx.resolveProvider` 调用当前 Provider，输入/输出/超时/调用次数均有上限，失败回退提取式；缓存键含引擎。
+- **M4-03**：进程隔离 —— `@once/plugin-sidecar` 把插件放进子进程，NDJSON 协议代理工具/Provider/命令/钩子/事件；能力 API 与过滤后的环境变量，内核契约不变。
 
 尚未实现（不要当成可用能力）：
 
