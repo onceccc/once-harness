@@ -208,13 +208,20 @@ function normalizeBaseUrl(value: string): string {
   if (url.username !== '' || url.password !== '') {
     throw new Error('Base URL 不能包含凭据');
   }
-  const path = url.pathname.replace(/\/+$/, '');
+  const path = trimTrailingSlashes(url.pathname);
   if (url.hostname === 'api.deepseek.com' && path === '/anthropic') {
     throw new Error(
       'DeepSeek 的 /anthropic 是 Anthropic 兼容端点；OpenAI 兼容网关请使用 https://api.deepseek.com',
     );
   }
-  return value.trim().replace(/\/+$/, '');
+  return trimTrailingSlashes(value.trim());
+}
+
+/** 索引扫描替代 `/\/+$/`，避免 CodeQL 对多斜杠输入报多项式回溯。 */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return value.slice(0, end);
 }
 
 async function readConfig(path: string): Promise<unknown> {
