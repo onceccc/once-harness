@@ -2,20 +2,26 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启。M3-02 已实现并通过双平台 CI：桌面对话客户端支持会话列表、流式消息、工具卡、审批 diff、插件状态与断线快照恢复，渲染层沙箱且只走本机 WebSocket。M3-03 已通过双平台 CI：工作区依赖物化 staging、asar/unpack、dmg 与 NSIS，CI 会安装并启动产物跑完整冒烟。M3-04 签名/公证流水线与验证脚本已实现；真实签名等待证书 secrets，当前 CI 产物明确标记为 unsigned。M3-05 桌面端到端已通过双平台 CI：开发态与安装包共用同一流程，覆盖多会话、审批允许/拒绝、宿主崩溃重启与会话恢复。M3-06 发布流水线已实现并用 tag `v0.3.0` 端到端验证：双平台打包、安装冒烟、checksum 与 draft release 全部由流水线自动产出（dmg、NSIS setup、`SHA256SUMS.txt`）。M3-07 用户文档已补齐：安装、真实模型配置、插件管理、数据与排障。**M3 阶段门已关闭**；仅真实签名（M3-04）待证书 secrets 配置后补跑。
+**当前状态：M4 已完成（M4-02 暂缓）** — M0–M3 阶段门均已关闭（M2 tag `v0.2.0`；`v0.3.0` draft 是 M3 构建，待人工发布）。M3 已交付 CLI / 桌面客户端、utilityProcess 宿主监管与崩溃恢复、dmg/NSIS 打包、安装冒烟、发布流水线与用户文档。
+
+M4 已合并：**钥匙串**（`${keychain:NAME}` + `once keychain set/get/delete`）、**进程隔离**（`@once/plugin-sidecar`，子进程 + 能力 API，内核契约不变）、**模型摘要**（`context-budget` 可选 `summarizer: "model"`）、**审计导出**（本地 JSONL，默认关闭）、**边界加固**（遍历/长路径/编码/输出上限）。
+
+按 architecture D-17 **不采购代码签名证书**：发布为 unsigned 降级构建并明确标注；M3-04 真实签名/公证与 M4-02 自动更新暂缓，不作为阻塞项。插件 API 与协议保持冻结，只增不改。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 258 个测试 + CLI / Electron 冒烟
+npm run verify                       # typecheck + 门禁 + 292 个测试 + CLI / Electron 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
 npx electron apps/desktop            # 桌面对话客户端
 npm run package:desktop:mac          # 生成 dmg（Windows 用 package:desktop:win）
 npm run smoke:installer              # 安装/挂载后跑完整冒烟
-# 真实模型验收（可选，需要 API key）：
+# 推荐把 API key 放进系统钥匙串（配置写 "${keychain:ANTHROPIC_API_KEY}"）
+node apps/cli/dist/main.js keychain set ANTHROPIC_API_KEY
+# 真实模型验收（可选；需要对应环境变量）：
 ANTHROPIC_API_KEY=... npm run smoke:real
 DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
 ```
@@ -45,7 +51,10 @@ plugins/policy-default 默认策略
 plugins/prompt-default 默认提示词
 plugins/provider-anthropic Anthropic Provider
 plugins/provider-openai  OpenAI 兼容 Provider
-plugins/context-budget   上下文预算
+plugins/context-budget   上下文预算与可选模型摘要
+plugins/mcp-bridge       MCP Bridge（stdio JSON-RPC）
+plugins/audit-export     本地审计导出（默认关闭）
+plugins/sidecar          进程隔离桥（子进程 + 能力 API）
 apps/cli              once chat / once run
 apps/desktop          Electron 薄壳 + 对话客户端：utilityProcess 宿主监管、沙箱渲染层
 scripts               测试收集、静态门禁、知识库门禁、CLI / Electron 冒烟
