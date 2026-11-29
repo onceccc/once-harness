@@ -403,6 +403,7 @@ node apps/cli/dist/main.js plugin remove some-plugin
 - 消息按纯文本展示，不支持 Markdown 渲染。
 - 没有工作目录选择器、设置界面与插件启停按钮；分别依赖配置与 CLI。
 - 一个会话同时只允许一个活跃 turn；重复提交返回 `session_busy`。
-- 安装包当前可能未签名/公证；签名状态以 release notes 为准。
-- 无自动更新、无钥匙串；API key 由配置或环境变量提供。
-- 插件与宿主同权限运行，没有沙箱；只安装可信来源的插件。
+- 安装包当前未签名/公证（已决策不采购证书）；签名状态以 release notes 为准，首次打开需手动放行。
+- 无自动更新（macOS 更新要求签名，与证书决策一并暂缓）。
+- API key 推荐用 `once keychain` + `${keychain:NAME}`，也支持 `${env:NAME}`。
+- 默认插件与宿主同权限运行；可用 `@once/plugin-sidecar` 做进程隔离，但它不是安全沙箱。只安装可信来源的插件。
