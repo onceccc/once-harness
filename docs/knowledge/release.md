@@ -84,6 +84,8 @@ node scripts/checksums.mjs /tmp/once-release
 
 ## 6. 故障回退：release job 未启动
 
+> 2026-11-29 起仓库公开，公开仓库的标准 runner 不占用分钟额度；同日复跑 `v0.3.0` 已确认自动路径可用（[run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580)）。本节保留作为计费/额度异常时的应急步骤。
+
 私有仓库的 Actions 分钟/花费限制可能让最后的 release job **直接未启动**（日志中只有 billing/spending limit 提示），而两个打包 job 已经成功并上传 artifacts。此时可以本地完成等效步骤：
 
 ```bash
