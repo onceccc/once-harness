@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-02 对话客户端已实现，本机验证通过，待双平台 CI |
+| 当前阶段 | M3-02 对话客户端完成并双平台验证；下一步 M3-03 |
 | 下一阶段 | M3-03 桌面打包 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -113,7 +113,7 @@
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
-| M3-02 | 对话客户端 | 🟡 | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；待双平台 CI |
+| M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
 
 ---
 
@@ -146,6 +146,7 @@
 | GitHub Actions [run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) | ✅ M2-09 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) | ✅ M2-10 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) | ✅ M3-01 双平台 `npm run verify` 通过（macOS 35s、Windows 1m29s；含真实 Electron 冒烟） |
+| GitHub Actions [run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) | ✅ M3-02 双平台 `npm run verify` 通过（macOS 26s、Windows 1m21s；含完整 UI 冒烟） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -428,9 +429,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-02 收尾**：双平台 CI 通过后将状态转为 ✅。
-2. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
-3. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
+1. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
+2. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
 
 ---
 
@@ -473,6 +473,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-01 Electron 薄壳与宿主监管 | 新增 `knowledge/modules/desktop.md`、`knowledge/security.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-01 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3-02 对话客户端 | `knowledge/modules/desktop.md`、`overview.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M3-02 双平台 CI 通过 | `progress.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -515,4 +516,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：创建并推送阶段 tag `v0.2.0`。
 - **2026-11-29**：完成 M3-01 Electron 薄壳与宿主监管（utilityProcess 宿主、CJS→ESM 引导、崩溃重启/退避、沙箱渲染层、最小 preload），新增 13 个测试与真实 Electron 冒烟；本机 `npm run verify` 通过。
 - **2026-11-29**：M3-01 双平台 CI 通过（[run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618)，macOS 35s、Windows 1m29s），X-05 安全清单关闭。
-- **2026-11-29**：完成 M3-02 对话客户端（`app://once`、会话/流式/工具卡/审批 diff/插件状态/seq 去重/重连快照），新增 15 个客户端测试与完整 UI 冒烟；本机 `npm run verify` 通过，待双平台 CI。
+- **2026-11-29**：完成 M3-02 对话客户端（`app://once`、会话/流式/工具卡/审批 diff/插件状态/seq 去重/重连快照），新增 15 个客户端测试与完整 UI 冒烟；本机 `npm run verify` 通过。
+- **2026-11-29**：M3-02 双平台 CI 通过（[run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479)，macOS 26s、Windows 1m21s）。
