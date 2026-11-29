@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3 已关闭；M4-01 系统钥匙串已实现，本地 verify 通过，待双平台 CI |
+| 当前阶段 | M3 已关闭；M4-01 系统钥匙串已完成并双平台验证（PR #26） |
 | 下一阶段 | M4 其余项（M4-06 加固 / M4-05 审计导出 / M4-04 摘要压缩 / M4-03 隔离 / M4-02 自动更新）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -136,7 +136,7 @@
 
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
-| M4-01 | 钥匙串 | 🟡 | `@once/platform` keychain（macOS `security` / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 9 个测试，本地 verify 通过；**待双平台 CI** |
+| M4-01 | 钥匙串 | ✅ | `@once/platform` keychain（macOS `security` / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)：macOS 1m24s、Windows 3m29s（含 Windows `PasswordVault` 真实往返、打包与安装冒烟） |
 | M4-02 | 自动更新 | ⬜ | 依赖 M3-04 真实签名：macOS 自动更新要求签名构建，证书 secrets 配置前不做 |
 | M4-03 | 插件进程隔离 | ⬜ | XL；sidecar 宿主 + 能力 API，内核契约不变 |
 | M4-04 | 模型摘要压缩 | ⬜ | `ModelSummarizer`、缓存、成本上限 |
@@ -157,6 +157,7 @@
 | `npm run check` | ✅ kernel 2481/2500、host 2034/2100、protocol 1613/1800、plugin-sdk 346/400、cli 868/900、desktop-client 1633/1700、desktop-main 1198/1300、platform 554/650；插件：store 286、tools-fs 733、tools-shell 279、policy 98、prompt 33、anthropic 387、openai 391、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 16 个包 |
 | `npm test` | ✅ 268 / 268 通过（kernel 56、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 7、tools-shell 7、policy 8、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 31） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
+| GitHub Actions [run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882) | ✅ M4-01 双平台 verify + 打包 + 安装冒烟通过（macOS 1m24s、Windows 3m29s；Windows 真实钥匙串往返通过） |
 | 钥匙串单测 | ✅ 5 / 5：macOS `security -i` stdin 写入、Windows PasswordVault base64 脚本、回读校验、非法输入、真实系统往返（本机 macOS） |
 | `once keychain` 实跑 | ✅ set（stdin）→ get → delete → missing get 退出码 1；条目不在 argv/历史中 |
 | `${keychain:NAME}` 实跑 | ✅ 真实钥匙串命中解析；删除后回退 env 并产生「回退到环境变量」告警 |
@@ -565,7 +566,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M4-01 收尾**：提 PR 跑双平台 CI（重点验证 Windows `PasswordVault` 真实往返与双平台 typecheck/test/打包），通过后把 M4-01 转 ✅。
+1. **合并 PR #26**：双平台 CI 已通过，等待评审与合并。
 2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
 3. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
 4. **M4 其余项**：M4-06 边界加固 → M4-05 审计导出 → M4-04 摘要压缩 → M4-03 插件隔离；M4-02 等 M3-04 证书。
@@ -681,4 +682,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：仓库转为公开并改用 GitHub Ruleset 保护 `main`（必需 PR、必需双平台 `verify`、禁止强推与删除）；ci 改为只在 main 与 PR 触发、PR 只跑 verify、打包移到合并后与 tag；`v0.3.0` 复跑通过，release 流水线自动创建 draft release，M3-06 关闭；启用 secret scanning、Dependabot 与 CodeQL。
 - **2026-11-29**：消除 4 处 ReDoS 正则回溯（policy 的 rm 规则改分词扫描，shell 扩展名判断与两个 Provider 的 baseUrl 去尾斜杠改索引扫描），新增 2 个测试，CodeQL 告警清零；`protect-main` 增加 `code_scanning` 规则（high 及以上告警禁止合并）。
 - **2026-11-29**：PR 恢复打包验证——打包与安装冒烟重新纳入 PR CI，使 staging/asar/dmg/NSIS 与安装后启动的回归也能挡住合并；ci 在 PR 与 main 上口径一致。
-- **2026-11-29**：完成 M4-01 系统钥匙串：`@once/platform` keychain（macOS `security` stdin / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（env 回退告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 9 个测试，本地 verify 通过，待双平台 CI。
+- **2026-11-29**：完成 M4-01 系统钥匙串：`@once/platform` keychain（macOS `security` stdin / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（env 回退告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；首次 CI 暴露 Windows `powershell -Command -` 的多行块解析问题，改为单行语句 + CRLF 后双平台通过。
