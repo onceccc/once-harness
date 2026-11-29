@@ -266,7 +266,7 @@ once keychain delete ANTHROPIC_API_KEY
 | `@once/plugin-store-jsonl` | JSONL 会话存储与恢复 |
 | `@once/plugin-context-budget` | 长会话压缩视图 |
 
-另外宿主内置离线 `mock` Provider 与 `echo` / `demo_write` 演示工具。
+另外宿主内置离线 `mock` Provider 与 `echo` / `demo_write` 演示工具；它们没有 README，不会出现在桌面插件列表。
 
 ### 查看状态与说明
 
@@ -276,7 +276,9 @@ once keychain delete ANTHROPIC_API_KEY
 - `failed`：setup 失败或超时，悬停可看 `lastError`。
 - `unloaded` / `skipped`：已停用或平台不匹配。
 
-点击某个插件，主区域会打开它的 README（用途、配置、注册能力、权限与风险），点「← 返回对话」或按 Esc 回到对话。插件列表与说明目前只读；需要启停或安装时使用 CLI（见下）。
+列表只展示随应用分发且带 README 的插件。点击某个插件，主区域会打开它的 README（用途、配置、注册能力、权限与风险），点「← 返回对话」或按 Esc 回到对话。
+
+插件声明了可配置项时，行尾会出现齿轮按钮；点击后在主区域打开设置页，按字段填写并保存即可。配置写入 `~/.once/config.json` 的 `pluginsConfig.<插件名>`，保存后宿主自动重启生效；把输入框留空并保存会删除该键、回退到默认值。启停与安装仍需 CLI（见下）。
 
 ### 选择启用哪些插件
 
@@ -421,7 +423,7 @@ node apps/cli/dist/main.js plugin remove some-plugin
 ## 7. 已知限制
 
 - 消息按纯文本展示，不支持 Markdown 渲染。
-- 没有工作目录选择器、设置界面与插件启停按钮；分别依赖配置与 CLI。
+- 没有工作目录选择器与插件启停按钮；工作目录依赖配置，启停依赖 CLI。插件设置页只覆盖插件声明过的配置项。
 - 一个会话同时只允许一个活跃 turn；重复提交返回 `session_busy`。
 - 安装包当前未签名/公证（已决策不采购证书）；签名状态以 release notes 为准，首次打开需手动放行。
 - 无自动更新（macOS 更新要求签名，与证书决策一并暂缓）。

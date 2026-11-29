@@ -486,11 +486,15 @@ export interface HarnessEvent {
     "platforms": ["darwin", "win32"],
     "requires": {
       "harness": ">=1.0.0 <2.0.0"
-    }
+    },
+    "config": [
+      { "key": "mode", "label": "审批模式", "type": "select", "default": "ask", "options": [] }
+    ]
   }
 }
 ```
 
+- `config` 是可选的设置字段声明（`string` / `text` / `number` / `boolean` / `select` / `json`）；只影响桌面设置页，不参与宿主装载校验。
 - `platforms` 缺省表示双平台都支持；不匹配时宿主直接跳过并说明原因。
 - `requires.harness` 是唯一的硬性版本约束；不匹配时拒绝装载。
 - **插件之间不建立硬依赖。** 需要探测其他插件是否提供某项能力时，使用 `ctx.inspect()`；缺失时自行降级。装载顺序仅由配置决定。

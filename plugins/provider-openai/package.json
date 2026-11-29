@@ -20,6 +20,37 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "apiKey",
+        "label": "API Key",
+        "type": "string",
+        "secret": true,
+        "placeholder": "${keychain:OPENAI_API_KEY}",
+        "description": "推荐写 ${keychain:NAME} 或 ${env:NAME} 占位符，不要写入明文。"
+      },
+      {
+        "key": "baseUrl",
+        "label": "Base URL",
+        "type": "string",
+        "default": "https://api.openai.com/v1",
+        "description": "兼容网关地址；请求发往 <baseUrl>/chat/completions。"
+      },
+      {
+        "key": "maxTokens",
+        "label": "输出上限（token）",
+        "type": "number",
+        "default": 8192,
+        "description": "单次回复输出上限。"
+      },
+      {
+        "key": "includeUsage",
+        "label": "请求 usage 统计",
+        "type": "boolean",
+        "default": true,
+        "description": "部分网关不支持 stream_options.include_usage，可关闭。"
+      }
+    ]
   }
 }

@@ -400,6 +400,49 @@ if (!report.passed) console.error(report.cases.filter((item) => !item.passed));
 - npm 安装（`once plugin add` / lockfile）与运行中 reload 属于 M2；当前插件需由宿主可解析的包或显式路径提供。
 - 默认插件不使用原生模块；需要原生能力时自行承担双平台构建，或走 sidecar。
 
+### 声明可配置项（桌面设置页）
+
+`harness.config` 是可选的字段数组：声明后，桌面插件列表会为该插件显示设置按钮，表单写回 `pluginsConfig.<id>`。没有声明（或数组为空）的插件不显示设置入口。
+
+```json
+{
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "config": [
+      {
+        "key": "mode",
+        "label": "审批模式",
+        "type": "select",
+        "default": "ask",
+        "options": [
+          { "value": "ask", "label": "询问" },
+          { "value": "allow", "label": "放行" }
+        ],
+        "description": "ask 交互审批；allow 直接放行非高危写入。"
+      }
+    ]
+  }
+}
+```
+
+字段：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `key` / `label` / `type` | 是 | 对应 `ctx.config` 的键、界面标题与控件类型 |
+| `type` | 是 | `string` / `text`（多行）/ `number` / `boolean` / `select` / `json` |
+| `default` | 否 | 未配置时表单展示的默认值；留空保存会删除该键，回退到插件自身默认 |
+| `options` | `select` 必填 | `{ value, label }[]`；保存时校验取值 |
+| `description` / `placeholder` | 否 | 表单说明与占位提示 |
+| `secret` | 否 | 渲染为密码框；仍推荐配置 `${keychain:NAME}` / `${env:NAME}`，不要写明文 |
+
+约束：
+
+- 构建期 `scripts/build-plugin-docs.mjs` 只把**有 README** 的插件收进桌面目录；没有 README 的插件不会出现在桌面插件列表，也不会开放设置页。
+- 桌面 main 只接受目录中登记的插件与字段，写入前按 `type` 校验；未知插件/字段直接拒绝。保存后自动重启宿主，让新配置生效。
+- 设置表单只回读声明过的字段；未声明的配置（如 `apiKey` 之外的扩展键）保留但不展示。
+
 ### 仓库内插件的 README 验收
 
 `npm run check` 要求每个 `plugins/*` 目录都有 `README.md`，且满足：

@@ -30,6 +30,7 @@ import {
 import type {
   ClientStatus,
   UiHost,
+  UiPluginConfigField,
   UiRenderContext,
   UiState,
   UiTimelineEntry,
@@ -70,6 +71,15 @@ interface Elements {
   docsTitle: HTMLElement;
   docsMeta: HTMLElement;
   docsBody: HTMLElement;
+  settingsView: HTMLElement;
+  settingsBack: HTMLButtonElement;
+  settingsTitle: HTMLElement;
+  settingsMeta: HTMLElement;
+  settingsNotice: HTMLElement;
+  settingsError: HTMLElement;
+  settingsFields: HTMLElement;
+  settingsSave: HTMLButtonElement;
+  settingsCancel: HTMLButtonElement;
   newSession: HTMLButtonElement;
   sessionCount: HTMLElement;
   sessionList: HTMLUListElement;
@@ -155,6 +165,15 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
     docsTitle: byId('docs-title'),
     docsMeta: byId('docs-meta'),
     docsBody: byId('docs-body'),
+    settingsView: byId('settings-view'),
+    settingsBack: byId<HTMLButtonElement>('settings-back'),
+    settingsTitle: byId('settings-title'),
+    settingsMeta: byId('settings-meta'),
+    settingsNotice: byId('settings-notice'),
+    settingsError: byId('settings-error'),
+    settingsFields: byId('settings-fields'),
+    settingsSave: byId<HTMLButtonElement>('settings-save'),
+    settingsCancel: byId<HTMLButtonElement>('settings-cancel'),
     newSession: byId<HTMLButtonElement>('new-session'),
     sessionCount: byId('session-count'),
     sessionList: byId<HTMLUListElement>('session-list'),
@@ -201,6 +220,7 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
   let stickToBottom = true;
   let setupOpenSeen = false;
   let docsRenderedKey = '';
+  let settingsRenderedKey = '';
   let renderedApprovalId: string | undefined;
   let modelSignature = '';
 
@@ -214,6 +234,7 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
     els.dataDir.title = state.dataDir;
     renderSidebar(els, state);
     renderDocs(els, state);
+    renderSettings(els, state);
     renderChat(els, state, timeline);
     renderModelPicker(els, state);
     renderSetup(els, state);
@@ -227,6 +248,9 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
     els.tabSessions.addEventListener('click', () => host.actions.setSidebarTab('sessions'));
     els.tabPlugins.addEventListener('click', () => host.actions.setSidebarTab('plugins'));
     els.docsBack.addEventListener('click', () => host.actions.closeDocs());
+    els.settingsBack.addEventListener('click', () => host.actions.closePluginSettings());
+    els.settingsCancel.addEventListener('click', () => host.actions.closePluginSettings());
+    els.settingsSave.addEventListener('click', () => saveSettings(els, host));
     els.newSession.addEventListener('click', () => {
       void host.actions.createSession().then(() => els.input.focus());
     });
@@ -264,7 +288,14 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
       if (sessionId) void host.actions.selectSession(sessionId);
     });
     els.pluginList.addEventListener('click', (event) => {
-      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-plugin-id]');
+      const origin = event.target as HTMLElement | null;
+      const settings = origin?.closest<HTMLElement>('[data-plugin-settings]');
+      const settingsId = settings?.dataset['pluginSettings'];
+      if (settingsId) {
+        host.actions.openPluginSettings(settingsId);
+        return;
+      }
+      const target = origin?.closest<HTMLElement>('[data-plugin-id]');
       const pluginId = target?.dataset['pluginId'];
       if (pluginId) host.actions.openPluginDoc(pluginId);
     });
@@ -276,6 +307,7 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
       const state = host.getState();
       if (state.setup.open) host.actions.closeSetup(true);
       else if (state.approval) host.actions.decide(false, undefined, '用户关闭审批');
+      else if (state.settings.openId !== undefined) host.actions.closePluginSettings();
       else if (state.docs.openId !== undefined) host.actions.closeDocs();
     });
   }
@@ -347,6 +379,7 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
     });
     for (const plugin of ordered) {
       const item = document.createElement('li');
+      item.className = 'plugin-item';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'plugin';
@@ -363,12 +396,6 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
       name.className = 'plugin-name';
       name.textContent = pluginName(plugin.id);
       head.append(name);
-      if (plugin.builtin) {
-        const tag = document.createElement('span');
-        tag.className = 'plugin-tag';
-        tag.textContent = '内置';
-        head.append(tag);
-      }
       body.append(head);
       const description = pluginDescription(plugin.id);
       if (description) {
@@ -378,7 +405,24 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
         body.append(desc);
       }
       button.append(dot, body);
+      if (plugin.builtin) {
+        const tag = document.createElement('span');
+        tag.className = 'plugin-tag';
+        tag.textContent = '内置';
+        button.append(tag);
+      }
       item.append(button);
+      if (plugin.config && plugin.config.length > 0) {
+        const settings = document.createElement('button');
+        settings.type = 'button';
+        settings.className = 'plugin-settings';
+        settings.dataset['pluginSettings'] = plugin.id;
+        settings.textContent = '⚙';
+        settings.title = '插件设置';
+        settings.setAttribute('aria-label', `设置 ${pluginName(plugin.id)}`);
+        if (plugin.id === state.settings.openId) settings.classList.add('selected');
+        item.append(settings);
+      }
       els.pluginList.append(item);
     }
 
@@ -422,6 +466,80 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
       note.textContent = '这个插件没有内置 README。';
       els.docsBody.append(note);
     }
+  }
+
+  function renderSettings(els: Elements, state: UiState): void {
+    const view = state.settings;
+    const open = view.openId !== undefined;
+    els.main.classList.toggle('settings-open', open);
+    els.settingsView.hidden = !open;
+    if (!open) {
+      settingsRenderedKey = '';
+      return;
+    }
+    const plugin = state.plugins.find((item) => item.id === view.openId);
+    const fields = plugin?.config ?? [];
+    els.settingsTitle.textContent = pluginName(view.openId ?? '');
+    els.settingsMeta.textContent = [view.openId ?? '', plugin?.state ?? '']
+      .filter((part) => part !== '')
+      .join(' · ');
+    els.settingsSave.disabled = !view.loaded || view.saving || fields.length === 0;
+    els.settingsCancel.disabled = view.saving;
+    els.settingsNotice.hidden = !view.saved;
+    els.settingsError.hidden = view.error === '';
+    els.settingsError.textContent = view.error;
+
+    const key = `${view.openId}\u0000${view.loaded}\u0000${JSON.stringify(view.values)}\u0000${fields
+      .map((field) => field.key)
+      .join(',')}`;
+    if (key === settingsRenderedKey) return;
+    settingsRenderedKey = key;
+    clear(els.settingsFields);
+    if (!view.loaded) {
+      els.settingsFields.textContent = '正在读取配置…';
+      return;
+    }
+    if (fields.length === 0) {
+      els.settingsFields.textContent = '这个插件没有可配置项。';
+      return;
+    }
+    for (const field of fields) els.settingsFields.append(renderSettingField(field, view.values));
+  }
+
+  function renderSettingField(
+    field: UiPluginConfigField,
+    values: Readonly<Record<string, unknown>>,
+  ): HTMLElement {
+    const wrap = document.createElement('label');
+    wrap.className = field.type === 'boolean' ? 'settings-check' : 'settings-field';
+    if (field.type === 'text' || field.type === 'json') wrap.classList.add('settings-wide');
+    const label = document.createElement('span');
+    label.textContent = field.label;
+    const control = createSettingControl(field, values[field.key] ?? field.default);
+    control.dataset['settingKey'] = field.key;
+    if (field.type === 'boolean') wrap.append(control, label);
+    else wrap.append(label, control);
+    if (field.description) {
+      const hint = document.createElement('span');
+      hint.className = 'settings-hint';
+      hint.textContent = field.description;
+      wrap.append(hint);
+    }
+    return wrap;
+  }
+
+  function saveSettings(els: Elements, host: UiHost): void {
+    const view = host.getState().settings;
+    if (view.openId === undefined || view.saving) return;
+    const fields = host.getState().plugins.find((item) => item.id === view.openId)?.config ?? [];
+    const result = readSettingsForm(els.settingsFields, fields);
+    if ('error' in result) {
+      els.settingsError.textContent = result.error;
+      els.settingsError.hidden = false;
+      return;
+    }
+    els.settingsError.hidden = true;
+    void host.actions.savePluginSettings(result.values);
   }
 
   function renderChat(els: Elements, state: UiState, timeline: readonly UiTimelineEntry[]): void {
@@ -633,6 +751,111 @@ function createWorkbench(root: HTMLElement, host: UiHost): UiWorkbench {
       clear(root);
     },
   };
+}
+
+// ---- 插件设置表单 ----
+
+function createSettingControl(
+  field: UiPluginConfigField,
+  current: unknown,
+): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
+  switch (field.type) {
+    case 'boolean': {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = current === true;
+      return input;
+    }
+    case 'select': {
+      const select = document.createElement('select');
+      const options = field.options ?? [];
+      const value =
+        typeof current === 'string' && options.some((option) => option.value === current)
+          ? current
+          : '';
+      for (const item of options) {
+        const option = document.createElement('option');
+        option.value = item.value;
+        option.textContent = item.label;
+        select.append(option);
+      }
+      if (value !== '') select.value = value;
+      return select;
+    }
+    case 'number': {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.step = 'any';
+      input.value = current === undefined ? '' : String(current);
+      return input;
+    }
+    case 'text': {
+      const area = document.createElement('textarea');
+      area.value = settingText(current);
+      area.placeholder = field.placeholder ?? '';
+      return area;
+    }
+    case 'json': {
+      const area = document.createElement('textarea');
+      area.value = current === undefined ? '' : JSON.stringify(current, null, 2);
+      area.placeholder = field.placeholder ?? '';
+      area.spellcheck = false;
+      return area;
+    }
+    default: {
+      const input = document.createElement('input');
+      input.type = field.secret ? 'password' : 'text';
+      input.value = settingText(current);
+      input.placeholder = field.placeholder ?? '';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      return input;
+    }
+  }
+}
+
+function settingText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}
+
+function readSettingsForm(
+  container: HTMLElement,
+  fields: readonly UiPluginConfigField[],
+): { values: Record<string, unknown> } | { error: string } {
+  const values: Record<string, unknown> = {};
+  const controls = Array.from(container.querySelectorAll<HTMLElement>('[data-setting-key]'));
+  for (const control of controls) {
+    const key = control.dataset['settingKey'];
+    const field = fields.find((item) => item.key === key);
+    if (!key || !field) continue;
+    if (field.type === 'boolean') {
+      values[key] = (control as HTMLInputElement).checked;
+      continue;
+    }
+    const raw = (control as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+    if (field.type === 'number') {
+      if (raw.trim() === '') {
+        values[key] = '';
+        continue;
+      }
+      const value = Number(raw);
+      if (!Number.isFinite(value)) return { error: `${field.label} 必须是数字` };
+      values[key] = value;
+      continue;
+    }
+    if (field.type === 'json' && raw.trim() !== '') {
+      try {
+        values[key] = JSON.parse(raw) as unknown;
+      } catch {
+        return { error: `${field.label} 不是合法 JSON` };
+      }
+      continue;
+    }
+    values[key] = raw;
+  }
+  return { values };
 }
 
 // ---- 默认渲染器 ----

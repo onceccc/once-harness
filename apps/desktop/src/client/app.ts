@@ -15,6 +15,7 @@ import type {
   ApprovalResponse,
   ApprovalView,
   ModelsListResult,
+  PluginConfigField,
   PluginInfo,
   ProviderModels,
   ProviderSetupInput,
@@ -54,9 +55,20 @@ interface Bootstrap {
   host: HostSnapshot;
 }
 
+interface PluginCatalog {
+  docs: Record<string, string>;
+  plugins: Record<string, { config?: PluginConfigField[] }>;
+}
+
+interface PluginSettingsResult {
+  values: Record<string, unknown>;
+}
+
 interface Bridge {
   bootstrap(): Promise<Bootstrap>;
   configureProvider(input: ProviderSetupInput): Promise<ProviderSetupResult>;
+  pluginSettings(id: string): Promise<PluginSettingsResult>;
+  savePluginSettings(id: string, values: Record<string, unknown>): Promise<PluginSettingsResult>;
   onHostState(callback: (snapshot: HostSnapshot) => void): () => void;
 }
 
@@ -89,12 +101,19 @@ let approval: { view: ApprovalView } | undefined;
 let renderQueued = false;
 let sidebarTab: SidebarTab = 'sessions';
 let selectedPluginId: string | undefined;
-let docs: Readonly<Record<string, string>> | undefined;
-let docsPromise: Promise<Record<string, string>> | undefined;
+let catalog: PluginCatalog | undefined;
+let catalogPromise: Promise<PluginCatalog> | undefined;
 let docsLoaded = false;
 let docsBody = '';
 let docsError = '';
 let docsGeneration = 0;
+let settingsOpenId: string | undefined;
+let settingsLoaded = false;
+let settingsSaving = false;
+let settingsSaved = false;
+let settingsValues: Record<string, unknown> = {};
+let settingsError = '';
+let settingsGeneration = 0;
 const MODEL_STORAGE_KEY = 'once.model.selected';
 const SETUP_DISMISSED_KEY = 'once.setup.dismissed';
 
@@ -118,6 +137,9 @@ const actions: UiActions = {
   setSidebarTab,
   openPluginDoc,
   closeDocs,
+  openPluginSettings,
+  closePluginSettings,
+  savePluginSettings,
   changeModel,
   openSetup,
   closeSetup,
@@ -134,6 +156,11 @@ async function bootApplication(): Promise<void> {
   try {
     const module = await loadBuiltinWorkbench();
     workbench = await module.mount(root, uiHost);
+    // 提前读取插件目录：没有 README 的插件不进入列表，可配置插件带上设置项。
+    void loadPluginCatalog().catch((err: unknown) => {
+      bannerText = `读取插件目录失败：${messageOf(err)}`;
+      scheduleRender();
+    });
   } catch (err) {
     // 模板或 workbench 失败时保持启动器可见；shell 仍连接宿主，审批按拒绝兜底。
     console.error('[once] workbench 加载失败', err);
@@ -190,7 +217,7 @@ function snapshot(): UiState {
         }
       : {}),
     sessions,
-    plugins,
+    plugins: visiblePlugins(),
     ...(approval ? { approval: approval.view } : {}),
     banner: bannerText,
     modelCatalog,
@@ -203,8 +230,28 @@ function snapshot(): UiState {
       markdown: docsBody,
       error: docsError,
     },
+    settings: {
+      ...(settingsOpenId !== undefined ? { openId: settingsOpenId } : {}),
+      loaded: settingsLoaded,
+      saving: settingsSaving,
+      saved: settingsSaved,
+      values: settingsValues,
+      error: settingsError,
+    },
     sidebarTab,
   };
+}
+
+/** 目录未加载时先展示全部；加载后只保留有 README 的插件，并带上声明的设置项。 */
+function visiblePlugins(): PluginInfo[] {
+  if (!catalog) return plugins;
+  const visible: PluginInfo[] = [];
+  for (const plugin of plugins) {
+    if (catalog.docs[plugin.id] === undefined) continue;
+    const config = catalog.plugins[plugin.id]?.config;
+    visible.push(config && config.length > 0 ? { ...plugin, config } : plugin);
+  }
+  return visible;
 }
 
 function scheduleRender(): void {
@@ -659,11 +706,15 @@ async function cancelTurn(): Promise<void> {
 
 function setSidebarTab(tab: SidebarTab): void {
   sidebarTab = tab;
-  if (tab === 'sessions' && selectedPluginId) closeDocs();
+  if (tab === 'sessions') {
+    if (selectedPluginId) closeDocs();
+    if (settingsOpenId) closePluginSettings();
+  }
   scheduleRender();
 }
 
 function openPluginDoc(id: string): void {
+  if (settingsOpenId) closePluginSettings();
   selectedPluginId = id;
   docsLoaded = false;
   docsBody = '';
@@ -677,15 +728,16 @@ function closeDocs(): void {
   docsLoaded = false;
   docsBody = '';
   docsError = '';
+  docsGeneration += 1;
   scheduleRender();
 }
 
 async function loadPluginDoc(id: string): Promise<void> {
   const generation = ++docsGeneration;
   try {
-    const all = await loadPluginDocs();
+    const all = await loadPluginCatalog();
     if (generation !== docsGeneration || selectedPluginId !== id) return;
-    docsBody = all[id] ?? '';
+    docsBody = all.docs[id] ?? '';
     docsError = '';
     docsLoaded = true;
   } catch (err) {
@@ -697,22 +749,94 @@ async function loadPluginDoc(id: string): Promise<void> {
   scheduleRender();
 }
 
-function loadPluginDocs(): Promise<Record<string, string>> {
-  if (docs) return Promise.resolve({ ...docs });
-  docsPromise ??= fetch('/plugin-docs.json')
+function openPluginSettings(id: string): void {
+  const plugin = visiblePlugins().find((item) => item.id === id);
+  if (!plugin?.config || plugin.config.length === 0) return;
+  if (selectedPluginId) closeDocs();
+  settingsOpenId = id;
+  settingsLoaded = false;
+  settingsSaving = false;
+  settingsSaved = false;
+  settingsValues = {};
+  settingsError = '';
+  scheduleRender();
+  void loadPluginSettings(id);
+}
+
+function closePluginSettings(): void {
+  settingsOpenId = undefined;
+  settingsLoaded = false;
+  settingsSaving = false;
+  settingsSaved = false;
+  settingsValues = {};
+  settingsError = '';
+  settingsGeneration += 1;
+  scheduleRender();
+}
+
+async function loadPluginSettings(id: string): Promise<void> {
+  const generation = ++settingsGeneration;
+  try {
+    const bridge = window.once;
+    if (!bridge) throw new Error('桌面桥不可用');
+    const result = await bridge.pluginSettings(id);
+    if (generation !== settingsGeneration || settingsOpenId !== id) return;
+    settingsValues = result.values;
+    settingsError = '';
+    settingsLoaded = true;
+  } catch (err) {
+    if (generation !== settingsGeneration || settingsOpenId !== id) return;
+    settingsValues = {};
+    settingsError = messageOf(err);
+    settingsLoaded = true;
+  }
+  scheduleRender();
+}
+
+async function savePluginSettings(values: Readonly<Record<string, unknown>>): Promise<boolean> {
+  const id = settingsOpenId;
+  if (id === undefined || settingsSaving) return false;
+  const generation = settingsGeneration;
+  settingsSaving = true;
+  settingsSaved = false;
+  settingsError = '';
+  scheduleRender();
+  try {
+    const bridge = window.once;
+    if (!bridge) throw new Error('桌面桥不可用');
+    const result = await bridge.savePluginSettings(id, { ...values });
+    if (generation !== settingsGeneration || settingsOpenId !== id) return false;
+    settingsValues = result.values;
+    settingsSaving = false;
+    settingsSaved = true;
+  } catch (err) {
+    if (generation !== settingsGeneration || settingsOpenId !== id) return false;
+    settingsSaving = false;
+    settingsError = messageOf(err);
+    scheduleRender();
+    return false;
+  }
+  scheduleRender();
+  return true;
+}
+
+function loadPluginCatalog(): Promise<PluginCatalog> {
+  if (catalog) return Promise.resolve(catalog);
+  catalogPromise ??= fetch('/plugin-docs.json')
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json() as Promise<Record<string, string>>;
+      return response.json() as Promise<PluginCatalog>;
     })
     .then((loaded) => {
-      docs = loaded;
+      catalog = loaded;
+      scheduleRender();
       return loaded;
     })
     .catch((err: unknown) => {
-      docsPromise = undefined;
+      catalogPromise = undefined;
       throw err;
     });
-  return docsPromise;
+  return catalogPromise;
 }
 
 // ---- 通知与服务端请求 ----

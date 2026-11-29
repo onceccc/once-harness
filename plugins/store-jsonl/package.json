@@ -26,6 +26,15 @@
     ],
     "requires": {
       "harness": ">=0.0.0 <1.0.0"
-    }
+    },
+    "config": [
+      {
+        "key": "root",
+        "label": "存储根目录",
+        "type": "string",
+        "placeholder": "默认使用宿主数据目录（~/.once）",
+        "description": "会话 JSONL 的根目录，建议使用绝对路径；留空使用宿主数据目录。"
+      }
+    ]
   }
 }

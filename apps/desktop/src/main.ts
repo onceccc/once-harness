@@ -11,7 +11,16 @@ import { PROTOCOL_VERSION } from '@once/protocol';
 import { installAppProtocol, registerAppScheme } from './launcher/app-protocol.js';
 import { builtinUiPlugins } from './launcher/builtin-ui-plugins.js';
 import { createElectronHostChildFactory } from './electron-child.js';
-import { configureProvider, parseProviderSetupInput } from './provider-setup.js';
+import {
+  defaultConfigPath,
+  configureProvider,
+  parseProviderSetupInput,
+} from './provider-setup.js';
+import {
+  loadPluginCatalog,
+  readPluginSettings,
+  savePluginSettings,
+} from './settings/plugin-settings.js';
 import { guardWebContents } from './security.js';
 import { HostSupervisor, type HostSupervisorSnapshot } from './supervisor.js';
 import { createMainWindow } from './window.js';
@@ -20,6 +29,8 @@ registerAppScheme();
 
 const SMOKE = process.env['ONCE_DESKTOP_SMOKE'] === '1' || process.argv.includes('--smoke');
 const DATA_DIR = process.env['ONCE_DESKTOP_DATA_DIR'] ?? join(homedir(), '.once');
+/** 插件设置写用户配置；冒烟固定在临时目录，避免污染开发机。 */
+const CONFIG_PATH = SMOKE ? join(DATA_DIR, 'config.json') : defaultConfigPath();
 
 if (SMOKE) {
   app.disableHardwareAcceleration();
@@ -83,6 +94,24 @@ async function start(): Promise<void> {
     const result = await configureProvider(parsed);
     void restartHost();
     return result;
+  });
+  ipcMain.handle('once:plugin-settings', async (event, id) => {
+    ensureMainSender(event);
+    if (typeof id !== 'string' || id === '') throw new Error('插件 id 必须是字符串');
+    const catalog = await loadPluginCatalog(app.getAppPath());
+    return { values: await readPluginSettings(CONFIG_PATH, catalog, id) };
+  });
+  ipcMain.handle('once:plugin-save-settings', async (event, id, values) => {
+    ensureMainSender(event);
+    if (typeof id !== 'string' || id === '') throw new Error('插件 id 必须是字符串');
+    const catalog = await loadPluginCatalog(app.getAppPath());
+    try {
+      const saved = await savePluginSettings(CONFIG_PATH, catalog, id, values);
+      void restartHost();
+      return { values: saved };
+    } catch (err) {
+      throw new Error(`保存插件配置失败：${errorMessage(err)}`);
+    }
   });
   installAppProtocol(app.getAppPath(), builtinUiPlugins(app.getAppPath()));
   openWindow();
@@ -156,6 +185,13 @@ function restartHost(): Promise<void> {
   return restarting;
 }
 
+/** 只接受主窗口发起的特权 IPC；preload 之外的页面拿不到这些通道。 */
+function ensureMainSender(event: { sender: unknown }): void {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
+    throw new Error('拒绝来自非主窗口的配置请求');
+  }
+}
+
 function bootstrap(): unknown {
   return {
     protocolVersion: PROTOCOL_VERSION,
@@ -219,7 +255,10 @@ async function runSmoke(): Promise<void> {
     if (isolation.protocol !== 'app:') {
       throw new Error(`渲染层未从 app://once 加载：${isolation.protocol}`);
     }
-    if (isolation.bridge.join(',') !== 'bootstrap,configureProvider,onHostState') {
+    if (
+      isolation.bridge.join(',') !==
+      'bootstrap,configureProvider,onHostState,pluginSettings,savePluginSettings'
+    ) {
       throw new Error(`preload 暴露了意外的 API：${isolation.bridge.join(',')}`);
     }
 
@@ -242,9 +281,41 @@ async function runSmoke(): Promise<void> {
     if (docs.tab !== 'true' || !docs.text.includes('用途')) {
       throw new Error(`插件说明未正确渲染：tab=${docs.tab} text=${docs.text.slice(0, 120)}`);
     }
+
+    // 插件设置：声明了 harness.config 的插件应显示齿轮，打开后渲染表单（不保存，避免重启宿主）。
+    logger.info('smoke: 打开插件设置');
+    const gear = await evaluate<boolean>(
+      window,
+      `(() => {
+        const button = document.querySelector('#plugin-list [data-plugin-settings]');
+        if (!(button instanceof HTMLElement)) return false;
+        button.click();
+        return true;
+      })()`,
+    );
+    if (!gear) throw new Error('插件列表没有可配置插件或设置按钮未渲染');
+    const settings = await waitFor(
+      async () => {
+        const value = await evaluate<{ open: boolean; fields: number; title: string }>(
+          window,
+          `(() => {
+            const view = document.getElementById('settings-view');
+            return {
+              open: view instanceof HTMLElement && !view.hidden,
+              fields: document.querySelectorAll('#settings-fields [data-setting-key]').length,
+              title: document.getElementById('settings-title')?.textContent ?? '',
+            };
+          })()`,
+        );
+        return value.open && value.fields > 0 ? value : undefined;
+      },
+      10_000,
+      '插件设置未渲染',
+    );
+    if (settings.title === '') throw new Error('插件设置标题为空');
     await evaluate(
       window,
-      `document.getElementById('docs-back').click(); document.getElementById('tab-sessions').click(); true`,
+      `document.getElementById('settings-back').click(); document.getElementById('tab-sessions').click(); true`,
     );
 
     // 新建会话并跑一轮工具调用（mock Provider → echo）。

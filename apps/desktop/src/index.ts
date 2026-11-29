@@ -5,3 +5,4 @@ export * from './supervisor.js';
 export * from './node-child.js';
 export * from './security.js';
 export * from './provider-setup.js';
+export * from './settings/plugin-settings.js';

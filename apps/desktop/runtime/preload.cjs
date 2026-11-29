@@ -8,6 +8,8 @@ const HOST_STATE_CHANNEL = 'once:host-state';
 contextBridge.exposeInMainWorld('once', {
   bootstrap: () => ipcRenderer.invoke('once:bootstrap'),
   configureProvider: (input) => ipcRenderer.invoke('once:provider-setup', input),
+  pluginSettings: (id) => ipcRenderer.invoke('once:plugin-settings', id),
+  savePluginSettings: (id, values) => ipcRenderer.invoke('once:plugin-save-settings', id, values),
   onHostState: (callback) => {
     if (typeof callback !== 'function') {
       throw new TypeError('onHostState 需要回调函数');

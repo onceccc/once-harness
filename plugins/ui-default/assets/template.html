@@ -144,6 +144,25 @@
       </header>
       <article id="docs-body" class="docs-body"></article>
     </section>
+
+    <section id="settings-view" class="docs-view" hidden aria-label="插件设置">
+      <header class="docs-header">
+        <button id="settings-back" class="button ghost" type="button">← 返回对话</button>
+        <div class="docs-title">
+          <h2 id="settings-title"></h2>
+          <p id="settings-meta" class="meta"></p>
+        </div>
+        <div class="settings-actions">
+          <button id="settings-cancel" class="button ghost" type="button">取消</button>
+          <button id="settings-save" class="button primary" type="button">保存</button>
+        </div>
+      </header>
+      <div class="settings-body">
+        <p id="settings-notice" class="settings-hint" hidden>已保存，宿主重启后生效。</p>
+        <p id="settings-error" class="settings-error" hidden></p>
+        <div id="settings-fields" class="settings-fields"></div>
+      </div>
+    </section>
   </main>
 
   <div id="setup-backdrop" class="backdrop" hidden>

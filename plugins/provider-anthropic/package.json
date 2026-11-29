@@ -20,6 +20,30 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "apiKey",
+        "label": "API Key",
+        "type": "string",
+        "secret": true,
+        "placeholder": "${keychain:ANTHROPIC_API_KEY}",
+        "description": "推荐写 ${keychain:NAME} 或 ${env:NAME} 占位符，不要写入明文。"
+      },
+      {
+        "key": "baseUrl",
+        "label": "Base URL",
+        "type": "string",
+        "default": "https://api.anthropic.com",
+        "description": "兼容网关地址；末尾斜杠会被去掉。"
+      },
+      {
+        "key": "maxTokens",
+        "label": "输出上限（token）",
+        "type": "number",
+        "default": 8192,
+        "description": "单次回复的输出 token 上限。"
+      }
+    ]
   }
 }

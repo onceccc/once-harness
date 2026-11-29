@@ -224,6 +224,19 @@ function trimTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
+/** 供插件设置复用：读取用户配置对象；文件缺失或不是对象时视为空配置。 */
+export async function readUserConfig(path: string): Promise<Record<string, unknown>> {
+  const raw = await readConfig(path);
+  return isRecord(raw) ? { ...raw } : {};
+}
+
+export async function writeUserConfig(
+  path: string,
+  config: Record<string, unknown>,
+): Promise<void> {
+  await writeConfig(path, config);
+}
+
 async function readConfig(path: string): Promise<unknown> {
   let text: string;
   try {
