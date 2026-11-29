@@ -149,7 +149,8 @@ eventsOfType(events, 'tool.completed');
 `scripts/check-knowledge.mjs`：
 
 1. 必须存在 `docs/architecture.md`、`docs/progress.md`、`docs/knowledge/README.md`。
-2. 每个 workspace 包的 npm 名称必须出现在知识库文本中（模块级覆盖）。
+2. 每个 `plugins/*` 必须有 `README.md`（≥200 字符），且包含 `## 用途`、`## 配置`、`## 注册能力`、`## 权限与风险`。
+3. 每个 workspace 包的 npm 名称必须出现在知识库文本中（模块级覆盖）。
 
 ---
 
