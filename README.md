@@ -2,17 +2,13 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M4 已完成（M4-02 暂缓）** — M0–M3 阶段门均已关闭（M2 tag `v0.2.0`；`v0.3.0` draft 是 M3 构建，待人工发布）。M3 已交付 CLI / 桌面客户端、utilityProcess 宿主监管与崩溃恢复、dmg/NSIS 打包、安装冒烟、发布流水线与用户文档。
-
-M4 已合并：**钥匙串**（`${keychain:NAME}` + `once keychain set/get/delete`）、**进程隔离**（`@once/plugin-sidecar`，子进程 + 能力 API，内核契约不变）、**模型摘要**（`context-budget` 可选 `summarizer: "model"`）、**审计导出**（本地 JSONL，默认关闭）、**边界加固**（遍历/长路径/编码/输出上限）。
-
-按 architecture D-17 **不采购代码签名证书**：发布为 unsigned 降级构建并明确标注；M3-04 真实签名/公证与 M4-02 自动更新暂缓，不作为阻塞项。插件 API 与协议保持冻结，只增不改。
+> 项目阶段、验证证据与已知限制以 [docs/progress.md](docs/progress.md) 为准，规划见 [docs/roadmap.md](docs/roadmap.md)。当前发布为 **unsigned** 构建（不采购签名证书，自动更新暂缓），详见 [signing.md](docs/knowledge/signing.md)。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 292 个测试 + CLI / Electron 冒烟
+npm run verify                       # typecheck + 门禁 + 全部测试 + CLI / Electron 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
