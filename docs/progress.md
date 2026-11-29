@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-05 桌面端到端已实现，本机开发态与安装包路径均通过，待双平台 CI |
+| 当前阶段 | M3-05 桌面端到端完成并双平台验证；下一步 M3-06 |
 | 下一阶段 | M3-06 发布流水线 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -116,7 +116,7 @@
 | M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
 | M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
 | M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
-| M3-05 | 桌面端到端 | 🟡 | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；待双平台 CI |
+| M3-05 | 桌面端到端 | ✅ | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；[CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 双平台安装包端到端通过 |
 
 ---
 
@@ -155,6 +155,7 @@
 | GitHub Actions [run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) | ✅ M3-01 双平台 `npm run verify` 通过（macOS 35s、Windows 1m29s；含真实 Electron 冒烟） |
 | GitHub Actions [run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) | ✅ M3-02 双平台 `npm run verify` 通过（macOS 26s、Windows 1m21s；含完整 UI 冒烟） |
 | GitHub Actions [run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) | ✅ M3-03 双平台 verify + 打包 + 安装冒烟通过（macOS 1m21s、Windows 3m14s） |
+| GitHub Actions [run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) | ✅ M3-05 双平台 verify + 打包 + 安装包端到端通过（macOS 1m18s、Windows 3m29s） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -529,6 +530,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-03 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3-04 签名/公证流水线 | 新增 `knowledge/signing.md`；`README.md`、`modules/desktop.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-05 桌面端到端 | `knowledge/modules/desktop.md`、`testing.md`、`operations.md`、`progress.md` |
+| 2026-11-29 | M3-05 双平台 CI 通过 | `progress.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -576,4 +578,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M3-03 桌面打包（staging、asar/unpack、图标、dmg/NSIS、安装冒烟）；本机 packaged 与 DMG 安装冒烟通过。
 - **2026-11-29**：M3-03 双平台 CI 通过（[run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065)：macOS 1m21s、Windows 3m14s，含打包与安装冒烟）。
 - **2026-11-29**：完成 M3-04 签名/公证流水线与验证脚本（unsigned 报告明确）；真实证书 secrets 待配置。
-- **2026-11-29**：完成 M3-05 桌面端到端（两会话、允许/拒绝、切换、SIGKILL 重启恢复），开发态与 DMG 安装路径均通过；待双平台 CI。
+- **2026-11-29**：完成 M3-05 桌面端到端（两会话、允许/拒绝、切换、SIGKILL 重启恢复），开发态与 DMG 安装路径均通过。
+- **2026-11-29**：M3-05 双平台 CI 通过（[run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802)：macOS 1m18s、Windows 3m29s，含安装包端到端）。
