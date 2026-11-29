@@ -646,3 +646,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：第三次 tag 运行双平台打包与安装冒烟成功；draft release job 因 Actions 额度未启动，用同 run artifacts 创建 draft release（dmg/setup/checksums，unsigned 明确）。修复 artifact 目录扁平化与空签名变量后需额度恢复复跑。
 - **2026-11-29**：M3 阶段门条件满足，tag `v0.3.0`；M3-04 与 M3-06 的自动化补跑待证书/Actions 额度。
 - **2026-11-29**：仓库转为公开并改用 GitHub Ruleset 保护 `main`（必需 PR、必需双平台 `verify`、禁止强推与删除）；ci 改为只在 main 与 PR 触发、PR 只跑 verify、打包移到合并后与 tag；`v0.3.0` 复跑通过，release 流水线自动创建 draft release，M3-06 关闭；启用 secret scanning、Dependabot 与 CodeQL。
+- **2026-11-29**：消除 4 处 ReDoS 正则回溯（policy 的 rm 规则改分词扫描，shell 扩展名判断与两个 Provider 的 baseUrl 去尾斜杠改索引扫描），新增 2 个测试，CodeQL 告警清零；`protect-main` 增加 `code_scanning` 规则（high 及以上告警禁止合并）。
+- **2026-11-29**：PR 恢复打包验证——打包与安装冒烟重新纳入 PR CI，使 staging/asar/dmg/NSIS 与安装后启动的回归也能挡住合并；ci 在 PR 与 main 上口径一致。
