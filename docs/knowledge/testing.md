@@ -31,6 +31,7 @@ typecheck (tsc -p tsconfig.json)
 | `npm run smoke:desktop` | 真实启动 Electron，验证 utilityProcess 宿主、渲染层 WS、崩溃重启 | 桌面壳或宿主监管断裂（需要 Electron 二进制） |
 | `npm run package:desktop:mac` / `:win` | 物化 staging 并生成 dmg / NSIS | 打包配置、asar 或依赖物化失败 |
 | `npm run smoke:installer` | 挂载 dmg / 静默安装 NSIS 后启动，跑完整 UI 冒烟 | 安装包不可用或打包后路径失效 |
+| `npm run report:signature` | 报告 codesign/公证/Authenticode 状态；加 `--require-signed` 时未签名即失败 | 签名构建未签名或公证未 staple |
 
 单独运行某个测试文件：
 
@@ -275,6 +276,16 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | DMG 挂载后直接运行并完成对话 | `npm run smoke:installer`（macOS） |
 | NSIS 静默安装后运行并完成对话 | `npm run smoke:installer`（Windows） |
 | 退出后 endpoint 清理、重启恢复 | 安装冒烟复用完整 UI smoke |
+
+### M3-04 签名与公证
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 证书/公证凭据缺失时前置检查明确报错 | `check-signing-env.mjs mac` / `win` |
+| 常规 CI 明确报告 unsigned 降级 | `report:signature`（CI 中非强制） |
+| 签名发布要求有效签名与公证 | `release-sign.yml` + `report:signature -- --require-signed` |
+| macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
+| 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
 ### M2-08 MCP Bridge
 

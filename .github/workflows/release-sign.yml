@@ -1,0 +1,71 @@
+name: release-sign
+
+# 需要证书与公证 secrets；未配置时 workflow 会在前置检查阶段明确失败。
+# 常规 CI 只构建 unsigned 降级产物。
+
+# 仅在手动触发时运行；证书配置完成后再由 M3-06 接入 tag 发布。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: signed dmg (macOS)
+    runs-on: macos-latest
+    env:
+      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check signing credentials
+        run: node apps/desktop/scripts/check-signing-env.mjs mac
+      - run: npm run verify
+      - name: Build signed + notarized dmg
+        run: npm run package:desktop:mac
+      - name: Require valid signature and notarization
+        run: npm run report:signature -- --require-signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: once-macos-signed
+          path: |
+            apps/desktop/.stage/out/*.dmg
+            apps/desktop/.stage/out/*.dmg.blockmap
+          if-no-files-found: error
+
+  win:
+    name: signed nsis (Windows)
+    runs-on: windows-latest
+    env:
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check signing credentials
+        run: node apps/desktop/scripts/check-signing-env.mjs win
+      - run: npm run verify
+      - name: Build signed NSIS
+        run: npm run package:desktop:win
+      - name: Require valid signature
+        run: npm run report:signature -- --require-signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: once-windows-signed
+          path: |
+            apps/desktop/.stage/out/*-setup.exe
+            apps/desktop/.stage/out/*-setup.exe.blockmap
+          if-no-files-found: error

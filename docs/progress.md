@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-03 桌面打包完成并双平台验证；下一步 M3-04 |
-| 下一阶段 | M3-04 签名与公证 |
+| 当前阶段 | M3-04 签名/公证流水线已实现，等待证书 secrets；下一步 M3-05 |
+| 下一阶段 | M3-05 桌面端到端 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -115,6 +115,7 @@
 | M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
 | M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
 | M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
+| M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
 
 ---
 
@@ -133,6 +134,8 @@
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：新建会话、echo 工具轮次（4 条消息）、写入审批 diff 与允许、SIGKILL 后自动重启并恢复 8 条消息、会话/插件 DOM 校验、退出后 endpoint 删除 |
 | `npm run smoke:packaged` | ✅ 打包后的 `once.app`：asar 存在、utilityProcess 从 `app.asar.unpacked` 启动、完整 UI 冒烟通过、退出清理 endpoint |
 | `npm run smoke:installer`（macOS） | ✅ 构建 `once-0.0.0-x64.dmg`，`hdiutil` 挂载后直接运行 `once.app`，完整 UI 冒烟通过并卸载 |
+| `npm run report:signature`（unsigned） | ✅ 明确输出 `signature: unsigned`、verify fail、未 staple、Gatekeeper rejected；退出 0 仅报告 |
+| `check-signing-env.mjs mac`（无 secrets） | ✅ 列出 CSC_LINK / CSC_KEY_PASSWORD / APPLE_* 缺失，退出 1 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -397,6 +400,19 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 静态门禁新增打包配置检查：appId/productName/asar/unpack/dmg/NSIS、图标与 staging 脚本必须存在。
 - 本机验证：`package:desktop:dir` + `smoke:packaged` 通过；`package:desktop:mac` 生成 x64 dmg，`smoke:installer` 挂载后完整 UI 冒烟通过。
 
+### M3-04 签名与公证（2026-11-29）
+
+- `electron-builder.yml`：macOS `hardenedRuntime: true`、`gatekeeperAssess: false`、`notarize: true`，移除固定 `identity: null`；有证书时 electron-builder 自动签名并调用 `@electron/notarize`（notarytool + staple）。Windows 配置 `CSC_LINK`/`CSC_KEY_PASSWORD` 后自动 Authenticode 签名。静态门禁检查这些配置且禁止 `identity: null`。
+- `scripts/check-signing-env.mjs`：发布前检查 `CSC_LINK`/`CSC_KEY_PASSWORD` 与 Apple 凭据（Apple ID 三件套或 App Store Connect API Key），只输出缺失变量名。
+- `scripts/report-signature.mjs`：
+  - macOS：`codesign -dv` Authority、`codesign --verify --deep --strict`、`xcrun stapler validate`、`spctl --assess`。
+  - Windows：PowerShell `Get-AuthenticodeSignature` 检查 `once.exe` 与安装包状态与 Subject。
+  - 默认只报告并退出 0；`--require-signed` 时任何一项不合格退出 1。
+- `.github/workflows/release-sign.yml`：手动触发，mac/win 各自检查凭据 → `verify` → 签名打包 → `--require-signed` → 上传 artifacts。
+- 常规 CI 在安装冒烟后运行 `report:signature`，明确打印 `unsigned（降级构建…）`，不阻塞。
+- 本机验证（无证书）：unsigned dmg 构建 + 安装冒烟通过；`report:signature` 输出 unsigned/verify fail/未 staple/Gatekeeper rejected；`check-signing-env` 列出缺失变量并退出 1。
+- **阻塞**：真实签名与公证需要 Apple Developer ID、Windows 代码签名证书与对应 GitHub secrets；在配置前 M3-04 保持 🟡。
+
 ### 测试覆盖
 
 共 254 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
@@ -437,7 +453,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
 - 桌面消息按纯文本展示，不做 Markdown 渲染；长输出在 UI 中截断，完整内容仍可从事件恢复。
 - 桌面没有工作目录选择器、设置界面与插件启停按钮（插件面板只读）；真实模型需通过 `~/.once/config.json` 配置。
-- 安装包已可生成并启动，但未签名/公证（M3-04）；macOS Gatekeeper 与 Windows SmartScreen 会提示。
+- 签名/公证流水线与验证已实现，但证书 secrets 尚未配置；当前产物为 unsigned 降级构建，macOS Gatekeeper 与 Windows SmartScreen 会提示。
 - 无自动更新与钥匙串（M4）；卸载不清理 `~/.once` 数据。
 - 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
@@ -447,8 +463,9 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
-2. **M3-05 桌面端到端**：安装、会话、审批、拒绝、宿主重启重连与会话恢复。
+1. **M3-05 桌面端到端**：安装、会话、审批、拒绝、宿主重启重连与会话恢复。
+2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
+3. **M3-06 发布流水线**：tag 触发、产物上传、checksum、release notes、draft release。
 
 ---
 
@@ -494,6 +511,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-02 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3-03 桌面打包 | `knowledge/modules/desktop.md`、`overview.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-03 双平台 CI 通过 | `progress.md`（契约无变化） |
+| 2026-11-29 | M3-04 签名/公证流水线 | 新增 `knowledge/signing.md`；`README.md`、`modules/desktop.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -540,3 +558,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：M3-02 双平台 CI 通过（[run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479)，macOS 26s、Windows 1m21s）。
 - **2026-11-29**：完成 M3-03 桌面打包（staging、asar/unpack、图标、dmg/NSIS、安装冒烟）；本机 packaged 与 DMG 安装冒烟通过。
 - **2026-11-29**：M3-03 双平台 CI 通过（[run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065)：macOS 1m21s、Windows 3m14s，含打包与安装冒烟）。
+- **2026-11-29**：完成 M3-04 签名/公证流水线与验证脚本（unsigned 报告明确）；真实证书 secrets 待配置。
