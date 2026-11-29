@@ -268,9 +268,14 @@ function checkDesktopPackaging() {
     [/- node_modules\/\*\*\/\*/m, 'asarUnpack node_modules'],
     [/- target: nsis/m, 'NSIS target'],
     [/- target: dmg/m, 'DMG target'],
+    [/hardenedRuntime:\s*true/m, 'hardenedRuntime'],
+    [/notarize:\s*true/m, 'notarize'],
   ];
   for (const [pattern, label] of required) {
     if (!pattern.test(config)) problems.push(`apps/desktop/electron-builder.yml: 缺少 ${label}`);
+  }
+  if (/identity:\s*null/m.test(config)) {
+    problems.push('apps/desktop/electron-builder.yml: 不应固定 identity: null（会阻止签名构建）');
   }
   if (!existsSync(join(desktop, 'build/icon.png'))) {
     problems.push('apps/desktop/build/icon.png 缺失');

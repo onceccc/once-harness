@@ -22,7 +22,9 @@
     "pack:mac": "npm run stage && electron-builder --mac dmg --config electron-builder.yml",
     "pack:win": "npm run stage && electron-builder --win nsis --config electron-builder.yml",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
-    "smoke:installer": "node scripts/smoke-installer.mjs"
+    "smoke:installer": "node scripts/smoke-installer.mjs",
+    "check:signing-env": "node scripts/check-signing-env.mjs",
+    "report:signature": "node scripts/report-signature.mjs"
   },
   "dependencies": {
     "@once/host": "0.0.0",

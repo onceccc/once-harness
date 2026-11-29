@@ -208,6 +208,13 @@ apps/desktop/.stage/app/
 - 打包后 `app.getAppPath()` 是 `.../app.asar` 文件；main 计算 `hostRoot = app.asar.unpacked`，utilityProcess 的入口与 cwd 都指向它。否则 `cwd` 指向普通文件会让宿主进程直接退出。
 - 渲染层 `app://once` 仍使用 `app.getAppPath()`；Electron 的 asar fs 补丁让 `readFile(app.asar/renderer/...)` 正常读取，客户端 JS 命中 `app.asar.unpacked/dist/client`。
 
+### 签名与公证（M3-04）
+
+- macOS：`hardenedRuntime: true`、`gatekeeperAssess: false`、`notarize: true`；electron-builder 在检测到 `CSC_LINK` + `APPLE_*` 时自动签名、notarize 并 staple。
+- Windows：配置 `CSC_LINK` + `CSC_KEY_PASSWORD` 后，electron-builder 对 `once.exe` 与 NSIS 安装包做 Authenticode 签名。
+- 常规 CI 设置 `CSC_IDENTITY_AUTO_DISCOVERY=false` 生成 unsigned 降级产物，并用 `report:signature` 明确报告；签名发布走 `.github/workflows/release-sign.yml` 并要求 `--require-signed`。
+- 证书 secrets、验证命令与降级策略见 [signing.md](../signing.md)。
+
 ### 命令
 
 ```bash
@@ -233,6 +240,7 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 | `apps/desktop/scripts/smoke.mjs` | 开发态 Electron：新建会话、echo 工具轮次、审批 diff + 允许、杀宿主后重启、快照恢复、会话/插件 DOM 校验 |
 | `apps/desktop/scripts/smoke-packaged.mjs` | 打包后的 `.app` / `win-unpacked`：asar 存在、完整对话与重启恢复 |
 | `apps/desktop/scripts/smoke-installer.mjs` | 挂载 dmg / 静默安装 NSIS 后启动已安装应用 |
+| `apps/desktop/scripts/report-signature.mjs` | codesign/stapler/spctl 或 Authenticode 签名状态；`--require-signed` 用于发布 |
 
 `npm run verify` 末尾执行 `npm run smoke:desktop`；CI 在 verify 之后继续打包并运行安装冒烟。macOS 与 Windows 都使用隐藏窗口并禁用 GPU。
 
@@ -241,7 +249,7 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 - 消息按纯文本展示，不做 Markdown 渲染；长输出有截断，完整内容仍可从会话事件恢复。
 - 没有工作目录选择器；会话 cwd 来自宿主配置。设置界面与真实模型配置仍依赖 `~/.once/config.json`。
 - 插件面板只读，不提供 enable/disable/reload 按钮；CLI 与协议已具备这些能力。
-- 安装包未签名/公证（M3-04）；macOS 首次运行需按系统提示放行，Windows SmartScreen 会提示未知发布者。
+- 签名/公证流水线与验证脚本已实现，但真实证书 secrets 尚未配置；当前 CI 产物是 unsigned 降级构建，macOS 首次运行需放行，Windows SmartScreen 会提示未知发布者。
 - 没有自动更新与卸载数据清理策略；自动更新属于 M4-02。
 - 打包后插件的 Node 原生模块 ABI 需要插件作者按 Electron 版本构建或走 sidecar（architecture §6.3）。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：桌面宿主启动失败会进入重启/失败状态，`lastError` 显示占用方。

@@ -100,7 +100,8 @@ npm run smoke:installer         # 挂载 dmg / 静默安装 NSIS 后运行
 ```
 
 - 产物在 `apps/desktop/.stage/out/`；`.stage/` 不进入仓库。
-- 未签名构建首次运行会被系统提示；签名与公证属于 M3-04。
+- 未签名构建首次运行会被系统提示；签名与公证配置见 [signing.md](signing.md)，需要证书 secrets。
+- `npm run report:signature` 打印当前产物的签名/公证状态；`-- --require-signed` 用于发布门禁。
 
 ---
 

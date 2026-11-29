@@ -25,8 +25,11 @@ asarUnpack:
 mac:
   category: public.app-category.developer-tools
   icon: build/icon.png
-  identity: null
-  hardenedRuntime: false
+  # 有证书时 electron-builder 自动签名；未签名 CI 通过 CSC_IDENTITY_AUTO_DISCOVERY=false 跳过。
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  # 设置 APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID 或 APPLE_API_KEY* 后自动公证并 staple。
+  notarize: true
   target:
     - target: dmg
   artifactName: once-${version}-${arch}.${ext}
