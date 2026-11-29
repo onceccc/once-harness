@@ -26,6 +26,7 @@ import {
   formatJson,
   formatTime,
   isNearBottom,
+  pluginDescription,
   riskLabel,
   sessionTitle,
   shortId,
@@ -683,16 +684,29 @@ function renderSidebar(): void {
     item.title = plugin.lastError ?? plugin.source ?? plugin.id;
     const dot = document.createElement('span');
     dot.className = `plugin-dot state-${plugin.state}`;
+    const body = document.createElement('span');
+    body.className = 'plugin-body';
+    const head = document.createElement('span');
+    head.className = 'plugin-head';
     const name = document.createElement('span');
     name.className = 'plugin-name';
     name.textContent = plugin.id.replace(/^@once\/(plugin-)?/, '');
-    item.append(dot, name);
+    head.append(name);
     if (plugin.builtin) {
       const tag = document.createElement('span');
       tag.className = 'plugin-tag';
       tag.textContent = '内置';
-      item.append(tag);
+      head.append(tag);
     }
+    body.append(head);
+    const description = pluginDescription(plugin.id);
+    if (description) {
+      const desc = document.createElement('span');
+      desc.className = 'plugin-desc';
+      desc.textContent = description;
+      body.append(desc);
+    }
+    item.append(dot, body);
     els.pluginList.append(item);
   }
 

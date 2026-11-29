@@ -240,20 +240,49 @@ body.resizing-y * {
 
 .plugin {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  padding: 4px 6px;
+  padding: 5px 6px;
   color: var(--muted);
   font-size: 12px;
 }
 
+.plugin-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.plugin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plugin .plugin-dot {
+  margin-top: 5px;
+}
+
 .plugin-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.plugin-desc {
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .plugin-tag {
+  flex: none;
   margin-left: auto;
   padding: 0 5px;
   border: 1px solid var(--line);

@@ -96,3 +96,27 @@ export function riskLabel(risk: string | undefined, toolRisk?: string): string {
 export function isNearBottom(element: { scrollTop: number; scrollHeight: number; clientHeight: number }): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight < 80;
 }
+
+/** 内置插件的一行说明；与 plugins/* 的 package.json description 保持一致。 */
+const PLUGIN_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  '@once/plugin-context-budget': '长会话按 token 预算压缩上下文',
+  '@once/plugin-demo-mock-provider': '离线演示模型：hello / write: 脚本',
+  '@once/plugin-demo-tools': '演示工具：echo 与 demo_write（不落盘）',
+  '@once/plugin-demo-policy': '演示策略：只读放行、写入询问',
+  '@once/plugin-demo-prompt': '演示提示词：最小系统提示',
+  '@once/plugin-policy-default': '默认策略：只读放行、写入询问、高危拒绝',
+  '@once/plugin-prompt-default': '默认提示词：系统段、工作目录与平台',
+  '@once/plugin-provider-anthropic': 'Anthropic Messages API：流式文本与工具',
+  '@once/plugin-provider-openai': 'OpenAI 兼容 API：支持 DeepSeek 等网关',
+  '@once/plugin-store-jsonl': 'JSONL 会话存储：恢复、锁与崩溃容错',
+  '@once/plugin-tools-fs': '文件工具：read / write / edit / glob / grep',
+  '@once/plugin-tools-shell': 'Shell 工具：执行命令、超时与终止进程树',
+  '@once/plugin-mcp-bridge': 'MCP Bridge：连接 stdio 服务并注册工具',
+  '@once/plugin-audit-export': '审计导出：本地 JSONL 记录，默认关闭',
+  '@once/plugin-sidecar': '进程隔离：在 sidecar 子进程运行插件',
+};
+
+/** 第三方插件没有内置说明时返回 undefined，界面只显示名称。 */
+export function pluginDescription(id: string): string | undefined {
+  return PLUGIN_DESCRIPTIONS[id];
+}

@@ -572,9 +572,16 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 新增 `client/layout.ts` 与 3 个单元测试；渲染层预算 1700 → 1900（当前 1796），`docs/knowledge/testing.md` 已同步。
 - 验证：`npm run check`、`npm test`（295/295）、`npm run smoke:desktop` 通过；隐藏窗口实测拖动 ±40/±30、键盘 +16/+48、双击复位与重载恢复。
 
+### 插件功能说明（2026-11-29）
+
+- 侧栏插件列表改为两行：名称 + 功能说明；`内置` 标签仍在首行右侧，列表过长时滚动。
+- 说明目录放在 `client/format.ts`（`pluginDescription`），覆盖 15 个内置/演示插件；未收录的第三方插件只显示名称。
+- 新增 1 个目录覆盖测试；渲染层 1830/1900 行。
+- 验证：`npm test`、`npm run smoke:desktop` 通过；隐藏窗口截图确认两行布局与滚动。
+
 ### 测试覆盖
 
-共 295 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 34。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、分栏尺寸约束、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
+共 296 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 35。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、分栏尺寸约束、插件描述目录、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
 
 ---
 
