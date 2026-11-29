@@ -2,7 +2,7 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已实现 Electron 薄壳与宿主监管：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启，渲染层沙箱且只走 WebSocket；对话 UI 与安装包分别属于 M3-02 / M3-03。
+**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已实现并通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启，渲染层沙箱且只走 WebSocket；对话 UI 与安装包分别属于 M3-02 / M3-03。
 
 ## 快速开始
 
