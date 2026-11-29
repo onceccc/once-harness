@@ -6,6 +6,7 @@ import type {
   SessionEvent,
   SessionSnapshot,
   SessionStatus,
+  SessionSummary,
 } from './types.js';
 
 export type ToolStatus = 'streaming' | 'requested' | 'running' | 'done' | 'error';
@@ -56,6 +57,32 @@ export function createSessionState(input: CreateSessionStateInput): ClientSessio
     messages: snapshot ? [...snapshot.messages] : [],
     ...(snapshot?.pendingApproval ? { pendingApproval: snapshot.pendingApproval } : {}),
   };
+}
+
+/**
+ * 合并会话列表与当前会话：新建会话的 session.created 可能尚未落盘，
+ * session.list 会暂时缺少它；UI 不能因此把当前会话从侧栏丢掉。
+ */
+export function mergeSessionSummaries(
+  listed: readonly SessionSummary[],
+  current: { id: string; cwd: string; model: string } | undefined,
+  previous: readonly SessionSummary[],
+  now: number,
+): SessionSummary[] {
+  const next = [...listed];
+  if (current && !next.some((item) => item.id === current.id)) {
+    const known = previous.find((item) => item.id === current.id);
+    next.push(
+      known ?? {
+        id: current.id,
+        cwd: current.cwd,
+        model: current.model,
+        createdAt: now,
+        updatedAt: now,
+      },
+    );
+  }
+  return next.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function applySessionEvent(

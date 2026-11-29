@@ -6,6 +6,7 @@ import {
   createSessionState,
   diffLines,
   formatJson,
+  mergeSessionSummaries,
   sessionTitle,
   setPendingApproval,
   statusLabel,
@@ -209,6 +210,38 @@ test('timeline：工具结果回填工具卡，实时工具卡追加在末尾', 
   const streaming = entries.find((entry) => entry.kind === 'assistant' && entry.streaming);
   assert.ok(streaming && streaming.kind === 'assistant');
   assert.equal(streaming.text, '执行中…');
+});
+
+test('合并会话摘要：落盘延迟时当前会话仍保留在侧栏', () => {
+  const listed = [
+    { id: 'a', cwd: '/a', model: 'm', createdAt: 1, updatedAt: 2_000 },
+  ];
+  const merged = mergeSessionSummaries(
+    listed,
+    { id: 'b', cwd: '/b', model: 'm' },
+    [],
+    1_000,
+  );
+  assert.deepEqual(
+    merged.map((item) => item.id),
+    ['a', 'b'],
+  );
+  assert.equal(merged[1]?.updatedAt, 1_000);
+
+  const previous = [
+    { id: 'b', cwd: '/b', model: 'm', createdAt: 10, updatedAt: 900 },
+  ];
+  const kept = mergeSessionSummaries(listed, { id: 'b', cwd: '/b', model: 'm' }, previous, 5_000);
+  assert.equal(kept.find((item) => item.id === 'b')?.updatedAt, 900);
+
+  const complete = mergeSessionSummaries(
+    [...listed, { id: 'b', cwd: '/b', model: 'm', createdAt: 10, updatedAt: 3_000 }],
+    { id: 'b', cwd: '/b', model: 'm' },
+    [],
+    5_000,
+  );
+  assert.equal(complete.filter((item) => item.id === 'b').length, 1);
+  assert.deepEqual(complete.map((item) => item.id), ['b', 'a']);
 });
 
 test('审批快照可设置与清除', () => {

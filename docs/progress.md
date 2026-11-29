@@ -144,7 +144,7 @@
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
 | `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop-client 1578/1700、desktop-main 1121/1300、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 16 个包 |
-| `npm test` | ✅ 257 / 257 通过（kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 30） |
+| `npm test` | ✅ 258 / 258 通过（kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 31） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：两会话（12 + 4 条消息）、echo 工具、审批允许、审批拒绝后继续（工具卡 error）、列表切换、SIGKILL 后重启恢复当前会话并切换到另一会话、退出清理 endpoint |
 | `npm run smoke:packaged` | ✅ 打包后的 `once.app`：asar 存在、utilityProcess 从 `app.asar.unpacked` 启动、完整 UI 冒烟通过、退出清理 endpoint |
@@ -156,6 +156,7 @@
 | 用户级 `cwd` 配置 | ✅ `config.test.ts`：用户 cwd 作为默认工作目录；显式 overrides 优先；项目 cwd 忽略并告警 |
 | 用户文档 | ✅ `docs/user-guide.md`：安装、模型配置、插件、数据、排障与限制；README/operations 已链接 |
 | 发布脚本测试 | ✅ `release-scripts.test.ts`：signed/unsigned notes、产物清单、SHA256SUMS 稳定性 |
+| 会话列表落盘竞态 | ✅ `client-state.test.ts` 合并摘要用例；连续 3 次桌面 smoke 通过 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -464,6 +465,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 本机验证：`release-notes`/`checksums` 在临时产物目录运行正常；`ONCE_DESKTOP_VERSION=v0.3.0` staging 版本为 0.3.0；workflow YAML 解析通过。
 - 收尾修正：签名报告支持 `--output` 直接写 UTF-8 文件（避免 PowerShell 重定向编码差异）；Windows `NotSigned/Unknown` 等状态也识别为 unsigned；新增 `release-scripts.test.ts` 覆盖 signed/unsigned notes 与 checksum。
 - **待验证**：首次真实 tag 运行（计划在 M3 阶段收尾推送 `v0.3.0`）。
+- 首次 `v0.3.0` tag 运行发现并修复 UI 竞态：新建会话后 `session.list` 可能早于 JSONL 落盘，导致侧栏缺少当前会话、安装包端到端超时。现在 `mergeSessionSummaries` 会保留当前会话摘要；新增客户端测试并连续 3 次 smoke 通过。修复后需重新指向 tag。
 
 ### M3-07 用户文档与工作目录修复（2026-11-29）
 
@@ -480,7 +482,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ### 测试覆盖
 
-共 257 个：kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 30。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
+共 258 个：kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 31。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
 
 ---
 
@@ -633,3 +635,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M3-06 发布流水线（tag 版本注入、安装冒烟、checksum、release notes、draft release）；本机脚本验证通过，待首次 tag 运行。
 - **2026-11-29**：完成 M3-07 用户文档（安装/模型/插件/排障），并修复用户级 `cwd` 配置被忽略；新增 1 个 host 测试。
 - **2026-11-29**：M3-07 双平台 CI 通过；发布脚本增加 UTF-8 输出与 signed/unsigned 识别测试。
+- **2026-11-29**：首次 `v0.3.0` tag 运行在 macOS 上暴露会话列表落盘竞态；修复 `mergeSessionSummaries` 并新增测试，准备重新打 tag。
