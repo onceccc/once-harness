@@ -42,12 +42,12 @@ jobs:
         run: npm run report:signature -- --require-signed
       - name: Write signature summary
         run: npm run report:signature -- --output signature-mac.txt
+      - name: Collect artifacts
+        run: node scripts/collect-artifacts.mjs mac
       - uses: actions/upload-artifact@v4
         with:
           name: mac-artifacts
-          path: |
-            apps/desktop/.stage/out/*.dmg
-            signature-mac.txt
+          path: release-artifacts/*
           if-no-files-found: error
 
   win:
@@ -77,12 +77,12 @@ jobs:
         run: npm run report:signature -- --require-signed
       - name: Write signature summary
         run: npm run report:signature -- --output signature-win.txt
+      - name: Collect artifacts
+        run: node scripts/collect-artifacts.mjs win
       - uses: actions/upload-artifact@v4
         with:
           name: win-artifacts
-          path: |
-            apps/desktop/.stage/out/*-setup.exe
-            signature-win.txt
+          path: release-artifacts/*
           if-no-files-found: error
 
   release:
