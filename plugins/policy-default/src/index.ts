@@ -16,10 +16,6 @@ interface DangerousRule {
 const EMPTY_GRANTS: ReadonlySet<string> = new Set();
 
 const DANGEROUS_RULES: readonly DangerousRule[] = [
-  {
-    pattern: /\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(?:\/|~)(?:\s|$)/,
-    reason: '递归删除根目录或家目录',
-  },
   { pattern: /\bmkfs(?:\.[a-z0-9]+)?\b/i, reason: '格式化文件系统' },
   { pattern: /\b(?:shutdown|reboot|poweroff|halt)\b/i, reason: '关闭或重启系统' },
   { pattern: /\bformat\s+[a-z]:/i, reason: '格式化磁盘' },
@@ -61,10 +57,33 @@ export default policyPlugin;
 
 export function isDangerousCommand(command: string): string | undefined {
   const sample = command.slice(0, 4000);
+  if (isDangerousRm(sample)) return '递归删除根目录或家目录';
   for (const rule of DANGEROUS_RULES) {
     if (rule.pattern.test(sample)) return rule.reason;
   }
   return undefined;
+}
+
+/**
+ * 识别 "rm -rf /"、"rm -fr ~" 这类递归删除根目录或家目录的命令。
+ * 用分词 + 线性扫描实现：原先的正则 `(?:-[a-zA-Z]*[rf][a-zA-Z]*\s+)+` 在相邻字符类重叠时
+ * 存在回溯放大，而命令文本来自模型输出，属于不可信输入。
+ */
+function isDangerousRm(command: string): boolean {
+  const tokens = command.split(/\s+/);
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] !== 'rm') continue;
+    let recursive = false;
+    let j = i + 1;
+    for (; j < tokens.length; j += 1) {
+      const token = tokens[j] ?? '';
+      if (!/^-{1,2}[a-zA-Z-]+$/.test(token)) break;
+      if (/[rf]/i.test(token)) recursive = true;
+    }
+    const target = tokens[j];
+    if (recursive && (target === '/' || target === '~')) return true;
+  }
+  return false;
 }
 
 function decide(

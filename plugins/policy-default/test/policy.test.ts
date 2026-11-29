@@ -86,6 +86,30 @@ test('高危模式表覆盖常见危险命令，普通命令不误伤', () => {
   }
 });
 
+test('rm 规则的分词语义：多段标志、组合短选项与路径变体', () => {
+  for (const command of [
+    'rm -r -f /',
+    'rm -f -r ~',
+    'rm -Rf /',
+    'sudo rm -rf /',
+    'rm   -rf   /  ',
+    'rm -rf --no-preserve-root /',
+  ]) {
+    assert.ok(isDangerousCommand(command), command);
+  }
+  for (const command of ['rm /', 'rm -r /tmp/x', 'rm --verbose /tmp/x']) {
+    assert.equal(isDangerousCommand(command), undefined, command);
+  }
+});
+
+test('病态输入不触发正则回溯', () => {
+  const started = Date.now();
+  for (const evil of [`rm -${'a'.repeat(3900)}`, '/'.repeat(4000), '.'.repeat(3900) + '/']) {
+    assert.equal(isDangerousCommand(evil), undefined);
+  }
+  assert.ok(Date.now() - started < 200, '策略判定不应出现回溯爆炸');
+});
+
 test('插件加载后不注册工具，只注册钩子', async () => {
   const harness = await load('ask');
   assert.deepEqual(harness.registry.listTools(), []);

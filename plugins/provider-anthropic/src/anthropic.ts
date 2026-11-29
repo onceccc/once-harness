@@ -54,9 +54,16 @@ const DEFAULT_MODELS: ModelInfo[] = [
   },
 ];
 
+/** 去掉 URL 末尾的斜杠；索引扫描，避免 `/\/+$/` 在长串斜杠上的回溯。 */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return value.slice(0, end);
+}
+
 export function createAnthropicProvider(options: AnthropicProviderOptions = {}): Provider {
   const models = options.models ?? DEFAULT_MODELS;
-  const baseUrl = (options.baseUrl ?? 'https://api.anthropic.com').replace(/\/+$/, '');
+  const baseUrl = trimTrailingSlashes(options.baseUrl ?? 'https://api.anthropic.com');
   const fetchImpl = options.fetchImpl ?? fetch;
   const maxTokens = options.maxTokens ?? 8192;
 
