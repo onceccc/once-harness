@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M4-01 / M4-04 / M4-05 / M4-06 已合并；M4-03 进程隔离已实现，本地 verify 通过，待双平台 CI |
+| 当前阶段 | M4-01 / M4-04 / M4-05 / M4-06 已合并；M4-03 已完成并双平台验证，PR #30 待合并 |
 | 下一阶段 | M4-02 自动更新（等 M3-04 证书）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -138,7 +138,7 @@
 | --- | --- | --- | --- |
 | M4-01 | 钥匙串 | ✅ | `@once/platform` keychain（macOS `security` / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)：macOS 1m24s、Windows 3m29s（含 Windows `PasswordVault` 真实往返、打包与安装冒烟） |
 | M4-02 | 自动更新 | ⬜ | 依赖 M3-04 真实签名：macOS 自动更新要求签名构建，证书 secrets 配置前不做 |
-| M4-03 | 插件进程隔离 | 🟡 | `@once/plugin-sidecar`：子进程 + NDJSON 协议代理工具/Provider/命令/钩子/事件；能力开关与环境变量白名单；崩溃只影响该插件；内核契约不变；新增 7 个测试，本地 verify 通过；**待双平台 CI** |
+| M4-03 | 插件进程隔离 | ✅ | `@once/plugin-sidecar`：子进程 + NDJSON 协议代理工具/Provider/命令/钩子/事件；能力开关与环境变量白名单；崩溃只影响该插件；内核契约不变；新增 7 个测试；[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)：macOS 1m58s、Windows 2m45s，CodeQL 通过 |
 | M4-04 | 模型摘要压缩 | ✅ | `context-budget` 增加可替换 `Summarizer`：`createModelSummarizer` 经 `PluginContext.resolveProvider` 调用当前 Provider；输入/输出/超时/每会话调用次数上限；失败回退提取式；缓存键含引擎；新增 6 个测试；[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)：macOS 2m13s、Windows 2m47s，CodeQL 通过 |
 | M4-05 | 审计导出与可选遥测 | ✅ | 新增 `@once/plugin-audit-export`：本地 JSONL、redacted/metadata 模式、字段名与凭据形态脱敏、默认关闭、无网络；新增 6 个测试；[run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679)：macOS 2m18s、Windows 3m17s，CodeQL 通过 |
 | M4-06 | 性能与边界加固 | ✅ | glob/grep 遍历上限、grep 正则/行长度上限、Windows `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`；新增 5 个测试；[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)：macOS 1m24s、Windows 3m23s（含打包与安装冒烟） |
@@ -165,6 +165,7 @@
 | 审计导出测试 | ✅ 6 / 6：字段名/凭据形态脱敏、默认关闭、不建目录、redacted/transient、metadata 不含内容、写失败只告警一次 |
 | 模型摘要测试 | ✅ context-budget 9 / 9（含模型摘要器、失败回退、缓存与调用上限）；kernel 新增 `resolveProvider` 只读解析测试 |
 | 进程隔离测试 | ✅ 7 / 7（真实子进程）：工具/Provider/命令/钩子/事件代理、能力拒绝、崩溃隔离、父→子事件 |
+| GitHub Actions [run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207) | ✅ M4-03 双平台 verify + 打包 + 安装冒烟通过（macOS 1m58s、Windows 2m45s） |
 | GitHub Actions [run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507) | ✅ M4-04 双平台 verify + 打包 + 安装冒烟通过（macOS 2m13s、Windows 2m47s） |
 | GitHub Actions [run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679) | ✅ M4-05 双平台 verify + 打包 + 安装冒烟通过（macOS 2m18s、Windows 3m17s），CodeQL 无新增告警 |
 | GitHub Actions [run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948) | ✅ M4-06 双平台 verify + 打包 + 安装冒烟通过（macOS 1m24s、Windows 3m23s） |
@@ -624,7 +625,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
 3. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
 4. **合并 PR #29**：M4-04 双平台 CI 已通过。
-5. **M4-03 收尾**：提 PR 跑双平台 CI，通过后转 ✅。
+5. **合并 PR #30**：M4-03 双平台 CI 已通过。
 6. **M4-02 自动更新**：等 M3-04 证书 secrets（macOS 更新要求签名）。
 
 ---
@@ -751,3 +752,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M4-04 模型摘要压缩（`resolveProvider` 只读解析、可替换 `Summarizer`、超时/调用上限、失败回退、缓存含引擎），新增 6 个测试；本地 verify 通过，待双平台 CI。
 - **2026-11-29**：M4-04 双平台 CI 通过（[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)），PR #29 已合并（`35cf8dd`）。
 - **2026-11-29**：完成 M4-03 插件进程隔离（sidecar 子进程、NDJSON 协议、能力 API、环境变量白名单、崩溃隔离、shutdown/killTree），新增 7 个测试；本地 verify 通过，待双平台 CI。
+- **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 待合并。
