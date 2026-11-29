@@ -308,6 +308,10 @@ export function createHarness(options: HarnessOptions): Harness {
         config,
         logger: pluginLog,
         inspect: () => registry.snapshot(),
+        resolveProvider: (model) => {
+          assertAlive();
+          return registry.resolveProvider(model);
+        },
         registerTool: (tool) => {
           assertAlive();
           registry.stageTool(opts.id, tool);

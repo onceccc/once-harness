@@ -201,6 +201,7 @@ harness.commitPlugin(plugin.id); // 原子提交
 - `suspend(owner, true)`：工具解析、`listTools`、`snapshot`、Provider/命令解析立即忽略该插件。
 - `resolveToolWithOwner` / `resolveProvider`（带 `owner`）/ `resolveCommandWithOwner`：供 loop 与 dispatch 登记在途操作。
 - `getStore()` / `getStoreOwner()`：宿主据此选择 store 并校验 `config.store`。
+- `PluginContext.resolveProvider(model)` 向插件暴露只读解析（M4-04 模型摘要使用）；插件拿不到注册表对象，也不能借此提交 turn。
 - 快照是不可变数组，遍历期间不会看到半个注册表。
 
 Provider 解析：

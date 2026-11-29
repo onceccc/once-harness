@@ -191,6 +191,7 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M4-01**：系统钥匙串 —— `@once/platform` 的 `keychainGet/Set/Delete`（macOS `security` / Windows `PasswordVault`），宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警），CLI `once keychain set/get/delete`，`config.get` 凭据脱敏。
 - **M4-06**：边界加固 —— glob/grep 遍历上限、Windows 长路径 `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`、grep 正则/行长度上限。
 - **M4-05**：审计导出 —— `@once/plugin-audit-export` 把事件写入本地 JSONL，redacted/metadata 两种模式，字段名与常见凭据形态脱敏，默认关闭、无网络。
+- **M4-04**：模型摘要压缩 —— `context-budget` 增加可替换 `Summarizer`：`createModelSummarizer` 通过 `ctx.resolveProvider` 调用当前 Provider，输入/输出/超时/调用次数均有上限，失败回退提取式；缓存键含引擎。
 
 尚未实现（不要当成可用能力）：
 

@@ -202,6 +202,28 @@ once keychain delete ANTHROPIC_API_KEY
 ```
 
 - `limits` 支持 `maxSteps`、`toolTimeoutMs`、`approvalTimeoutMs`、`maxToolOutputChars`、`maxParallelTools`、`setupTimeoutMs`、`drainTimeoutMs`、`disposeTimeoutMs`。
+
+### 长会话：模型摘要压缩（可选）
+
+`@once/plugin-context-budget` 默认用提取式摘要（不调用模型）。需要更高质量时，让它用当前模型生成摘要：
+
+```json
+{
+  "plugins": ["@once/plugin-context-budget"],
+  "pluginsConfig": {
+    "@once/plugin-context-budget": {
+      "summarizer": "model",
+      "modelMaxInputChars": 8000,
+      "modelTimeoutMs": 15000,
+      "maxModelCallsPerSession": 10
+    }
+  }
+}
+```
+
+- 每次压缩可能多一次模型请求（延迟与费用），超时或失败自动回退提取式，turn 不受影响。
+- 摘要请求不写入会话历史，也不计入内核 usage；预算按调用次数与输入字符粗略控制。
+- 缓存按 `seq` 与裁剪点复用；插件重载或宿主重启后会重新生成。
 - `pluginsConfig` 只对用户级配置生效；项目级 `.once/config.json` 中的该字段会被忽略（安全默认）。
 - 配置写错时，宿主启动会失败并在界面/日志中显示具体字段。
 

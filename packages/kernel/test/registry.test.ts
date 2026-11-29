@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HarnessError, silentLogger, type HarnessEvent } from '@once/kernel';
+import { HarnessError, silentLogger, type HarnessEvent, type Provider } from '@once/kernel';
 import {
   createTestKernel,
   loadPlugin,
@@ -242,4 +242,28 @@ test('插件卸载后 ctx 不再接受注册/订阅/事件，旧注册也已撤�
   });
   assert.equal(hookCalls, 0);
   assert.equal(received.length, 0);
+});
+
+test('插件可只读解析已注册 Provider，卸载后失效', async () => {
+  const { harness } = createTestKernel();
+  const provider: Provider = {
+    id: 'prov',
+    listModels: () => [{ id: 'model', contextWindow: 1000, maxOutputTokens: 100, supportsTools: true }],
+    async *stream() {
+      yield { type: 'finish', reason: 'stop' };
+    },
+  };
+  const owner = harness.createPluginContext({ id: 'prov-plugin', dataDir: '/tmp/prov' });
+  owner.registerProvider(provider);
+  harness.commitPlugin('prov-plugin');
+
+  const consumer = harness.createPluginContext({ id: 'consumer', dataDir: '/tmp/consumer' });
+  const resolved = consumer.resolveProvider('prov/model');
+  assert.equal(resolved?.provider, provider);
+  assert.equal(resolved?.modelId, 'model');
+  assert.equal(resolved?.owner, 'prov-plugin');
+  assert.equal(consumer.resolveProvider('missing/model'), undefined);
+
+  await harness.revokePlugin('prov-plugin');
+  assert.equal(consumer.resolveProvider('prov/model'), undefined);
 });
