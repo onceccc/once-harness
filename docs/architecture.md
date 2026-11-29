@@ -546,6 +546,7 @@ export interface PluginContext {
   readonly logger: Logger;
 
   inspect(): RegistrySnapshot;               // 当前能力的只读快照
+  resolveProvider(model: string): ResolvedProvider | undefined; // 只读解析（如模型摘要）
   registerTool(tool: Tool): void;
   registerProvider(provider: Provider): void;
   registerCommand(command: Command): void;
@@ -572,6 +573,8 @@ export interface PluginContext {
 - `Command` 只由用户通过客户端触发，模型不能调用；它不是绕过 Tool 权限的通道。
 - 同一个宿主最多一个活跃 `SessionStore`。只有配置 `store` 指定的插件可以注册；未指定且恰好一个候选时自动选中，多个候选且未指定时启动报错，而不是「后注册者胜」。非选中插件调用 `registerStore` 直接失败。
 - `subscribe` 的回调必须同步、快速、只读；它用于审计、遥测、日志，不得修改会话状态或阻塞循环。异常只记日志。
+- `resolveProvider(model)` 返回当前注册表中可用的 Provider（含 modelId 与 owner），供插件实现自身能力（如 `context-budget` 的模型摘要）。它是只读解析：插件不得用它提交 turn、伪造 usage 或绕过主循环；Provider 的调用成本由调用方插件自行限额。
+
 - 钩子与订阅返回的取消函数在插件卸载时自动调用，调用顺序与注册顺序相反；插件也可以用 `onDispose` 注册资源清理。
 - `emit` 的类型必须以 `plugin:` 开头，避免与内核事件冲突。可选的 `sessionId` 用于把事件归入某个会话；缺省为宿主级事件，只广播、不写入会话日志。
 
@@ -1073,6 +1076,7 @@ once-harness/
 | D-12 | 插件之间不建立硬依赖，只提供能力快照 | 声明式 depends + 拓扑序 | 任何插件都能被单独拔掉；依赖解析会阻止宿主启动，违背可插拔 | 出现必须成对安装的插件时，再加可选 `requires`，默认不强制 |
 | D-13 | 重连用快照对齐，不补发 delta | 事件环形缓冲 / 全量重放 | 宿主不需要为每个客户端保留流；最终状态一致即可 | 需要精确回放审计时，再加可选事件缓冲 |
 | D-14 | 钥匙串是宿主插值开关（`${keychain:NAME}`），不是内核插件 | 内核 `PluginContext` 增加密钥服务，Provider 显式查询 | 密钥解析本来就在宿主（§5.6）；插值对所有插件配置通用（含第三方 Provider、MCP env），不必逐个改 Provider；内核与 M2 冻结的插件 API 不动。代价是密钥在启动时解析一次，轮换需重启或重载配置 | 需要运行期轮换、按请求动态取密钥时，再评估宿主服务或内核可选接口 |
+| D-15 | 模型摘要由 `context-budget` 插件用 `resolveProvider` 直接调用当前 Provider | 宿主注入 summarizer；新增摘要钩子 | `context.build` 本身就是 async 钩子，无需新扩展点；插件可按会话记录调用次数与输入字符上限。摘要请求不进事件日志，也不影响主循环的 usage 记账 | 需要精确计费/配额或摘要模型独立配置时，再评估宿主级预算服务与独立摘要 Provider |
 
 ---
 

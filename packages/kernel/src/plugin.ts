@@ -4,6 +4,7 @@ import type { HarnessEvent } from './events.js';
 import type { HookHandler, HookName } from './hooks.js';
 import type { SessionView } from './messages.js';
 import type { Provider } from './provider.js';
+import type { ResolvedProvider } from './registry.js';
 import type { SessionStore } from './store.js';
 import type { Tool, ToolSpec } from './tool.js';
 import type { Logger } from './utils.js';
@@ -35,6 +36,8 @@ export interface PluginContext {
   readonly logger: Logger;
 
   inspect(): RegistrySnapshot;
+  /** 只读解析当前注册的 Provider；用于模型摘要等插件自身能力，不替代主循环。 */
+  resolveProvider(model: string): ResolvedProvider | undefined;
   registerTool(tool: Tool): void;
   registerProvider(provider: Provider): void;
   registerCommand(command: Command): void;

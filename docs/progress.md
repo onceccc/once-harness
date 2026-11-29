@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M4-01 / M4-06 已合并；M4-05 已完成并双平台验证，PR #28 待合并 |
-| 下一阶段 | M4 其余项（M4-04 摘要压缩 / M4-03 隔离 / M4-02 自动更新）；配置证书后补齐 M3-04 证据 |
+| 当前阶段 | M4-01 / M4-05 / M4-06 已合并；M4-04 已完成并双平台验证，PR #29 待合并 |
+| 下一阶段 | M4 其余项（M4-03 隔离 / M4-02 自动更新）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -139,7 +139,7 @@
 | M4-01 | 钥匙串 | ✅ | `@once/platform` keychain（macOS `security` / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)：macOS 1m24s、Windows 3m29s（含 Windows `PasswordVault` 真实往返、打包与安装冒烟） |
 | M4-02 | 自动更新 | ⬜ | 依赖 M3-04 真实签名：macOS 自动更新要求签名构建，证书 secrets 配置前不做 |
 | M4-03 | 插件进程隔离 | ⬜ | XL；sidecar 宿主 + 能力 API，内核契约不变 |
-| M4-04 | 模型摘要压缩 | ⬜ | `ModelSummarizer`、缓存、成本上限 |
+| M4-04 | 模型摘要压缩 | ✅ | `context-budget` 增加可替换 `Summarizer`：`createModelSummarizer` 经 `PluginContext.resolveProvider` 调用当前 Provider；输入/输出/超时/每会话调用次数上限；失败回退提取式；缓存键含引擎；新增 6 个测试；[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)：macOS 2m13s、Windows 2m47s，CodeQL 通过 |
 | M4-05 | 审计导出与可选遥测 | ✅ | 新增 `@once/plugin-audit-export`：本地 JSONL、redacted/metadata 模式、字段名与凭据形态脱敏、默认关闭、无网络；新增 6 个测试；[run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679)：macOS 2m18s、Windows 3m17s，CodeQL 通过 |
 | M4-06 | 性能与边界加固 | ✅ | glob/grep 遍历上限、grep 正则/行长度上限、Windows `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`；新增 5 个测试；[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)：macOS 1m24s、Windows 3m23s（含打包与安装冒烟） |
 
@@ -154,8 +154,8 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2481/2500、host 2034/2100、protocol 1613/1800、plugin-sdk 346/400、cli 868/900、desktop-client 1633/1700、desktop-main 1198/1300、platform 554/650；插件：store 286、tools-fs 771、tools-shell 291、policy 98、prompt 33、anthropic 387、openai 391、context-budget 227、mcp-bridge 371、audit-export 177（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 17 个包 |
-| `npm test` | ✅ 279 / 279 通过（kernel 56、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、audit-export 6、desktop 31） |
+| `npm run check` | ✅ kernel 2487/2500、host 2034/2100、protocol 1613/1800、plugin-sdk 346/400、cli 868/900、desktop-client 1633/1700、desktop-main 1198/1300、platform 554/650；插件：store 286、tools-fs 771、tools-shell 291、policy 98、prompt 33、anthropic 387、openai 391、context-budget 474、mcp-bridge 371、audit-export 177（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 17 个包 |
+| `npm test` | ✅ 285 / 285 通过（kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、desktop 31） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | GitHub Actions [run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882) | ✅ M4-01 双平台 verify + 打包 + 安装冒烟通过（macOS 1m24s、Windows 3m29s；Windows 真实钥匙串往返通过） |
 | 钥匙串单测 | ✅ 5 / 5：macOS `security -i` stdin 写入、Windows PasswordVault base64 脚本、回读校验、非法输入、真实系统往返（本机 macOS） |
@@ -163,6 +163,8 @@
 | `${keychain:NAME}` 实跑 | ✅ 真实钥匙串命中解析；删除后回退 env 并产生「回退到环境变量」告警 |
 | 工具边界测试 | ✅ tools-fs：UTF-16 报错、glob 扫描上限、grep 超长正则/超长行；tools-shell：stdout+stderr 合计上限、多字节跨 chunk 无 U+FFFD |
 | 审计导出测试 | ✅ 6 / 6：字段名/凭据形态脱敏、默认关闭、不建目录、redacted/transient、metadata 不含内容、写失败只告警一次 |
+| 模型摘要测试 | ✅ context-budget 9 / 9（含模型摘要器、失败回退、缓存与调用上限）；kernel 新增 `resolveProvider` 只读解析测试 |
+| GitHub Actions [run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507) | ✅ M4-04 双平台 verify + 打包 + 安装冒烟通过（macOS 2m13s、Windows 2m47s） |
 | GitHub Actions [run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679) | ✅ M4-05 双平台 verify + 打包 + 安装冒烟通过（macOS 2m18s、Windows 3m17s），CodeQL 无新增告警 |
 | GitHub Actions [run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948) | ✅ M4-06 双平台 verify + 打包 + 安装冒烟通过（macOS 1m24s、Windows 3m23s） |
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：两会话（12 + 4 条消息）、echo 工具、审批允许、审批拒绝后继续（工具卡 error）、列表切换、SIGKILL 后重启恢复当前会话并切换到另一会话、退出清理 endpoint |
@@ -536,9 +538,21 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 官方插件一致性测试覆盖本插件（`official-plugins.test.ts`），知识库新增 `modules/audit-export.md`。
 - 首次 CI 暴露两处问题并修复：根 `tsconfig.json` 缺少新包 paths（干净 checkout 的 typecheck 找不到模块）；私钥块正则被 CodeQL 判为多项式回溯，改为逐行状态机。
 
+### M4-04 模型摘要压缩（2026-11-29）
+
+- 契约：`PluginContext` 新增只读 `resolveProvider(model)`（architecture §5.3 / §13 D-15）；M2 冻结的插件 API 按「只增不改」扩展。插件拿不到注册表对象，不能借此提交 turn。
+- `context-budget` 新增可替换 `Summarizer` 与 `createModelSummarizer(resolve, { maxInputChars, timeoutMs })`：
+  - 用当前 turn 的 Provider 与模型（`context.build` 的 `model`），把被裁剪消息摊平、按 `modelMaxInputChars` 截断；
+  - 收集流式文本并按 `summaryMaxChars` 截断；超时、abort、空输出、Provider 异常均返回 undefined；
+  - 摘要请求 system id 为 `context.budget.summarizer`，不写入会话事件，也不影响主循环 usage。
+- 配置：`summarizer: extractive | model`（默认 extractive）、`modelMaxInputChars`（8000）、`modelTimeoutMs`（15000）、`maxModelCallsPerSession`（10，0 = 只用提取式）。
+- 回退与缓存：模型失败或超出调用预算时回退提取式；缓存键包含引擎，同 `seq`/裁剪点复用已有摘要（已有 model 缓存不消耗预算）。
+- 事件 `compacted` 增加 `engine` 字段（transient）。
+- 测试：context-budget 4 → 9（+5），kernel +1，总计 285。
+
 ### 测试覆盖
 
-共 279 个：kernel 56、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、audit-export 6、desktop 31。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭。
+共 285 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、desktop 31。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退。
 
 ---
 
@@ -549,6 +563,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 1. JSON Schema 子集增加 `additionalProperties` 与联合 `type`（§4.3）。
 2. 新增 transient 事件 `tool_call.start`（§4.7）。
 3. `PluginContext.emit` 增加可选 `sessionId`；缺省为宿主级事件，不写入会话日志（§5.3）。
+4. `PluginContext.resolveProvider(model)` 只读解析 Provider，供模型摘要等插件能力使用（§5.3、§13 D-15）。
 
 实现层面的取舍（不改变契约）：
 
@@ -583,6 +598,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - grep 仍是同步 JS 正则，没有执行超时；已限制正则长度与单行长度，但复杂回溯仍可能拖慢单个 turn。
 - 写文件仍非原子替换；大文件/权限位优化留待后续。
 - 审计导出不做轮转/压缩/加密/上传；按日分文件，长期开启需自行清理；形态脱敏是启发式，可能误伤代码片段。
+- 模型摘要会增加一次额外模型请求（延迟与费用），但不进内核 usage 记账；预算只按调用次数与输入字符粗控，摘要缓存只在进程内按会话保存。
 - 钥匙串条目只支持可打印 ASCII（API key / token 足够）；Windows `PasswordVault` 在无用户会话的服务账户下可能不可用，此时 `${keychain:...}` 回退环境变量并告警；macOS 经 `/usr/bin/security` 读写，密钥短暂存在于宿主内存。
 - 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
@@ -595,7 +611,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 1. **合并 PR #28**：M4-05 双平台 CI 已通过。
 2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
 3. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
-4. **M4 其余项**：M4-04 摘要压缩 → M4-03 插件隔离；M4-02 等 M3-04 证书。
+4. **合并 PR #29**：M4-04 双平台 CI 已通过。
+5. **M4 其余项**：M4-03 插件隔离（XL，建议独立阶段）；M4-02 等 M3-04 证书。
 
 ---
 
@@ -652,6 +669,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M4-01 系统钥匙串 | `architecture.md`（§2.4 / §5.6 / §6.1 / §8 / §13 D-14）、`knowledge/modules/platform.md`、`host.md`、`cli.md`、`protocol.md`、`security.md`、`testing.md`、`operations.md`、`overview.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | M4-06 性能与边界加固 | `knowledge/modules/tools-fs.md`、`tools-shell.md`、`testing.md`、`progress.md` |
 | 2026-11-29 | M4-05 审计导出 | 新增 `knowledge/modules/audit-export.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`user-guide.md`、`security.md`（引用）、`progress.md` |
+| 2026-11-29 | M4-04 模型摘要压缩 | `architecture.md`（§5.3 / §13 D-15）、`knowledge/modules/context-budget.md`、`kernel.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`user-guide.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -713,6 +731,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M4-01 系统钥匙串：`@once/platform` keychain（macOS `security` stdin / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（env 回退告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；首次 CI 暴露 Windows `powershell -Command -` 的多行块解析问题，改为单行语句 + CRLF 后双平台通过。
 - **2026-11-29**：M4-01 双平台 CI 通过（[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)），Windows `PasswordVault` 真实往返验证通过；PR #26 已合并。
 - **2026-11-29**：完成 M4-06 边界加固：遍历扫描上限、Windows 长路径 `toLongPath`、UTF-16 明确报错、shell 合计输出上限与 `StringDecoder`、grep 正则/行长度上限；新增 5 个测试，本地 verify 通过。
-- **2026-11-29**：M4-06 双平台 CI 通过（[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)），PR #27 待合并。
+- **2026-11-29**：M4-06 双平台 CI 通过（[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)），PR #27 已合并（`11f68d5`）。
 - **2026-11-29**：完成 M4-05 审计导出插件（本地 JSONL、redacted/metadata、字段与形态脱敏、默认关闭、无网络），新增 6 个测试；本地 verify 通过，待双平台 CI。
-- **2026-11-29**：M4-05 双平台 CI 通过（[run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679)）；修复新包 tsconfig paths 与私钥脱敏的 CodeQL 回溯告警，PR #28 待合并。
+- **2026-11-29**：M4-05 双平台 CI 通过（[run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679)）；修复新包 tsconfig paths 与私钥脱敏的 CodeQL 回溯告警，PR #28 已合并（`0223bec`）。
+- **2026-11-29**：完成 M4-04 模型摘要压缩（`resolveProvider` 只读解析、可替换 `Summarizer`、超时/调用上限、失败回退、缓存含引擎），新增 6 个测试；本地 verify 通过，待双平台 CI。
+- **2026-11-29**：M4-04 双平台 CI 通过（[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)），PR #29 待合并。

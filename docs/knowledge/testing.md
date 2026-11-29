@@ -310,6 +310,17 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
 | 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
+### M4-04 模型摘要压缩
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| `resolveProvider` 只读解析，卸载后失效 | `packages/kernel/test/registry.test.ts` |
+| 摘要输入摊平/截断、流式文本收集 | `plugins/context-budget/test/context-budget.test.ts` |
+| 超时/解析失败/空输出回退 undefined | 同上 |
+| `model` 模式经当前 Provider 生成摘要并写入 system | 同上 |
+| 摘要失败回退提取式，turn 不受影响 | 同上 |
+| 同 seq/裁剪点复用缓存，调用预算生效 | 同上 |
+
 ### M4-05 审计导出
 
 | 验收点 | 测试 / 验证 |

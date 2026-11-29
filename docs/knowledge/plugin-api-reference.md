@@ -125,6 +125,7 @@ interface PluginContext {
   readonly logger: Logger;
 
   inspect(): RegistrySnapshot;
+  resolveProvider(model: string): ResolvedProvider | undefined; // 只读解析（M4-04）
 
   registerTool(tool: Tool): void;
   registerProvider(provider: Provider): void;
@@ -162,6 +163,7 @@ interface PluginManifest {          // 宿主在配置装载时校验
 - `on` / `subscribe` 返回取消函数；卸载时自动调用。
 - `emit` 类型必须以 `plugin:` 开头，否则抛 `invalid_plugin_event`；`sessionId` 缺省为宿主级事件。
 - `inspect()` 是当前快照，随插件启停变化，不要永久缓存。
+- `resolveProvider(model)` 返回当前注册表中可用的 `{ provider, modelId, owner }`；用于模型摘要等插件自身能力。它是只读解析，不得用来提交 turn、伪造 usage 或绕过主循环；调用成本由调用方插件自行限额。插件卸载后返回 undefined。
 - `onDispose` 反序执行；`dispose` 由宿主调用。
 
 ---

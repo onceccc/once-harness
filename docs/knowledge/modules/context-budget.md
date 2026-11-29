@@ -1,11 +1,11 @@
 # 上下文预算插件（`@once/plugin-context-budget`）
 
-长会话超过阈值时，把较早消息替换为提取式摘要；**只改本轮请求视图，不改写事件日志**。
+长会话超过阈值时，把较早消息替换为摘要（默认提取式，可选模型摘要）；**只改本轮请求视图，不改写事件日志**。
 
 - 源码：`plugins/context-budget/src`
 - 公开入口：`@once/plugin-context-budget`
-- 体量预算：≤ 800 行（当前 227 行）
-- 状态：**M1-08 已实现**；默认发行版按需启用
+- 体量预算：≤ 800 行（当前约 430 行）
+- 状态：M1-08 已实现；M4-04 增加模型摘要
 
 ---
 
@@ -20,7 +20,11 @@
       "keepRecentMessages": 8,
       "keepFirstUser": true,
       "summaryMaxChars": 2000,
-      "charsPerToken": 4
+      "charsPerToken": 4,
+      "summarizer": "extractive",
+      "modelMaxInputChars": 8000,
+      "modelTimeoutMs": 15000,
+      "maxModelCallsPerSession": 10
     }
   }
 }
@@ -34,6 +38,10 @@
 | `keepFirstUser` | true | 保留首条用户消息（原始任务） |
 | `summaryMaxChars` | 2000 | 摘要上限 |
 | `charsPerToken` | 4 | 粗略 token 估算：字符数 / 该值 |
+| `summarizer` | `extractive` | `extractive` 默认；`model` 用当前 Provider 生成摘要 |
+| `modelMaxInputChars` | 8,000 | 模型摘要输入的字符上限 |
+| `modelTimeoutMs` | 15,000 | 单次摘要请求超时；超时回退提取式 |
+| `maxModelCallsPerSession` | 10 | 每会话最多调用模型摘要的次数（0 = 只用提取式） |
 
 这是视图策略，不是内核行为；移除插件即回传完整历史，超窗由 Provider 报错。
 
@@ -52,8 +60,11 @@
    - 起点必须落在 user 消息上，保证不会把 assistant `tool_call` 与 `tool_result` 拆开。
 4. 可选保留首条 user 消息；其余更早消息进入摘要。
 5. 摘要作为 `context.budget.summary` 系统段追加；`draft.messages` 替换为「首条 user（可选）+ 裁剪点之后的尾部」。
-6. 发 transient 插件事件 `plugin:@once/plugin-context-budget:compacted`（dropped / before / after / seq）。
-7. 用 `seq + 起点 + 消息数 + summaryMaxChars` 作为缓存键；命中时复用摘要，只重建视图，不重复发事件。
+6. 选择摘要引擎：
+   - `summarizer: "extractive"`：直接生成提取式摘要；
+   - `summarizer: "model"`：通过 `ctx.resolveProvider(model)` 拿到当前 Provider，把被裁剪消息摊平后请求摘要；失败、超时、空输出或超出 `maxModelCallsPerSession` 时回退提取式。
+7. 发 transient 插件事件 `plugin:@once/plugin-context-budget:compacted`（dropped / before / after / engine / seq）。
+8. 缓存键包含引擎：`engine + seq + 起点 + 消息数 + summaryMaxChars`；同 key 命中时复用摘要，只重建视图，不重复调用模型或发事件。已有 model 缓存时不消耗调用预算。
 
 ### 摘要内容（提取式）
 
@@ -62,7 +73,13 @@
 - 工具调用次数统计（`read_file×2` 等）；
 - 最近工具结果、最近 assistant 文本片段。
 
-不调用模型；`ModelSummarizer` 是 M4-04。
+### 模型摘要（M4-04）
+
+- `createModelSummarizer(resolve, { maxInputChars, timeoutMs })` 是可替换的 `Summarizer`：输入被摊平并截断到 `modelMaxInputChars`，输出截断到 `summaryMaxChars`。
+- 使用**当前 turn 的 Provider 与模型**（`context.build` 的 `model`），不单独配置摘要模型；请求 system 段 id 为 `context.budget.summarizer`，不写入会话事件。
+- 组合 hook 的 `signal` 与 `timeoutMs` 中止请求；任何异常都返回 undefined，由插件回退提取式。
+- 调用次数按会话记录；`maxModelCallsPerSession` 用尽后只走提取式。
+- 宿主/嵌入方也可通过 `createContextBudgetPlugin({ summarize })` 注入自定义实现。
 
 ---
 
@@ -73,12 +90,13 @@
 - **工具成对**：裁剪点总在 user 边界，尾部不会出现孤立 `tool_result`。
 - **可移除以还原**：删除插件后下一次请求回传完整历史。
 - 插件事件是 transient，不进入 durable 日志。
+- **模型摘要不改变主循环记账**：摘要请求不产生 `usage` 事件，也不进会话历史；成本控制只按调用次数与输入字符，不做精确计费。
 
 ---
 
 ## 4. 测试
 
-`plugins/context-budget/test/context-budget.test.ts`（4 个）：
+`plugins/context-budget/test/context-budget.test.ts`（9 个）：
 
 - 超阈值压缩、保留首条 user、事件日志仍 12 条、compacted 事件为 transient；
 - 阈值足够高时完整历史、无摘要；
