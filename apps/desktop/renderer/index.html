@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:* ws://localhost:*; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>once</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body data-host="stopped" data-ws="disconnected">
+    <main>
+      <header>
+        <h1>once</h1>
+        <p class="subtitle">桌面薄壳 · M3-01</p>
+      </header>
+
+      <section class="card">
+        <div class="row">
+          <span class="label">宿主</span>
+          <span id="host-state" class="value">stopped</span>
+        </div>
+        <div class="row">
+          <span class="label">连接</span>
+          <span id="ws-state" class="value">未连接</span>
+        </div>
+        <div class="row">
+          <span class="label">宿主进程</span>
+          <span id="host-pid" class="value">—</span>
+        </div>
+        <div class="row">
+          <span class="label">协议</span>
+          <span id="protocol" class="value">—</span>
+        </div>
+        <div class="row">
+          <span class="label">插件</span>
+          <span id="plugin-count" class="value">—</span>
+        </div>
+        <div class="row">
+          <span class="label">数据目录</span>
+          <span id="data-dir" class="value mono">—</span>
+        </div>
+        <p id="detail" class="detail"></p>
+      </section>
+
+      <p class="note">
+        渲染层没有 Node 权限，所有业务动作都通过本地 WebSocket 协议完成。对话界面在 M3-02 接入。
+      </p>
+    </main>
+    <script src="./status.js"></script>
+  </body>
+</html>

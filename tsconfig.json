@@ -19,7 +19,8 @@
       "@once/host": ["packages/host/src/index.ts"],
       "@once/host/demo": ["packages/host/src/demo/index.ts"],
       "@once/protocol": ["packages/protocol/src/index.ts"],
-      "@once/platform": ["packages/platform/src/index.ts"]
+      "@once/platform": ["packages/platform/src/index.ts"],
+      "@once/desktop": ["apps/desktop/src/index.ts"]
     }
   },
   "include": [

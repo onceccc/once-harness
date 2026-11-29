@@ -74,6 +74,20 @@ node apps/cli/dist/main.js plugin remove @once/plugin-mcp-bridge --data-dir /tmp
 - 优先连接运行中的宿主；没有宿主时使用一次性嵌入式宿主，改动不跨进程保留（安装包本身会留在 `<data-dir>/plugins`）。
 - 退出 `serve` 后 endpoint 会被删除；若进程崩溃遗留文件，下一次启动会检测 pid 是否存活并自动接管。
 
+### 3.1 桌面薄壳（M3-01）
+
+```bash
+npm run build
+npx electron apps/desktop            # 打开状态窗口
+npm run smoke:desktop                # 真实 Electron 冒烟（隐藏窗口）
+```
+
+- 桌面宿主与 CLI 共用 `~/.once`；可用 `ONCE_DESKTOP_DATA_DIR=/tmp/once-demo` 隔离。
+- 宿主运行在 Electron `utilityProcess` 中，崩溃后 main 自动重启（500ms 起指数退避，连续 5 次失败进入 failed）。
+- 渲染层是沙箱页面，只通过本机 WebSocket 连宿主；当前展示宿主/连接状态与插件数，对话 UI 在 M3-02。
+- 退出后 `<dataDir>/run/host.json` 会被删除；崩溃遗留的文件由下一次启动接管。
+- 若同一数据目录已有 CLI `serve` 或另一个桌面宿主，桌面宿主启动会失败并显示占用方 pid。
+
 ---
 
 ## 4. 审批
@@ -110,14 +124,16 @@ node apps/cli/dist/main.js plugin remove @once/plugin-mcp-bridge --data-dir /tmp
 | --- | --- | --- |
 | `没有可用的 Provider: mock/scripted` | 模型前缀没有对应 Provider 插件，或 Provider 装载失败 | 用默认 `mock/scripted`；检查 `pluginStates()` / 日志中的 failed 原因 |
 | `[permission_denied] 非交互模式且未开启 --yes` | 非 TTY 环境触发审批 | 加 `--yes`，或在交互终端运行并选择 y/s |
-| `[tool_unavailable]` | 工具被卸载/暂停，或名字不在注册表 | 检查插件状态；M0 无热插拔，通常说明该插件装载失败 |
+| `[tool_unavailable]` | 工具被卸载/暂停，或名字不在注册表 | 检查插件状态：是否 disabled / failed / 被上下文白名单过滤 |
 | `[tool_not_allowed]` | 上下文插件把工具从白名单过滤掉 | 检查 `context.build` 策略 |
 | `session_busy` | 同一会话并发提交 turn | 等当前 turn 结束或取消；不要并发调用 `session.run` |
 | `审批超时` | 审批客户端未响应（默认 300s） | 选择响应或取消；可调整 `limits.approvalTimeoutMs` |
 | `工具 X 执行超时` | 超过 `toolTimeoutMs` | 检查工具实现是否响应 abort；必要时调大限制 |
-| 插件状态 `failed` | setup 抛错/超时/工具名冲突 | 看 `lastError`；M0 不重试，修改后重启宿主 |
+| 插件状态 `failed` | setup 抛错/超时/工具名冲突 | 看 `lastError`；修复后 `plugin enable/reload` 或重启宿主 |
 | 输出为乱码 | 终端编码与输出不一致 | M0 CLI 全 UTF-8；Windows 终端确认代码页/字体，M1 统一由 platform 处理 |
 | `npm run typecheck` 找不到模块 | 未 `npm install` 或未构建 | `npm install && npm run build` |
+| 桌面宿主反复 `restarting` 后 `failed` | 数据目录被其他宿主占用、插件 setup 失败或 Node ABI 不匹配 | 看渲染页 `lastError` 与宿主日志；关闭占用进程或调整插件 |
+| `smoke:desktop` 提示找不到 Electron | 依赖未安装或二进制下载失败 | `npm install`；CI 中检查网络与 npm 缓存 |
 
 ---
 
@@ -125,7 +141,7 @@ node apps/cli/dist/main.js plugin remove @once/plugin-mcp-bridge --data-dir /tmp
 
 - `ONCE_DEBUG=1`：宿主输出 debug 日志（stderr）。
 - 日志位置：CLI 下 stdout 是事件渲染，stderr 是日志；不要把日志写进 stdout。
-- 事件流：测试中可用 `harness.subscribe` 收集；M0 CLI 不落盘，退出即丢失。
+- 事件流：测试中可用 `harness.subscribe` 收集；启用 store 时会话事件落到 JSONL。
 - 插件状态：`host.pluginStates()` 返回 `{ id, state, lastError? }`。
 - 会话：`session.view()` 返回消息历史与状态；`session.lastSeq()` 返回当前序号。
 - 取消：`session.cancel()` / `harness.cancelTurn(turnId)`。
@@ -147,7 +163,7 @@ console.log(events.map((event) => event.type));
 
 - `dist/` 可安全删除；`npm run build` 重建。
 - `node_modules/` 可删除；`npm ci` 重建（需要 `package-lock.json`）。
-- M0 不写数据目录；`dataDir` 只作为字符串传给插件。M1-09 起才真正写入 `~/.once/sessions`。
+- 会话与锁写在 `~/.once/`：`sessions/`、`run/host.json`；测试与桌面冒烟使用临时目录。
 - 不要手动编辑 `package-lock.json`。
 
 ---
@@ -179,13 +195,13 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - DeepSeek 使用 OpenAI 兼容 Provider：默认 `openai/deepseek-chat`，baseUrl `https://api.deepseek.com`，并关闭 `stream_options` 以兼容网关。
 - 无密钥时脚本以退出码 2 提前终止，不会发起请求。
 
-## 10. M1/M2 能力提醒
+## 10. 当前能力提醒
 
 - 会话恢复需要启用 `plugin-store-jsonl`；`--no-config` 且未启用 store 时只能内存会话。
 - 默认模型仍是 `mock/scripted`；真实 Provider 需要配置密钥与 `--model`。
 - 文件/Shell 工具已可用；`demo_write` 仍是不落盘的演示工具。
-- 宿主已支持 drain / enable / disable / reload，并已暴露 JSON-RPC；CLI 的 `once plugin ...` 命令在 M2-09。
-- WS 传输已可用；会话订阅、远程提交与审批路由在 M2-05。
-- 没有桌面端与安装包。
+- 宿主支持 drain / enable / disable / reload 与转 JSON-RPC；CLI 提供 `once plugin ...`。
+- WS 传输、会话订阅、远程提交与审批路由已可用。
+- 桌面薄壳已可用（M3-01）：窗口 + 宿主监管 + 状态页；对话 UI 与安装包尚未实现。
 
 规划见 [roadmap.md](../roadmap.md)；当前状态见 [progress.md](../progress.md)。

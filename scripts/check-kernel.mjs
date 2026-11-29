@@ -19,8 +19,10 @@ checkLineBudget('packages/platform/src', 500, 'platform');
 checkLineBudget('packages/host/src', 2000, 'host');
 checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 800, 'cli');
+checkLineBudget('apps/desktop/src', 1000, 'desktop');
 checkPluginBudgets();
 checkPlatformBranches();
+checkDesktopSecurity();
 
 if (problems.length > 0) {
   console.error('静态门禁失败：');
@@ -159,6 +161,69 @@ function checkPlatformBranches() {
     }
   }
   summary.push('platform branches: 仅 @once/platform 读取 process.platform');
+}
+
+/** 桌面渲染层必须无 Node、严格 CSP，窗口必须是沙箱 + 上下文隔离。 */
+function checkDesktopSecurity() {
+  const desktop = join(root, 'apps/desktop');
+  if (!isDirectory(desktop)) return;
+
+  const security = readFileSync(join(desktop, 'src/security.ts'), 'utf8');
+  const required = [
+    [/nodeIntegration:\s*false/, 'nodeIntegration: false'],
+    [/contextIsolation:\s*true/, 'contextIsolation: true'],
+    [/sandbox:\s*true/, 'sandbox: true'],
+    [/webviewTag:\s*false/, 'webviewTag: false'],
+    [/allowRunningInsecureContent:\s*false/, 'allowRunningInsecureContent: false'],
+  ];
+  for (const [pattern, label] of required) {
+    if (!pattern.test(security)) problems.push(`apps/desktop/src/security.ts: 缺少 ${label}`);
+  }
+
+  const html = readFileSync(join(desktop, 'renderer/index.html'), 'utf8');
+  if (!/Content-Security-Policy/.test(html)) {
+    problems.push('apps/desktop/renderer/index.html: 缺少 CSP');
+  }
+  if (!/default-src 'none'/.test(html)) {
+    problems.push("apps/desktop/renderer/index.html: CSP 必须以 default-src 'none' 开头");
+  }
+  if (!/connect-src ws:\/\/127\.0\.0\.1:\*/.test(html)) {
+    problems.push('apps/desktop/renderer/index.html: CSP 必须只放行本机 WebSocket');
+  }
+
+  const rendererDir = join(desktop, 'renderer');
+  for (const file of listFilesWithExtensions(rendererDir, ['.js', '.html'])) {
+    const source = readFileSync(file, 'utf8');
+    const rel = relative(root, file);
+    if (/\brequire\s*\(/.test(source)) problems.push(`${rel}: 渲染层禁止 require`);
+    if (/from\s+['"]node:/.test(source)) problems.push(`${rel}: 渲染层禁止导入 node:`);
+    if (/\bprocess\s*\./.test(source)) problems.push(`${rel}: 渲染层禁止使用 process`);
+  }
+
+  const preloadPath = join(desktop, 'runtime/preload.cjs');
+  if (!existsSync(preloadPath)) {
+    problems.push('apps/desktop/runtime/preload.cjs 缺失');
+  } else {
+    const preload = readFileSync(preloadPath, 'utf8');
+    if (!/contextBridge\.exposeInMainWorld\('once'/.test(preload)) {
+      problems.push('apps/desktop/runtime/preload.cjs: 必须通过 contextBridge 暴露 once');
+    }
+    if (/exposeInMainWorld\([^)]*ipcRenderer/.test(preload)) {
+      problems.push('apps/desktop/runtime/preload.cjs: 禁止直接暴露 ipcRenderer');
+    }
+  }
+  summary.push('desktop security: renderer 无 Node、严格 CSP、沙箱、preload 最小面');
+}
+
+function listFilesWithExtensions(dir, extensions) {
+  if (!isDirectory(dir)) return [];
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...listFilesWithExtensions(path, extensions));
+    else if (extensions.includes(extname(entry.name))) out.push(path);
+  }
+  return out;
 }
 
 function countCodeLines(source) {

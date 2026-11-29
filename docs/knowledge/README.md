@@ -29,6 +29,7 @@
 | 接入真实模型 / 工具 / 存储 | [plugin-development.md](plugin-development.md) → [plugin-api-reference.md](plugin-api-reference.md) |
 | 改宿主、配置、CLI | [modules/host.md](modules/host.md) → [modules/cli.md](modules/cli.md) |
 | 改协议 / 客户端 / 传输 | [modules/protocol.md](modules/protocol.md) → [modules/host.md](modules/host.md) |
+| 改桌面薄壳 / 宿主监管 | [modules/desktop.md](modules/desktop.md) → [modules/protocol.md](modules/protocol.md) → [security.md](security.md) |
 | 做跨平台能力 | [modules/platform.md](modules/platform.md) → [testing.md](testing.md) 的双平台小节 |
 | 排查运行问题 | [operations.md](operations.md) |
 
@@ -44,6 +45,7 @@
 | [modules/protocol.md](modules/protocol.md) | `@once/protocol`：JSON-RPC 信封、initialize/admin、插件管理方法、通知与错误码 | `packages/protocol` |
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
+| [modules/desktop.md](modules/desktop.md) | `@once/desktop`：Electron main、utilityProcess 宿主监管、内部 IPC、渲染层安全、崩溃恢复 | `apps/desktop` |
 | [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |
 | [modules/tools-fs.md](modules/tools-fs.md) | 文件工具：read/write/edit/glob/grep、路径防护、EOL/BOM、diff preview | `plugins/tools-fs` |
 | [modules/tools-shell.md](modules/tools-shell.md) | Shell 工具：探测、UTF-8、退出码、超时与进程树终止 | `plugins/tools-shell` |
@@ -56,7 +58,8 @@
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
-| [operations.md](operations.md) | 运行演示、审批交互、退出码、常见故障与排查 | `apps/cli`、`packages/host` |
+| [operations.md](operations.md) | 运行演示、桌面薄壳、审批交互、退出码、常见故障与排查 | `apps/cli`、`apps/desktop`、`packages/host` |
+| [security.md](security.md) | X-05 安全清单：信任边界、admin、审批、网络/凭据、渲染层与残留风险 | 全局 |
 
 包名与文档覆盖（`npm run check` 会强制校验）：
 
@@ -66,6 +69,7 @@
 - `@once/protocol` → [modules/protocol.md](modules/protocol.md)
 - `@once/platform` → [modules/platform.md](modules/platform.md)
 - `@once/cli` → [modules/cli.md](modules/cli.md)
+- `@once/desktop` → [modules/desktop.md](modules/desktop.md)
 - `@once/plugin-store-jsonl` → [modules/store-jsonl.md](modules/store-jsonl.md)
 - `@once/plugin-tools-fs` → [modules/tools-fs.md](modules/tools-fs.md)
 - `@once/plugin-tools-shell` → [modules/tools-shell.md](modules/tools-shell.md)
@@ -100,6 +104,7 @@
 | 协议方法、错误码、admin/initialize | architecture.md §6 / §11 → `modules/protocol.md` → progress.md |
 | 宿主装载流程、配置优先级、失败隔离 | architecture.md §5.6 / §6.3 → `modules/host.md` → progress.md |
 | CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
+| 桌面 main / 宿主监管 / 渲染层安全 | architecture.md §6.3 → `modules/desktop.md` → `security.md` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |
 | 脚本、CI、门禁 | `testing.md` → progress.md |
 | 新增 package / plugin / app | 本文档地图 → 对应模块文档 → progress.md（`npm run check` 会拦截遗漏） |

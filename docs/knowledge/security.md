@@ -1,0 +1,53 @@
+# 安全清单（X-05）
+
+适用范围：M1–M3-01 当前实现。每项都指向可执行证据；无法用测试证明的残留风险单独列出。
+
+---
+
+## 1. 边界与权限
+
+| 项目 | 约束 | 证据 |
+| --- | --- | --- |
+| 项目配置不可引入代码 | 项目 `.once/config.json` 只能收紧插件子集、选择已声明 store、覆盖 model/limits；本地路径/未声明插件/`pluginsConfig` 被忽略 | `packages/host/test/config.test.ts`、`host.test.ts`（信任边界） |
+| 宿主只能装载声明过的插件 | manifest 校验 `apiVersion` / `main` / `platforms` / `requires`；setup 超时、异常、冲突都只让该插件失败 | `packages/host/test/plugin-loader.test.ts`、`host.test.ts` |
+| 用户安装目录 | 只接受 npm 包说明符；以参数数组调用 npm；lockfile 固定；拒绝本地路径/URL/git/shell 元字符 | `packages/host/test/install.test.ts` |
+| 内置插件不可删 | `plugin.remove` 对内置插件返回 `plugin_builtin`；只能停用 | `packages/host/test/install.test.ts`、`packages/protocol/test/protocol.test.ts` |
+| admin 能力 | `plugin.*`、`config.set` 要求连接在 `initialize` 中声明 `admin`；未声明返回 `admin_required` | `packages/protocol/test/protocol.test.ts` |
+| 单写者 | 每个数据目录只允许一个 store 写者与一个 endpoint 宿主；stale pid / 锁自动接管 | `plugins/store-jsonl/test/store.test.ts`、`packages/protocol/test/transport.test.ts`、`packages/host/test/m2-acceptance.test.ts` #10 |
+
+## 2. 审批与工具执行
+
+| 项目 | 约束 | 证据 |
+| --- | --- | --- |
+| 审批不可绕过 | 没有策略时内核默认 `ask`；审批缺失/超时/客户端断开都按拒绝处理；`tool.before` 异常 fail-closed | `packages/kernel/test/loop.test.ts`、`dispatch.test.ts`、`packages/protocol/test/sessions.test.ts` |
+| 多客户端审批 | 首响获胜；其余客户端收到 `approval.cancelled`；无合格客户端即拒绝 | `packages/protocol/test/sessions.test.ts` |
+| MCP 同一路径 | MCP 工具注册为普通 Tool，经内核校验、权限、审批、超时与审计 | `plugins/mcp-bridge/test/mcp.test.ts` |
+| 非交互模式不是旁路 | `policy-default` 在 `tool.before` 直接 allow/deny，仍产生 `tool.decided` 事件 | `plugins/policy-default/test/policy.test.ts` |
+
+## 3. 网络与凭据
+
+| 项目 | 约束 | 证据 |
+| --- | --- | --- |
+| 只监听本机 | WS 服务绑定 `127.0.0.1`，默认随机端口 | `packages/protocol/src/ws.ts`、`test/transport.test.ts` |
+| token 与 Origin | 随机 token（Bearer / `X-Once-Token` / query）；Origin 仅本机 http(s)、`file:`、`app://once`、`null`；常量时间比较 | `packages/protocol/test/transport.test.ts` |
+| endpoint 文件 | `<dataDir>/run/host.json` 权限 0600（Windows 尝试收紧）；只删除 token 匹配的文件 | `packages/protocol/src/endpoint.ts`、`test/transport.test.ts` |
+| token 可见范围 | 只存在于宿主内存、启动输出、0600 endpoint 与 preload 提供给本地渲染层的快照；不写入会话日志 | `packages/protocol`、`apps/desktop/src/host-main.ts` |
+| 凭据不落日志 | Provider 错误信息不回显 API key；API key 只放请求头，不写入事件/日志 | `plugins/provider-anthropic/test/anthropic.test.ts`、`provider-openai/test/openai.test.ts`（错误不泄露 key） |
+
+## 4. 桌面渲染层（M3-01）
+
+| 项目 | 约束 | 证据 |
+| --- | --- | --- |
+| 无 Node | `nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`、无 webview | `apps/desktop/test/security.test.ts`、Electron smoke |
+| CSP | `default-src 'none'`；脚本/样式仅 `'self'`；`connect-src` 仅本机 WS；无内联脚本 | `apps/desktop/test/security.test.ts`、`scripts/check-kernel.mjs` |
+| preload 最小面 | 只暴露 `bootstrap()` 与 `onHostState()`；不暴露 `ipcRenderer` | `apps/desktop/test/security.test.ts`、静态门禁 |
+| 导航与新窗口 | 拒绝 `window.open`；只允许 `file:` / `app://once` 导航；权限请求一律拒绝 | `apps/desktop/test/security.test.ts` |
+| 宿主监管 | 只接受本机回环 endpoint；崩溃重启带退避与失败上限 | `apps/desktop/test/supervisor.test.ts` |
+
+## 5. 残留风险
+
+- **插件代码与宿主同权限**：插件是可执行代码，没有沙箱；安装第三方插件等于信任其作者。插件进程隔离属于 M4-03。
+- **项目配置仍可能影响运行时**：项目配置只能收紧，但配置内容本身可能影响工具行为；clone 后运行前应检查 `.once/config.json`。
+- **MCP Server 不是安全沙箱**：MCP Bridge 复用审批路径，但 Server 自身的网络与文件访问不受限制。
+- **崩溃窗口**：工具已产生副作用但 `tool.completed` 未落盘时，恢复后视为未执行；写工具应尽量幂等（architecture §7.3）。
+- **桌面打包与签名未完成**：M3-03/M3-04 之前没有安装包、公证或主机完整性校验。

@@ -846,6 +846,10 @@ Kernel            Host                     Client
 - **单写者约束**：每个数据目录只允许一个宿主写会话日志；宿主启动时获取 `~/.once/run/store.lock`。第二个写者必须被明确拒绝，不能产生交错的 JSONL。锁文件记录 pid 与进程启动时间，pid 已不存在时自动接管，避免崩溃后永久锁死。
 - 宿主异常退出可能遗留工具子进程；默认 shell 工具使用独立进程组并在正常退出时 `killTree`，异常退出的残留清理不纳入 v1 承诺，需要强保证的插件应使用 sidecar 或系统级作业对象。
 - WebSocket 握手校验随机 token 与 `Origin`；token 只存在于内存、启动输出与 0600 的 endpoint 文件中（Windows 使用当前用户 ACL）。
+- **桌面监管**（M3-01）：Electron main 用 `utilityProcess.fork` 启动一个 CommonJS 引导脚本，再动态 `import` ESM 宿主入口；宿主在子进程内创建 Host 与 WebSocket。main 与宿主之间只有一组内部启动 IPC（不对外、不承载业务协议）：宿主上报 `ready { endpoint, plugins, capabilities, protocolVersion }` 或 `error`，main 下发 `shutdown`；渲染层不接触该通道。
+- main 对宿主非预期退出做指数退避重启：默认 500ms 起、8s 封顶；连续失败超过 5 次进入 `failed` 并暴露 `lastError`；稳定运行 30s 后清零失败计数。每次重启生成新的端口与 token。
+- 渲染层从 preload 取得 `{ url, token }` 并直连 WebSocket；main 在宿主状态变化时推送新的 endpoint 快照，渲染层重新 `initialize` 并 `session.subscribe` 取快照。会话从 store 恢复，main 不保存业务状态。
+- 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照与宿主状态订阅。
 - CLI 只暴露最小命令面，插件管理走同一协议，避免出现两套状态：
 
 ```text
