@@ -168,6 +168,7 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - 侧栏与主区之间、会话面板与插件面板之间各有一条 `role="separator"` 分割线；主区随侧栏宽度自适应。
 - 约束：侧栏 220px 起，且给主区至少保留 420px；会话面板与插件面板各至少 120px。
 - 拖动结束写入 localStorage（`once.layout.sidebar-width` / `once.layout.sessions-height`）；双击恢复默认，聚焦后方向键可调整（Shift 三倍步长）。
+- 插件列表每行显示名称 + 第二行功能说明（内置插件由渲染层目录提供，第三方插件未收录时只显示名称）。
 
 ### 插件与重连
 
