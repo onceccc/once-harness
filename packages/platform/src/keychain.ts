@@ -200,24 +200,26 @@ function stripTrailingEol(value: string): string {
  * Windows：powershell.exe 通过 stdin 接收脚本（密钥以 base64 嵌入，不出现在参数里），
  * 再用 WinRT PasswordVault 读写 Credential Manager。
  */
+// powershell -Command - 以交互方式读 stdin：每行必须是完整语句，多行块需要空行结束，
+// 因此这里只用单行语句，并用 CRLF 结尾。
 const PS_HEADER = [
   "$ErrorActionPreference = 'Stop'",
   '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
   '[void][Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime]',
   '$vault = [Windows.Security.Credentials.PasswordVault]::new()',
-].join('\n');
+].join('\r\n');
+
+function psScript(lines: readonly string[]): string {
+  return `${[...lines, ''].join('\r\n')}\r\n`;
+}
 
 async function windowsGet(ctx: KeychainContext): Promise<string | undefined> {
-  const script = [
+  const script = psScript([
     PS_HEADER,
-    'try {',
-    `  $cred = $vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)})`,
-    '} catch {',
-    '  exit 3',
-    '}',
+    `try { $cred = $vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)}) } catch { exit 3 }`,
     '$cred.RetrievePassword()',
     '[Console]::Out.Write($cred.Password)',
-  ].join('\n');
+  ]);
   const result = await runPowerShell(ctx, script);
   if (result.code === 3) return undefined;
   if (result.code !== 0) throw windowsFailure('读取', result.code);
@@ -226,34 +228,26 @@ async function windowsGet(ctx: KeychainContext): Promise<string | undefined> {
 
 async function windowsSet(ctx: KeychainContext, value: string): Promise<void> {
   const encoded = Buffer.from(value, 'utf8').toString('base64');
-  const script = [
+  const script = psScript([
     PS_HEADER,
     `$secret = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String(${psQuote(encoded)}))`,
-    'try {',
-    `  $old = $vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)})`,
-    '  $vault.Remove($old)',
-    '} catch {}',
+    `try { $vault.Remove($vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)})) } catch {}`,
     `$cred = [Windows.Security.Credentials.PasswordCredential]::new(${psQuote(ctx.service)}, ${psQuote(ctx.name)}, $secret)`,
     '$vault.Add($cred)',
     "[Console]::Out.Write('ok')",
-  ].join('\n');
+  ]);
   const result = await runPowerShell(ctx, script);
   if (result.code !== 0) throw windowsFailure('写入', result.code);
   const stored = await windowsGet(ctx);
-  if (stored !== value) throw new KeychainError('failed', `写入钥匙串后校验失败: ${ctx.name}`);
+  if (stored === undefined) throw new KeychainError('failed', `写入钥匙串后回读为空: ${ctx.name}`);
+  if (stored !== value) throw new KeychainError('failed', `写入钥匙串后回读不一致: ${ctx.name}`);
 }
 
 async function windowsDelete(ctx: KeychainContext): Promise<boolean> {
-  const script = [
+  const script = psScript([
     PS_HEADER,
-    'try {',
-    `  $cred = $vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)})`,
-    '  $vault.Remove($cred)',
-    "[Console]::Out.Write('ok')",
-    '} catch {',
-    '  exit 3',
-    '}',
-  ].join('\n');
+    `try { $vault.Remove($vault.Retrieve(${psQuote(ctx.service)}, ${psQuote(ctx.name)})); [Console]::Out.Write('ok') } catch { exit 3 }`,
+  ]);
   const result = await runPowerShell(ctx, script);
   if (result.code === 3) return false;
   if (result.code !== 0) throw windowsFailure('删除', result.code);

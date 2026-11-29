@@ -53,7 +53,9 @@ function fakeWindows(): { runner: CommandRunner; calls: Call[] } {
   let stored: string | undefined;
   const runner: CommandRunner = async (file, args, input) => {
     calls.push({ file, args: [...args], ...(input !== undefined ? { input } : {}) });
-    if (!file.endsWith('powershell.exe') && !file.endsWith('pwsh.exe')) {
+    // CI 上 PATHEXT 解析出的是 powershell.EXE，大小写不敏感。
+    const lower = file.toLowerCase();
+    if (!lower.endsWith('powershell.exe') && !lower.endsWith('pwsh.exe')) {
       throw new Error(`unexpected file: ${file}`);
     }
     const script = input ?? '';
@@ -62,7 +64,7 @@ function fakeWindows(): { runner: CommandRunner; calls: Call[] } {
       stored = Buffer.from(encoded, 'base64').toString('utf8');
       return { code: 0, stdout: 'ok', stderr: '' };
     }
-    if (script.includes('Remove($cred)')) {
+    if (script.includes('Remove($vault.Retrieve')) {
       const had = stored !== undefined;
       stored = undefined;
       return had ? { code: 0, stdout: 'ok', stderr: '' } : { code: 3, stdout: '', stderr: '' };
