@@ -2,7 +2,7 @@
 
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { PathEscapeError, decodeUtf8, resolveWithin } from '@once/platform';
+import { PathEscapeError, decodeUtf8, resolveWithin, toLongPath } from '@once/platform';
 
 export interface FsToolsConfig {
   maxFileBytes: number;
@@ -35,7 +35,7 @@ export async function resolveReadablePath(cwd: string, input: string): Promise<s
   const realCwd = await realCwdOrThrow(cwd);
   let realTarget: string;
   try {
-    realTarget = await realpath(lexical);
+    realTarget = await realpath(fsPath(lexical));
   } catch (err) {
     throw new Error(`路径不可访问: ${input}（${errorMessage(err)}）`);
   }
@@ -47,7 +47,7 @@ export async function resolveReadablePath(cwd: string, input: string): Promise<s
 export async function resolveWritablePath(cwd: string, input: string): Promise<string> {
   const lexical = resolveWithin(cwd, input);
   const realCwd = await realCwdOrThrow(cwd);
-  const existing = await realpath(lexical).catch((err: unknown) => {
+  const existing = await realpath(fsPath(lexical)).catch((err: unknown) => {
     if (isCode(err, 'ENOENT')) return undefined;
     throw err;
   });
@@ -57,7 +57,7 @@ export async function resolveWritablePath(cwd: string, input: string): Promise<s
   }
   let ancestor = dirname(lexical);
   for (;;) {
-    const realAncestor = await realpath(ancestor).catch((err: unknown) => {
+    const realAncestor = await realpath(fsPath(ancestor)).catch((err: unknown) => {
       if (isCode(err, 'ENOENT')) return undefined;
       throw err;
     });
@@ -77,18 +77,32 @@ export interface ReadTextResult {
 }
 
 export async function readTextFile(abs: string, maxBytes: number): Promise<ReadTextResult> {
-  const info = await stat(abs);
+  const info = await stat(fsPath(abs));
   if (!info.isFile()) throw new Error(`不是普通文件: ${abs}`);
   if (info.size > maxBytes) {
     throw new Error(`文件过大（${info.size} 字节，上限 ${maxBytes}）`);
   }
-  const buffer = await readFile(abs);
+  const buffer = await readFile(fsPath(abs));
+  if (isUtf16(buffer)) throw new Error('UTF-16 文件不支持，请先转换为 UTF-8');
   if (isProbablyBinary(buffer)) throw new Error('二进制文件不支持');
   try {
     return { text: decodeUtf8(buffer), bytes: info.size };
   } catch (err) {
     throw new Error(`文件不是合法 UTF-8: ${errorMessage(err)}`);
   }
+}
+
+/** Windows 长路径统一加 \\?\ 前缀；其它平台原样返回。 */
+export function fsPath(abs: string): string {
+  return toLongPath(abs);
+}
+
+/** UTF-16（LE/BE）带 BOM 的文件不能按 UTF-8 读，给出明确错误。 */
+export function isUtf16(buffer: Uint8Array): boolean {
+  return (
+    buffer.length >= 2 &&
+    ((buffer[0] === 0xff && buffer[1] === 0xfe) || (buffer[0] === 0xfe && buffer[1] === 0xff))
+  );
 }
 
 export function isProbablyBinary(buffer: Uint8Array): boolean {
@@ -99,19 +113,36 @@ export function isProbablyBinary(buffer: Uint8Array): boolean {
   return false;
 }
 
-export async function* walkFiles(root: string): AsyncGenerator<string> {
+export interface WalkStats {
+  /** 访问过的目录项（文件 + 目录）数量。 */
+  scanned: number;
+  /** 达到上限后提前结束。 */
+  capped: boolean;
+}
+
+export async function* walkFiles(
+  root: string,
+  options: { maxScanned?: number; stats?: WalkStats } = {},
+): AsyncGenerator<string> {
+  const maxScanned = options.maxScanned ?? Number.POSITIVE_INFINITY;
+  const stats = options.stats ?? { scanned: 0, capped: false };
   const stack: string[] = [''];
   while (stack.length > 0) {
     const relDir = stack.pop() ?? '';
     const absDir = relDir ? join(root, relDir) : root;
     let entries;
     try {
-      entries = await readdir(absDir, { withFileTypes: true });
+      entries = await readdir(fsPath(absDir), { withFileTypes: true });
     } catch {
       continue;
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
+      stats.scanned += 1;
+      if (stats.scanned > maxScanned) {
+        stats.capped = true;
+        return;
+      }
       if (entry.isSymbolicLink()) continue;
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
@@ -237,6 +268,11 @@ export function createDiff(
   for (const line of newMiddle) push(`+${line}`);
   if (truncated) output.push('...（diff 已截断）');
   return output.join('\n');
+}
+
+export function displayPath(baseInput: string, rel: string): string {
+  const normalized = baseInput.replaceAll('\\', '/').replace(/\/+$/, '');
+  return normalized === '' || normalized === '.' ? rel : `${normalized}/${rel}`;
 }
 
 export function errorMessage(error: unknown): string {

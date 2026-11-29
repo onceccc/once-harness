@@ -1,11 +1,14 @@
 import { stat } from 'node:fs/promises';
 import type { Tool } from '@once/plugin-sdk';
 import {
+  displayPath,
   errorMessage,
+  fsPath,
   globToRegExp,
   resolveReadablePath,
   walkFiles,
   type FsToolsConfig,
+  type WalkStats,
 } from './fs-utils.js';
 
 export function createGlobTool(config: FsToolsConfig): Tool {
@@ -28,7 +31,7 @@ export function createGlobTool(config: FsToolsConfig): Tool {
       try {
         const baseInput = input.path ?? '.';
         const base = await resolveReadablePath(ctx.cwd, baseInput);
-        const info = await stat(base);
+        const info = await stat(fsPath(base));
         if (!info.isDirectory()) throw new Error(`不是目录: ${baseInput}`);
         const matcher = globToRegExp(input.pattern);
         const limit = Math.min(
@@ -36,9 +39,10 @@ export function createGlobTool(config: FsToolsConfig): Tool {
           config.maxSearchResults,
         );
 
+        const stats: WalkStats = { scanned: 0, capped: false };
         const results: string[] = [];
         let truncated = false;
-        for await (const rel of walkFiles(base)) {
+        for await (const rel of walkFiles(base, { maxScanned: config.maxScannedFiles, stats })) {
           if (!matcher.test(rel)) continue;
           if (results.length >= limit) {
             truncated = true;
@@ -46,21 +50,19 @@ export function createGlobTool(config: FsToolsConfig): Tool {
           }
           results.push(displayPath(baseInput, rel));
         }
+        if (stats.capped) truncated = true;
         results.sort();
         if (results.length === 0) {
-          return { content: '没有匹配文件', data: { count: 0, truncated } };
+          return { content: '没有匹配文件', data: { count: 0, truncated, scanned: stats.scanned } };
         }
-        const content =
-          results.join('\n') + (truncated ? `\n[... 结果已截断，最多 ${limit} 条]` : '');
-        return { content, data: { count: results.length, truncated } };
+        const note = stats.capped
+          ? `\n[... 扫描已达上限 ${config.maxScannedFiles} 个条目]`
+          : `\n[... 结果已截断，最多 ${limit} 条]`;
+        const content = results.join('\n') + (truncated ? note : '');
+        return { content, data: { count: results.length, truncated, scanned: stats.scanned } };
       } catch (err) {
         return { content: `[glob_failed] ${errorMessage(err)}`, isError: true };
       }
     },
   };
-}
-
-function displayPath(baseInput: string, rel: string): string {
-  const normalized = baseInput.replaceAll('\\', '/').replace(/\/+$/, '');
-  return normalized === '' || normalized === '.' ? rel : `${normalized}/${rel}`;
 }

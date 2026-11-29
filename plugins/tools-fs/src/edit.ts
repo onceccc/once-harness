@@ -4,6 +4,7 @@ import { detectEol, normalizeToEol } from '@once/platform';
 import {
   createDiff,
   errorMessage,
+  fsPath,
   readTextFile,
   resolveWritablePath,
   stripBom,
@@ -60,7 +61,7 @@ export function createEditTool(config: FsToolsConfig): Tool {
       try {
         const abs = await resolveWritablePath(ctx.cwd, input.path);
         const prepared = await prepareEdit(abs, input, config);
-        await writeFile(abs, prepared.finalContent, 'utf8');
+        await writeFile(fsPath(abs), prepared.finalContent, 'utf8');
         return {
           content: `已编辑 ${input.path}（替换 ${prepared.replaced} 处）`,
           data: { path: input.path, replaced: prepared.replaced },

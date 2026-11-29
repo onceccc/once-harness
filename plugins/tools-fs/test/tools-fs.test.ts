@@ -181,6 +181,42 @@ test('grep 搜索行、glob 过滤、大小写与二进制跳过', async () => {
   });
 });
 
+test('UTF-16 文件给出明确错误而不是二进制', async () => {
+  await withRoot(async (root) => {
+    await writeFile(join(root, 'utf16.txt'), Buffer.from([0xff, 0xfe, 0x61, 0x00]));
+    const result = await run(tool('read_file'), { path: 'utf16.txt' }, root);
+    assert.equal(result.isError, true);
+    assert.match(result.content, /UTF-16/);
+  });
+});
+
+test('glob 达到扫描上限后提前结束并标注', async () => {
+  await withRoot(async (root) => {
+    for (let index = 0; index < 6; index += 1) {
+      await writeFile(join(root, `f${index}.txt`), 'x');
+    }
+    const capped = createFileTools({ maxScannedFiles: 3 });
+    const glob = capped.find((item) => item.name === 'glob');
+    assert.ok(glob);
+    const result = await run(glob, { pattern: '*.txt' }, root);
+    assert.match(result.content, /扫描已达上限 3 个条目/);
+    assert.equal((result.data as { truncated?: boolean }).truncated, true);
+  });
+});
+
+test('grep 拒绝超长正则，超长匹配行按 400 字符截断', async () => {
+  await withRoot(async (root) => {
+    const tooLong = await run(tool('grep'), { pattern: 'a'.repeat(501) }, root);
+    assert.equal(tooLong.isError, true);
+    assert.match(tooLong.content, /pattern 过长/);
+
+    await writeFile(join(root, 'long.txt'), `${'x'.repeat(500)}needle`);
+    const result = await run(tool('grep'), { pattern: 'needle' }, root);
+    assert.match(result.content, /…/);
+    assert.ok(!result.content.includes('x'.repeat(401)));
+  });
+});
+
 test('工具注解正确，插件 setup 注册五个工具', async () => {
   const names = tools.map((item) => item.name).sort();
   assert.deepEqual(names, ['edit_file', 'glob', 'grep', 'read_file', 'write_file']);

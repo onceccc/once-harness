@@ -4,8 +4,8 @@
 
 - 源码：`plugins/tools-fs/src`
 - 公开入口：`@once/plugin-tools-fs`
-- 体量预算：≤ 800 行（当前 733 行）
-- 状态：**M1-04 已实现**；集成到默认发行版在 M1-12
+- 体量预算：≤ 800 行（当前 771 行）
+- 状态：M1-04 已实现；M4-06 增加扫描/编码/长路径边界
 
 ---
 
@@ -43,7 +43,7 @@
 | `maxFileBytes` | 1,000,000 | read/write/edit 的单文件上限 |
 | `maxSearchResults` | 200 | glob/grep 默认结果上限 |
 | `maxGrepFileBytes` | 1,000,000 | grep 单文件上限 |
-| `maxScannedFiles` | 5,000 | grep 扫描文件数上限 |
+| `maxScannedFiles` | 5,000 | glob / grep 遍历的目录项上限（文件 + 目录） |
 
 非法值回退默认；调用参数只能收紧结果上限，不能超过配置。
 
@@ -61,6 +61,9 @@
 这是应用层防护，不替代操作系统权限；插件仍是进程内可信代码（见 architecture §5.5）。
 
 ---
+
+- Windows 长路径：所有 fs 调用经 `fsPath()` → `toLongPath()` 加 `\\?\` 前缀（非 Windows 原样返回）；用户输入与错误信息仍显示原路径。
+- `read_file` 遇到 UTF-16 BOM（LE/BE）直接报「UTF-16 文件不支持」，不再误判为二进制。
 
 ## 4. 读、写、编辑语义
 
@@ -95,6 +98,7 @@
 - 支持 `**/`（零或多级目录）、`*`、`?`、字符类。
 - 自动跳过 `.git`、`node_modules`、`.once`；不跟随符号链接。
 - 返回相对工作目录的 POSIX 风格路径，按字典序排序。
+- 遍历受 `maxScannedFiles` 限制；达到上限时提前结束并输出 `[... 扫描已达上限 N 个条目]`。
 
 ### grep
 
@@ -102,20 +106,25 @@
 - 默认大小写敏感，可设 `case_sensitive: false`。
 - 只搜索不超过 `maxGrepFileBytes` 的文件；二进制跳过；用宽容 UTF-8 解码。
 - 输出 `path:line: text`；最多 `max_results` 条；超过 `maxScannedFiles` 或结果上限时标注截断。
+- 正则长度上限 500 字符；单条匹配行展示上限 400 字符（超出加 `…`），避免一次性把超长行灌进上下文。
+- 遍历同样受 `maxScannedFiles` 限制，目录特别多时不会无限扫描。
 
 ---
 
 ## 6. 测试
 
-`plugins/tools-fs/test/tools-fs.test.ts`（7 个）：
+`plugins/tools-fs/test/tools-fs.test.ts`（10 个）：
 
 - read：UTF-8、offset/limit、二进制、大小上限、词法逃逸；
 - read：符号链接逃逸（Windows 跳过创建符号链接）；
 - write：嵌套创建、CRLF/BOM 保留、diff preview、逃逸；
 - edit：唯一匹配、`replace_all`、CRLF 保留、未找到、空 needle；
 - glob：`**`、任意深度、依赖目录跳过、结果上限、逃逸；
-- grep：匹配行、glob 过滤、大小写、二进制、非法正则；
+- grep：匹配行、glob 过滤、大小写、二进制、非法正则、超长正则拒绝、超长行截断；
+- glob 扫描上限；UTF-16 文件报错；
 - 注解与插件 setup 注册 5 个工具。
+
+M4-06 新增：UTF-16 BOM 明确报错、glob 扫描上限、grep 正则/行长度上限。
 
 测试使用 `mkdtemp` 临时目录；符号链接用例在 Windows 上跳过（创建符号链接需要额外权限），路径逃逸的 Windows 行为由词法/真实路径测试覆盖。
 
@@ -127,6 +136,7 @@
 - Windows 符号链接测试跳过；程序逻辑仍执行 `realpath` 校验。
 - glob 不支持忽略文件（`.gitignore`）与花括号展开。
 - grep 是逐行正则，不支持多行正则；二进制文件整体跳过。
-- 写文件不是原子替换，崩溃窗口由 at-least-once 语义承担；M4-06 可加原子写/大文件优化。
-- 不保留文件权限位（M4-06 评估）。
+- 写文件不是原子替换，崩溃窗口由 at-least-once 语义承担；后续可评估原子写。
+- 不保留文件权限位；后续评估。
+- grep 的正则仍由 JS 引擎同步执行，没有超时：已限制正则长度（500）与单行长度（400），但复杂回溯仍可能变慢；不要对不可信正则寄予沙箱级隔离。
 - 所有限制不影响 M1 验收：读取、修改、跑测试闭环。

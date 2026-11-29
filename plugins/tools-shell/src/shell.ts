@@ -1,6 +1,7 @@
 /** shell 工具：自动探测 shell、UTF-8、超时/取消时终止进程树。 */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { realpath, stat } from 'node:fs/promises';
 import type { Tool, ToolContext, ToolResult } from '@once/plugin-sdk';
 import {
@@ -128,20 +129,35 @@ function runCommand(options: RunOptions): Promise<ToolResult> {
     let truncated = false;
     let stdout = '';
     let stderr = '';
+    let outputChars = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // StringDecoder 保留跨 chunk 的半个多字节字符，避免 UTF-8 边界出现替换符。
+    const decoders = { stdout: new StringDecoder('utf8'), stderr: new StringDecoder('utf8') };
 
-    const append = (target: 'stdout' | 'stderr', chunk: Buffer): void => {
-      const current = target === 'stdout' ? stdout : stderr;
-      const remaining = options.maxOutputChars - current.length;
-      const text = chunk.toString('utf8');
+    const appendText = (target: 'stdout' | 'stderr', text: string): void => {
+      if (text === '') return;
+      // stdout 与 stderr 共享一个上限，避免实际输出达到 2 × maxOutputChars。
+      const remaining = options.maxOutputChars - outputChars;
       if (remaining <= 0) {
         truncated = true;
         return;
       }
       const piece = text.slice(0, remaining);
       if (piece.length < text.length) truncated = true;
+      outputChars += piece.length;
       if (target === 'stdout') stdout += piece;
       else stderr += piece;
+    };
+
+    const append = (target: 'stdout' | 'stderr', chunk: Buffer): void => {
+      // finish 之后（超时/取消）可能还有残余 data，不能再写已 end 的 decoder。
+      if (settled) return;
+      appendText(target, decoders[target].write(chunk));
+    };
+
+    const flushDecoders = (): void => {
+      appendText('stdout', decoders.stdout.end());
+      appendText('stderr', decoders.stderr.end());
     };
 
     const terminate = async (): Promise<void> => {
@@ -157,6 +173,7 @@ function runCommand(options: RunOptions): Promise<ToolResult> {
       if (settled) return;
       settled = true;
       cleanup();
+      flushDecoders();
       resolve(
         formatResult({
           exitCode,
@@ -228,7 +245,7 @@ function formatResult(options: FormatOptions): ToolResult {
   lines.push(options.stdout ? `stdout:\n${options.stdout}` : 'stdout: (empty)');
   lines.push(options.stderr ? `stderr:\n${options.stderr}` : 'stderr: (empty)');
   if (options.truncated) {
-    lines.push(`[... 输出已截断，上限 ${options.maxOutputChars} 字符]`);
+    lines.push(`[... 输出已截断（stdout+stderr 合计），上限 ${options.maxOutputChars} 字符]`);
   }
   const isError =
     options.timedOut || options.aborted || options.exitCode === null || options.exitCode !== 0;

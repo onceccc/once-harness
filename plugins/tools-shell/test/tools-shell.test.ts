@@ -46,6 +46,38 @@ test('捕获 stderr 与 UTF-8 输出', async () => {
   });
 });
 
+test('stdout 与 stderr 共享输出上限', async () => {
+  await withRoot(async (root) => {
+    const capped = createShellTools({ maxOutputChars: 120 })[0];
+    assert.ok(capped);
+    const result = await run(
+      capped,
+      {
+        command:
+          'node -e "process.stdout.write(\'a\'.repeat(100)); process.stderr.write(\'b\'.repeat(100))"',
+      },
+      root,
+    );
+    const count = (result.content.match(/[ab]/g) ?? []).length;
+    assert.ok(count <= 120, `合计输出应不超过 120，实际 ${count}`);
+    assert.match(result.content, /stdout\+stderr 合计/);
+  });
+});
+
+test('多字节字符跨 chunk 不产生替换符', async () => {
+  await withRoot(async (root) => {
+    const large = createShellTools({ maxOutputChars: 400_000 })[0];
+    assert.ok(large);
+    const result = await run(
+      large,
+      { command: 'node -e "process.stdout.write(\'你\'.repeat(100000))"' },
+      root,
+    );
+    assert.ok(!result.content.includes('\uFFFD'), '不应出现 U+FFFD');
+    assert.ok(result.content.includes('你'));
+  });
+});
+
 test('超时会终止命令并返回结构化错误', async () => {
   await withRoot(async (root) => {
     const started = Date.now();
