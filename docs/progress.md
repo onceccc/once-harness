@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M4-01 / M4-04 / M4-05 / M4-06 已合并；M4-03 已完成并双平台验证，PR #30 待合并 |
+| 当前阶段 | M4-01 / M4-03 / M4-04 / M4-05 / M4-06 均已合并；仅剩 M4-02 与 M3-04 外部条件 |
 | 下一阶段 | M4-02 自动更新（等 M3-04 证书）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -625,8 +625,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
 3. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
 4. **合并 PR #29**：M4-04 双平台 CI 已通过。
-5. **合并 PR #30**：M4-03 双平台 CI 已通过。
-6. **M4-02 自动更新**：等 M3-04 证书 secrets（macOS 更新要求签名）。
+5. **M4-02 自动更新**：等 M3-04 证书 secrets（macOS 更新要求签名）。
 
 ---
 
@@ -752,4 +751,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M4-04 模型摘要压缩（`resolveProvider` 只读解析、可替换 `Summarizer`、超时/调用上限、失败回退、缓存含引擎），新增 6 个测试；本地 verify 通过，待双平台 CI。
 - **2026-11-29**：M4-04 双平台 CI 通过（[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)），PR #29 已合并（`35cf8dd`）。
 - **2026-11-29**：完成 M4-03 插件进程隔离（sidecar 子进程、NDJSON 协议、能力 API、环境变量白名单、崩溃隔离、shutdown/killTree），新增 7 个测试；本地 verify 通过，待双平台 CI。
-- **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 待合并。
+- **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 已合并（`00c783d`）。
