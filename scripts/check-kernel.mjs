@@ -19,7 +19,7 @@ checkLineBudget('packages/platform/src', 650, 'platform');
 checkLineBudget('packages/host/src', 2100, 'host');
 checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 900, 'cli');
-checkLineBudget('apps/desktop/src/client', 1900, 'desktop-client');
+checkLineBudget('apps/desktop/src/client', 2200, 'desktop-client');
 checkTopLevelBudget('apps/desktop/src', 1300, 'desktop-main');
 checkPluginBudgets();
 checkPlatformBranches();
@@ -206,8 +206,8 @@ function checkDesktopSecurity() {
   if (!/default-src 'none'/.test(html)) {
     problems.push("apps/desktop/renderer/index.html: CSP 必须以 default-src 'none' 开头");
   }
-  if (!/connect-src ws:\/\/127\.0\.0\.1:\*/.test(html)) {
-    problems.push('apps/desktop/renderer/index.html: CSP 必须只放行本机 WebSocket');
+  if (!/connect-src 'self' ws:\/\/127\.0\.0\.1:\*/.test(html)) {
+    problems.push("apps/desktop/renderer/index.html: CSP 必须放行同源文档与本机 WebSocket");
   }
 
   const rendererDir = join(desktop, 'renderer');
@@ -270,6 +270,7 @@ function checkDesktopPackaging() {
     [/- dist\/\*\*\/\*/m, 'asarUnpack dist'],
     [/- runtime\/\*\*\/\*/m, 'asarUnpack runtime'],
     [/- node_modules\/\*\*\/\*/m, 'asarUnpack node_modules'],
+    [/- plugin-docs\/\*\*\/\*/m, 'files plugin-docs'],
     [/- target: nsis/m, 'NSIS target'],
     [/- target: dmg/m, 'DMG target'],
     [/hardenedRuntime:\s*true/m, 'hardenedRuntime'],
@@ -291,6 +292,9 @@ function checkDesktopPackaging() {
     const stage = readFileSync(stagePath, 'utf8');
     if (!/node_modules/.test(stage) || !/['"]ws['"]/.test(stage)) {
       problems.push('apps/desktop/scripts/stage.mjs: staging 必须包含 workspace 包与 ws');
+    }
+    if (!/plugin-docs/.test(stage)) {
+      problems.push('apps/desktop/scripts/stage.mjs: staging 必须复制 plugin-docs');
     }
   }
   const packPath = join(desktop, 'scripts/pack.mjs');

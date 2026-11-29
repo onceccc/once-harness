@@ -17,7 +17,10 @@ const modulesDir = join(appDir, 'node_modules');
 await rm(stageDir, { recursive: true, force: true });
 await mkdir(appDir, { recursive: true });
 
-for (const dir of ['dist', 'runtime', 'renderer']) {
+for (const dir of ['dist', 'runtime', 'renderer', 'plugin-docs']) {
+  if (!(await isDirectory(join(desktopDir, dir)))) {
+    throw new Error(`staging 缺少 ${dir}，请先在仓库根目录运行 npm run build`);
+  }
   await cp(join(desktopDir, dir), join(appDir, dir), { recursive: true });
 }
 

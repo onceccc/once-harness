@@ -4,11 +4,9 @@
  */
 
 export const SIDEBAR_DEFAULT = 288;
-export const SIDEBAR_MIN = 220;
+export const SIDEBAR_MIN = 240;
 export const MAIN_MIN = 420;
 export const SPLITTER_SIZE = 6;
-export const SESSIONS_MIN = 120;
-export const PLUGINS_MIN = 120;
 export const KEY_STEP = 16;
 
 export type SplitterAxis = 'x' | 'y';
@@ -27,12 +25,6 @@ export interface SplitterOptions {
 export function clampSidebar(width: number, viewportWidth: number): number {
   const max = Math.max(SIDEBAR_MIN, viewportWidth - MAIN_MIN - SPLITTER_SIZE);
   return Math.round(Math.min(Math.max(width, SIDEBAR_MIN), max));
-}
-
-/** 会话面板高度：插件面板至少保留 PLUGINS_MIN。 */
-export function clampSessions(height: number, available: number): number {
-  const max = Math.max(SESSIONS_MIN, available - PLUGINS_MIN);
-  return Math.round(Math.min(Math.max(height, SESSIONS_MIN), max));
 }
 
 /** 解析 localStorage 中的尺寸；非法值按未设置处理。 */

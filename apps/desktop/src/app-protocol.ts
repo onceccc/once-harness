@@ -31,6 +31,7 @@ export function registerAppScheme(): void {
 export function installAppProtocol(appPath: string): void {
   const rendererRoot = join(appPath, 'renderer');
   const clientRoot = join(appPath, 'dist', 'client');
+  const docsFile = join(appPath, 'plugin-docs', 'plugin-docs.json');
 
   protocol.handle(APP_SCHEME, async (request) => {
     let url: URL;
@@ -46,6 +47,16 @@ export function installAppProtocol(appPath: string): void {
       pathname = decodeURIComponent(url.pathname);
     } catch {
       return notFound();
+    }
+
+    if (pathname === '/plugin-docs.json') {
+      try {
+        return new Response(await readFile(docsFile), {
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+      } catch {
+        return notFound();
+      }
     }
 
     const clientAsset = pathname === '/client' || pathname.startsWith(CLIENT_PREFIX);

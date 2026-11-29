@@ -42,7 +42,7 @@ test('渲染页面沿用严格 CSP 且没有 Node 依赖', () => {
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'self'/);
-  assert.match(html, /connect-src ws:\/\/127\.0\.0\.1:\*/);
+  assert.match(html, /connect-src 'self' ws:\/\/127\.0\.0\.1:\*/);
   assert.match(html, /base-uri 'none'/);
   assert.match(html, /src="\/client\/app\.js"/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
