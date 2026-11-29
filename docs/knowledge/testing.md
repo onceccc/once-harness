@@ -143,7 +143,7 @@ eventsOfType(events, 'tool.completed');
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
 6. protocol 只依赖 `@once/host` 与 `ws`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
 7. 桌面：`webPreferences` 必须无 Node/沙箱/上下文隔离；渲染页必须有严格 CSP 且不出现 `require`、`node:`、`process.`；preload 必须走 `contextBridge` 且不直接暴露 `ipcRenderer`；`app://once` 页面必须加载 `/client/app.js`。
-8. 渲染层客户端（`apps/desktop/src/client`）禁止导入 `node:`/`electron`、使用 `process.`、`innerHTML`、`insertAdjacentHTML` 或动态代码执行；渲染层总预算 1700 行，main/监管 1300 行。
+8. 渲染层客户端（`apps/desktop/src/client`）禁止导入 `node:`/`electron`、使用 `process.`、`innerHTML`、`insertAdjacentHTML` 或动态代码执行；渲染层总预算 1900 行，main/监管 1300 行；以 `scripts/check-kernel.mjs` 为准。
 9. 桌面打包：`electron-builder.yml` 必须含 appId/productName、`asar: true`、解包 dist/runtime/node_modules、dmg 与 NSIS；图标与 staging 脚本必须存在。
 
 `scripts/check-knowledge.mjs`：

@@ -58,8 +58,65 @@ p {
 
 #app {
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width, 288px) 6px minmax(0, 1fr);
   height: 100vh;
+}
+
+/* ---- 可拖动分栏 ---- */
+
+.splitter {
+  position: relative;
+  flex: none;
+  outline: none;
+  touch-action: none;
+}
+
+.splitter::after {
+  content: '';
+  position: absolute;
+  border-radius: 3px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.splitter:hover::after,
+.splitter:focus-visible::after {
+  background: rgba(106, 167, 255, 0.45);
+}
+
+.splitter.active::after {
+  background: var(--accent);
+}
+
+.splitter-x {
+  cursor: col-resize;
+}
+
+.splitter-x::after {
+  inset: 0 2px;
+}
+
+.splitter-y {
+  height: 6px;
+  margin: 0 10px;
+  cursor: row-resize;
+}
+
+.splitter-y::after {
+  inset: 2px 0;
+  background: var(--line-soft);
+}
+
+body.resizing-x,
+body.resizing-x * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+body.resizing-y,
+body.resizing-y * {
+  cursor: row-resize !important;
+  user-select: none;
 }
 
 /* ---- 侧边栏 ---- */
@@ -125,7 +182,7 @@ p {
 }
 
 .sessions-panel {
-  flex: 0 1 46%;
+  flex: 0 0 46%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -171,8 +228,7 @@ p {
 }
 
 .plugins-panel {
-  flex: 1 1 auto;
-  border-top: 1px solid var(--line-soft);
+  flex: 1 1 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;

@@ -20,13 +20,25 @@
           <button id="new-session" class="button primary" type="button">新建会话</button>
         </header>
 
-        <section class="panel sessions-panel">
+        <section id="sessions-panel" class="panel sessions-panel">
           <h2>会话 <span id="session-count" class="count">0</span></h2>
           <ul id="session-list" class="session-list"></ul>
           <p id="session-empty" class="empty">还没有会话</p>
         </section>
 
-        <section class="panel plugins-panel">
+        <div
+          id="sessions-resizer"
+          class="splitter splitter-y"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="调整会话与插件面板高度"
+          aria-controls="sessions-panel plugins-panel"
+          aria-valuemin="120"
+          tabindex="0"
+          title="拖动调整高度，双击恢复默认"
+        ></div>
+
+        <section id="plugins-panel" class="panel plugins-panel">
           <h2>插件 <span id="plugin-count" class="count">0</span></h2>
           <ul id="plugin-list" class="plugin-list"></ul>
         </section>
@@ -37,6 +49,17 @@
           <span id="host-pid" class="mono muted"></span>
         </footer>
       </aside>
+
+      <div
+        id="sidebar-resizer"
+        class="splitter splitter-x"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整侧边栏宽度"
+        aria-controls="sidebar main"
+        tabindex="0"
+        title="拖动调整宽度，双击恢复默认"
+      ></div>
 
       <main id="main">
         <header class="chat-header">
