@@ -34,9 +34,9 @@
 ```ts
 const host = await createHost({
   defaults: { model: 'mock/scripted', plugins: [...] }, // 发行版内置默认
-  config: { model: 'vendor/model' },       // CLI 覆盖（最高）
+  config: { model: 'vendor/model', cwd: '/work' }, // CLI 覆盖（最高）
   configFiles: false,                     // 关闭文件；默认读取上面两个路径
-  cwd: '/work',
+  cwd: '/default-work',                   // 用户配置与显式 config 覆盖优先；缺省落入此处
   homeDir, env,                           // 可注入，测试用
   plugins: [/* 对象插件，测试/内嵌 */],
   pluginSpecs: ['./local-plugin'],        // 显式 CLI --plugin，受信任
@@ -55,7 +55,7 @@ const host = await createHost({
 | `pluginsConfig` | 按插件 id 传给 `PluginContext.config` |
 | `defaultProviderId` | 模型无前缀时使用 |
 | `dataDir` | 用户数据目录，默认 `~/.once` |
-| `cwd` | 仅宿主参数/CLI 生效；项目配置不可改 |
+| `cwd` | 用户级配置作为默认工作目录；显式 CLI/宿主覆盖优先；项目配置不可改 |
 
 ### 信任边界（M1）
 

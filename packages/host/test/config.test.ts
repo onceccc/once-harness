@@ -87,6 +87,34 @@ test('用户级配置允许本地路径插件', async () => {
   });
 });
 
+test('用户级 cwd 作为默认工作目录，显式覆盖优先，项目 cwd 忽略', async () => {
+  await withTemp(async (root) => {
+    const user = join(root, 'user.json');
+    const project = join(root, 'project.json');
+    const userCwd = join(root, 'user-workspace');
+    await writeConfig(user, { model: 'm', cwd: userCwd });
+    await writeConfig(project, { cwd: join(root, 'project-workspace') });
+
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: {},
+      files: { user, project },
+    });
+    assert.equal(loaded.config.cwd, userCwd);
+    assert.ok(loaded.warnings.some((item) => item.includes('cwd')));
+
+    const overridden = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: {},
+      files: { user, project },
+      overrides: { cwd: join(root, 'cli-workspace') },
+    });
+    assert.equal(overridden.config.cwd, join(root, 'cli-workspace'));
+  });
+});
+
 test('项目 store 只能选用已声明插件', async () => {
   await withTemp(async (root) => {
     const user = join(root, 'user.json');
