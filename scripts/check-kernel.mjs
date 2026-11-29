@@ -25,6 +25,7 @@ checkPluginBudgets();
 checkPlatformBranches();
 checkDesktopSecurity();
 checkDesktopPackaging();
+checkReleasePipeline();
 
 if (problems.length > 0) {
   console.error('静态门禁失败：');
@@ -290,6 +291,34 @@ function checkDesktopPackaging() {
     }
   }
   summary.push('desktop packaging: appId/asar/unpack/dmg/nsis/staging 配置完整');
+}
+
+/** tag 发布流水线必须存在，并包含版本注入、checksum 与 draft release。 */
+function checkReleasePipeline() {
+  const releasePath = join(root, '.github/workflows/release.yml');
+  if (!existsSync(releasePath)) {
+    problems.push('.github/workflows/release.yml 缺失');
+    return;
+  }
+  const release = readFileSync(releasePath, 'utf8');
+  const required = [
+    [/tags:/, 'tag 触发'],
+    [/ONCE_DESKTOP_VERSION/, 'tag 版本注入'],
+    [/smoke:installer/, '发布前安装冒烟'],
+    [/scripts\/checksums\.mjs/, 'checksum'],
+    [/gh release create/, 'draft release'],
+    [/--draft/, 'draft release 标记'],
+  ];
+  for (const [pattern, label] of required) {
+    if (!pattern.test(release)) problems.push(`release.yml: 缺少 ${label}`);
+  }
+  if (!existsSync(join(root, '.github/workflows/release-sign.yml'))) {
+    problems.push('.github/workflows/release-sign.yml 缺失');
+  }
+  for (const file of ['scripts/release-notes.mjs', 'scripts/checksums.mjs']) {
+    if (!existsSync(join(root, file))) problems.push(`${file} 缺失`);
+  }
+  summary.push('release pipeline: tag → 打包/安装冒烟 → checksum → draft release');
 }
 
 function listFilesWithExtensions(dir, extensions) {

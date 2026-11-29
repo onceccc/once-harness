@@ -1,0 +1,118 @@
+name: release
+
+# tag 触发：双平台打包 → 安装冒烟 → checksum → draft release。
+# 未配置签名 secrets 时产出 unsigned 降级构建，并在 release notes 中明确标注。
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: package (macOS)
+    runs-on: macos-latest
+    env:
+      ONCE_DESKTOP_VERSION: ${{ github.ref_name }}
+      CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check signing credentials
+        run: node apps/desktop/scripts/check-signing-env.mjs mac --optional
+      - run: npm run verify
+      - name: Build dmg
+        run: npm run package:desktop:mac
+      - name: Installer smoke
+        run: npm run smoke:installer
+      - name: Require signature when configured
+        if: env.CSC_LINK != ''
+        run: npm run report:signature -- --require-signed
+      - name: Write signature summary
+        run: npm run report:signature > signature-mac.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-artifacts
+          path: |
+            apps/desktop/.stage/out/*.dmg
+            signature-mac.txt
+          if-no-files-found: error
+
+  win:
+    name: package (Windows)
+    runs-on: windows-latest
+    env:
+      ONCE_DESKTOP_VERSION: ${{ github.ref_name }}
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check signing credentials
+        run: node apps/desktop/scripts/check-signing-env.mjs win --optional
+      - run: npm run verify
+      - name: Build NSIS
+        run: npm run package:desktop:win
+      - name: Installer smoke
+        run: npm run smoke:installer
+      - name: Require signature when configured
+        if: env.CSC_LINK != ''
+        run: npm run report:signature -- --require-signed
+      - name: Write signature summary
+        run: npm run report:signature > signature-win.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-artifacts
+          path: |
+            apps/desktop/.stage/out/*-setup.exe
+            signature-win.txt
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: [mac, win]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-artifacts'
+          path: dist
+          merge-multiple: true
+      - name: Generate release notes
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" dist/release-notes.md dist
+      - name: Generate checksums
+        run: node scripts/checksums.mjs dist
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --title "once ${GITHUB_REF_NAME#v}" \
+            --notes-file dist/release-notes.md \
+            dist/*.dmg dist/*.exe dist/SHA256SUMS.txt

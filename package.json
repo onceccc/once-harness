@@ -28,7 +28,9 @@
     "verify": "npm run typecheck && npm run check && npm run test && npm run smoke && npm run smoke:desktop",
     "smoke:real": "node scripts/smoke-real.mjs",
     "report:signature": "node apps/desktop/scripts/report-signature.mjs",
-    "check:signing-env": "node apps/desktop/scripts/check-signing-env.mjs"
+    "check:signing-env": "node apps/desktop/scripts/check-signing-env.mjs",
+    "release:notes": "node scripts/release-notes.mjs",
+    "release:checksums": "node scripts/checksums.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -104,6 +104,17 @@ npm run smoke:installer         # 挂载 dmg / 静默安装 NSIS 后运行
 - 未签名构建首次运行会被系统提示；签名与公证配置见 [signing.md](signing.md)，需要证书 secrets。
 - `npm run report:signature` 打印当前产物的签名/公证状态；`-- --require-signed` 用于发布门禁。
 
+发布：
+
+```bash
+git tag v0.3.0 && git push origin v0.3.0   # 触发 release.yml
+npm run release:notes -- v0.3.0 /tmp/notes.md apps/desktop/.stage/out
+npm run release:checksums -- apps/desktop/.stage/out
+```
+
+- tag 运行会创建 **draft** release；检查 checksum、签名状态与安装说明后再手动发布。
+- 流程与版本注入细节见 [release.md](release.md)。
+
 ---
 
 ## 4. 审批
