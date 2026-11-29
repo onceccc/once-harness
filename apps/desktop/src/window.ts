@@ -2,7 +2,7 @@
 
 import { join } from 'node:path';
 import { BrowserWindow } from 'electron';
-import { APP_INDEX_URL } from './app-protocol.js';
+import { APP_INDEX_URL } from './launcher/app-protocol.js';
 import { windowWebPreferences } from './security.js';
 
 export function createMainWindow(appPath: string, show: boolean): BrowserWindow {

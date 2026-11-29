@@ -1,6 +1,6 @@
 /** 纯展示辅助：时间、标题、JSON、diff 分色。全部返回文本，调用方只写 textContent。 */
 
-import type { SessionStatus, SessionSummary } from './types.js';
+import type { UiSessionStatus, UiSessionSummary } from '@once/ui-sdk';
 
 export function formatTime(ms: number): string {
   const date = new Date(ms);
@@ -14,7 +14,7 @@ export function shortId(id: string): string {
 }
 
 /** 侧边栏标题：工作目录名优先，退化为短 id。 */
-export function sessionTitle(summary: SessionSummary): string {
+export function sessionTitle(summary: UiSessionSummary): string {
   const base = basename(summary.cwd);
   return base || shortId(summary.id);
 }
@@ -61,7 +61,7 @@ export function diffLines(diff: string): DiffLine[] {
   return lines;
 }
 
-export function statusLabel(status: SessionStatus | undefined, running: boolean): string {
+export function statusLabel(status: UiSessionStatus | undefined, running: boolean): string {
   if (running) return '运行中';
   if (status === 'interrupted') return '已中断';
   if (status === 'running') return '运行中';

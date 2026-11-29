@@ -98,6 +98,7 @@ export interface ModelInfo {
   supportsReasoning?: boolean;
 }
 
+/** 模型目录与 Provider 引导的渲染层形状；与 protocol 的结果类型保持一致。 */
 export interface ProviderModels {
   provider: string;
   configured: boolean;

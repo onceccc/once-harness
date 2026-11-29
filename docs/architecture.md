@@ -44,7 +44,7 @@
 - 插件市场、插件签名、插件沙箱。
 - 云端会话、多租户、移动端。
 - 内置 LSP、内置代码补全模型、内置记忆系统。
-- 图形化 UI 插件 API（v1 的 UI 扩展只能通过协议客户端实现）。
+- 第三方图形化 UI 插件（第一阶段只支持内置 workbench；第三方 UI 需要先完成隔离与信任模型）。
 - 图片、音频等多模态输入（消息模型预留块类型，v1 只实现文本）。
 
 ---
@@ -94,6 +94,8 @@
 | --- | ---: | --- |
 | `packages/kernel` | ≤ 2600 行 | 零运行时依赖，禁止 `node:*` |
 | `packages/plugin-sdk` | ≤ 400 行 | 只 re-export 内核契约与测试工具 |
+| `packages/ui-sdk` | ≤ 500 行 | 浏览器侧 UI 类型契约与 `UiRendererRegistry` 接口；禁止 `node:` / `electron` |
+| `plugins/ui-default` | ≤ 1400 行 | 客户端 workbench（模板/样式/渲染），不进入宿主进程 |
 | `packages/host` | ≤ 2100 行 | 最多 1 个第三方依赖（`ws`） |
 | `packages/protocol` | ≤ 1800 行 | 只依赖 `@once/host` 与 `ws`；不得被 host / kernel import |
 | `packages/platform` | ≤ 650 行 | 只用 `node:*` |
@@ -101,7 +103,7 @@
 | `plugins/sidecar`（XL 可选插件） | ≤ 1200 行 | 进程隔离桥接；必须在本文档列明，不得成为默认插件 |
 | `apps/cli` | ≤ 900 行 | 只用 `node:*` |
 | `apps/desktop/src`（main / supervisor 顶层） | ≤ 1500 行 | 不含子目录 |
-| `apps/desktop/src/client`（渲染层） | ≤ 2500 行 | 禁止 `node:` / `electron` / `process.` |
+| `apps/desktop/src/client`（渲染层） | ≤ 3000 行 | 禁止 `node:` / `electron` / `process.` |
 
 预算不是装饰：它是「极简」唯一可度量的验收标准。超预算的改动必须先修改本文档。宿主超预算时先拆成 `host-core` / `host-plugins` / `host-transport`，不得把逻辑挤回内核。
 
@@ -451,6 +453,7 @@ export interface HarnessEvent {
 6. **平台差异只在 `@once/platform`**：其他包禁止 `process.platform` 判断。
 7. **契约只增不改**：事件字段与钩子载荷只允许新增可选字段；破坏性变更必须提升 `apiVersion`。
 8. **一切贡献可撤销**：任何注册都必须带 owner；停用插件时原子撤销其全部贡献，不需要重启宿主。
+9. **UI 只在客户端**：内核与宿主不感知 DOM、布局、渲染器或窗口；UI 由桌面 UI shell 通过 `UiHost` 契约装载 workbench（§5.9）。
 
 ---
 
@@ -466,7 +469,7 @@ export interface HarnessEvent {
 | 拦截与观察 | `on(hook, handler)` / `subscribe(handler)` | 权限策略、上下文压缩、审计、遥测 |
 | 宿主服务 | `registerStore` | JSONL 会话存储 |
 
-注意：UI 不是插件，而是协议客户端。界面扩展属于客户端范畴，不进入内核或插件运行时，避免 UI 框架反向污染内核。
+注意：UI 不是内核/宿主插件，而是**客户端侧的插件平面**：桌面启动器的 renderer 入口是协议 shell，布局与渲染由 UI workbench 通过 `UiHost` 契约接管（§5.9）。界面扩展不进入内核或宿主插件运行时，避免 UI 框架反向污染内核。
 
 ### 5.2 插件形态
 
@@ -773,6 +776,34 @@ v1 的插件**在宿主进程内运行，拥有完整 Node 权限**。
 
 SDK 不暴露宿主内部对象（配置加载器、插件加载器、传输层）。
 
+### 5.9 客户端 UI 插件平面（Phase 1：仅内置 workbench）
+
+UI 是客户端侧的第二种插件平面，不属于 §5.1 的三类内核贡献。内核与宿主不感知 DOM、布局、渲染器或窗口。
+
+```text
+Electron main（启动器）
+  ├─ app://once：renderer/、dist/client/、plugin-docs、/ui-plugins/<id>/...
+  └─ renderer：UI shell（协议连接 / 会话折叠 / 审批路由 / 动作）
+       └─ @once/plugin-ui-default（plugins/ui-default）
+            └─ 布局 + 渲染 + 渲染器注册表
+```
+
+- **契约包**：`@once/ui-sdk`（`packages/ui-sdk`）只包含浏览器侧类型与 `UiRendererRegistry` 接口；默认 workbench 实现注册表。不依赖 Node、Electron、宿主或桌面实现。
+- **shell**：只负责 `initialize`、会话订阅、事件折叠、审批与服务端请求路由、Provider 引导动作；通过 `UiHost` 暴露只读 `UiState` 与 `UiActions`。
+- **workbench**：`@once/plugin-ui-default`（`plugins/ui-default`）拥有窗口内全部布局、模板与 DOM；消费 `UiState`，调用动作，不直接接触协议、WebSocket token 或 Electron。
+- **渲染器注册表**：以 entry kind（`user` / `assistant` / `tool`，后续可扩展）为键；支持优先级、异常回退与注销。Phase 1 只注册内置默认渲染器。
+- **数据契约**：`UiState.session` 同时提供保序的 `messages`（原始消息与块顺序）与派生 `timeline`；`timeline` 不能替代原始消息契约，避免自定义渲染丢失块顺序。
+- **模板归属**：内置 workbench 自己提供 `plugins/ui-default/assets/template.html` 与 `style.css`（构建复制到 `dist/`）；`renderer/index.html` 只保留 `#root`、CSP 与启动脚本。workbench 模板加载失败时，启动器显示纯文本回退，不影响 shell 连接与审批路由。
+- **资产路由**：`app://once/ui-plugins/<id>/...` 从应用内 `node_modules` 提供内置 UI 插件资产；main 只传入内置白名单，路径做包含检查。Phase 1 不扫描 `<dataDir>/plugins`。
+
+Phase 1 规则：
+
+- 只加载桌面白名单中的 `@once/plugin-ui-default`；不加载任何第三方 UI 代码。
+- 审批弹窗与 Provider Key 表单由内置 workbench 渲染，但审批路由与密钥写入仍在 shell/main；workbench 只回传用户动作，不持有 endpoint token 或 admin 能力。
+- UI 插件 API 使用独立版本（后续 `harness.ui.apiVersion`），不复用 kernel `apiVersion`；Phase 1 不冻结对外 UI 插件 API。
+
+信任模型：同上下文 UI 代码拥有页面全部权限（可读 DOM、取 `window.once`、自声明 admin/approval）。因此第三方 UI 插件必须等隔离方案（独立 origin 或独立文档 + 序列化桥）落地后再开放；Phase 1 明确不支持。
+
 ---
 
 ## 6. 协议与进程模型
@@ -869,6 +900,8 @@ Kernel            Host                     Client
 - 渲染层从 preload 取得 `{ url, token }` 并直连 WebSocket；main 在宿主状态变化时推送新的 endpoint 快照，渲染层重新 `initialize` 并 `session.subscribe` 取快照。会话从 store 恢复，main 不保存业务状态。
 - 渲染层通过自定义 `app://once` 协议加载，而不是 `file://`：该协议只服务 `renderer/` 与编译后的客户端资源，给页面稳定 Origin 并允许 ES 模块；不放开通用的文件访问开关。
 - 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照、宿主状态订阅与受校验的 `configureProvider`，不暴露通用 IPC。
+- **UI host（Phase 1）**：`renderer/index.html` 只是空启动器；`client/app.ts` 是 UI shell，负责协议连接、会话折叠、审批路由与动作，不拥有布局。内置 UI 插件 `@once/plugin-ui-default`（`plugins/ui-default`）通过 `@once/ui-sdk` 的 `UiHost` 装载，拥有窗口内布局、模板与渲染；渲染器注册表以 entry kind 为键，支持优先级与异常回退。
+- **UI 插件加载边界（Phase 1）**：桌面白名单只包含 `@once/plugin-ui-default`；`app://once/ui-plugins/<id>/...` 从应用内 `node_modules` 提供资产，不扫描用户目录、不加载第三方 UI 代码。第三方 UI 插件需要独立 origin/独立文档与序列化桥，不能直接 import 进主页面（同上下文等于完全信任：可读 DOM、取 endpoint token、自声明 admin/approval）。
 - 桌面 Provider 引导：渲染层拒绝直接编辑文件或钥匙串；提交 `{ provider, apiKey, baseUrl?, model? }` 后由 main 校验白名单与字符集，把密钥写入系统钥匙串，只把 `${keychain:NAME}` 占位符合并进 `~/.once/config.json`（0600，临时文件 + rename），再重启宿主。明文密钥不落盘、不进日志；配置失败或缺少钥匙串条目时，界面自动打开引导并显示宿主错误。
 - 对话客户端只消费协议快照与 `event` / `plugins.changed` / `approval.*` 消息，按 `seq` 去重；断线后重新 `session.resume`（重建句柄）再 `session.subscribe` 取快照。审批弹窗只展示 `approval.request` 的 `tool`、`input`、`preview`，回包 `scope` 为 `once` 或 `session`。
 - 桌面打包由 electron-builder 生成 dmg/NSIS。工作区依赖先 staging 成自包含目录再进入 asar；宿主入口、`dist` 与 `node_modules` 解包到 `app.asar.unpacked`，utilityProcess 的入口与 cwd 指向解包目录，渲染资源从 asar 读取。安装包产物必须能直接启动并通过一次真实对话冒烟。
@@ -1092,6 +1125,7 @@ once-harness/
 | D-15 | 模型摘要由 `context-budget` 插件用 `resolveProvider` 直接调用当前 Provider | 宿主注入 summarizer；新增摘要钩子 | `context.build` 本身就是 async 钩子，无需新扩展点；插件可按会话记录调用次数与输入字符上限。摘要请求不进事件日志，也不影响主循环的 usage 记账 | 需要精确计费/配额或摘要模型独立配置时，再评估宿主级预算服务与独立摘要 Provider |
 | D-16 | 进程隔离做成可选插件桥（sidecar），内核契约不变 | 内核内置进程传输；独立 sidecar 宿主进程 | 内核只看到普通 `Plugin` 代理，工具/Provider/命令/钩子/事件都走现有接口；能力 API 限制注册面，环境变量过滤；崩溃只让该插件的调用失败 | 需要更强隔离或跨机器时，升级为独立 sidecar 宿主与系统级沙箱 |
 | D-17 | v1 不采购代码签名证书，按 unsigned 降级发布；自动更新暂缓 | 采购 Apple Developer Program + Windows CA 证书；自签证书 | 证书是持续成本与外部流程（Apple 公证无免费路径，Windows 证书需硬件令牌/云 HSM）；unsigned 发布明确标注并由用户手动放行。macOS 自动更新要求签名，因此 M4-02 一并暂缓 | 采购证书、企业分发或后续版本重新评估时，按 `knowledge/signing.md` 与 roadmap M3-04 / M4-02 恢复 |
+| D-18 | UI 作为客户端侧插件平面：`@once/ui-sdk` + `@once/plugin-ui-default`（Phase 1） | 把 UI 写死在 `app.ts`；让 UI 成为内核/宿主插件 | 保持内核与宿主零 UI；shell 只管协议与动作，workbench 拥有布局/渲染；内置 UI 插件走 `app://once/ui-plugins` 资产路由，先只加载内置白名单，避免同上下文第三方代码获得 token、admin 与审批权 | 完成独立 origin/独立文档与序列化桥后，再开放第三方 UI 插件（`harness.ui.apiVersion`） |
 
 ---
 
@@ -1109,8 +1143,9 @@ once-harness/
 8. **存储切换**：无活跃会话时切换 store；有活跃会话时拒绝并说明原因；`force` 关闭后明确提示「不再可恢复」。
 9. **中断恢复**：启停插件后已有会话仍可 `resume`，消息历史一致，半截 turn 被修复为错误结果。
 10. **单写者**：第二个宿主写同一数据目录被拒绝，日志中不出现交错行。
+11. **UI workbench 可替换（Phase 1 内置）**：内置 workbench 通过 `UiHost` 装载；模板缺失或渲染抛错时显示启动器回退，shell 仍连接宿主，审批在没有 workbench 时按拒绝兜底；渲染器注册表按 entry kind 回退到通用渲染。
 
-这 10 条也是 M2 的验收门槛。任何一条做不到，说明插件系统还停留在「启动时可配置」，而不是「运行时真可插拔」。
+前 10 条也是 M2 的验收门槛；第 11 条是 Phase 1 UI 平面的验收门槛。任何一条做不到，说明插件系统还停留在「启动时可配置」，而不是「运行时真可插拔」。
 
 ---
 

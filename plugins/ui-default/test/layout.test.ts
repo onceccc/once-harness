@@ -6,7 +6,7 @@ import {
   parseSize,
   SIDEBAR_MIN,
   SPLITTER_SIZE,
-} from '@once/desktop/client';
+} from '@once/plugin-ui-default';
 
 test('侧栏宽度：默认值保留，过窄/过宽都夹取', () => {
   assert.equal(clampSidebar(288, 1440), 288);

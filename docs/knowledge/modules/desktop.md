@@ -42,7 +42,8 @@ Electron main（dist/main.js）
 | `src/host-main.ts` | 宿主子进程入口：createHost + WS + ready/error 上报 + 优雅关闭 |
 | `src/security.ts` | `webPreferences` 基线、导航/新窗口守卫 |
 | `src/provider-setup.ts` | Provider 引导：校验输入、写系统钥匙串、合并 `~/.once/config.json`（0600），不落明文 |
-| `src/app-protocol.ts` | `app://once` 协议：路径白名单、内容类型、防目录穿越 |
+| `src/launcher/app-protocol.ts` | `app://once` 协议：路径白名单、内容类型、防目录穿越；含 `/ui-plugins/<id>/...` 内置 UI 插件资产路由 |
+| `src/launcher/builtin-ui-plugins.ts` | 内置 UI 插件资产根：解析 `@once/plugin-ui-default` 的包目录，Phase 1 不扫描用户目录 |
 | `src/window.ts` | 创建窗口并加载 `app://once/index.html` |
 | `src/client/` | 渲染层纯逻辑 + DOM 客户端（见第 6 节） |
 | `runtime/host-entry.cjs` | CJS 引导：动态 import ESM 宿主入口（utilityProcess 不支持 ESM 入口） |
@@ -61,11 +62,11 @@ Electron main（dist/main.js）
 | `client/protocol.ts` | 浏览器 WebSocket JSON-RPC 客户端：initialize、请求/响应、通知、服务端请求、超时与关闭 |
 | `client/state.ts` | 会话状态折叠：turn、流式文本/推理、工具事件、消息提交、按 `seq` 去重 |
 | `client/timeline.ts` | 摊平成消息与工具卡；工具结果按 `callId` 回填 |
-| `client/format.ts` | 时间、标题、JSON、diff 分色、插件说明目录等纯展示辅助 |
-| `client/layout.ts` | 侧栏宽度约束、localStorage 记忆、指针/键盘拖动绑定 |
-| `client/markdown.ts` | 极简 Markdown → DOM（标题、列表、表格、代码块、行内样式），只写 textContent |
-| `client/app.ts` | DOM 装配、侧栏 tab、会话列表、插件说明、审批弹窗、重连、状态发布（smoke 用） |
+| `client/app.ts` | UI shell：协议连接、会话折叠、审批路由、动作与状态快照；不拥有布局 |
+| `client/ui/registry.ts` | 内置 UI 插件白名单（`@once/plugin-ui-default`）与 `/ui-plugins/...` 动态加载器 |
 | `client/types.ts` | 渲染层本地协议形状（不引入宿主运行时） |
+
+UI 实现不在本包：契约在 `packages/ui-sdk`，默认 workbench 在 `plugins/ui-default`。桌面只保留 shell、白名单与资产路由；`renderer/index.html` 只保留 `#root`、CSP 与启动脚本，模板/样式由内置 UI 插件提供。
 
 ## 3. 内部 IPC
 
@@ -109,7 +110,7 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 
 `app://once` 由 main 在 ready 后注册：
 
-- 只服务 `renderer/`（`/index.html`、`/style.css`）、`dist/client/`（`/client/*.js`）与构建产物 `/plugin-docs.json`；其他路径 404，目录穿越 403。
+- 只服务 `renderer/`（`/index.html`）、`dist/client/`（`/client/*.js`）、构建产物 `/plugin-docs.json` 与内置 `/ui-plugins/<id>/...`；其他路径 404，目录穿越 403。样式不再由 `renderer/` 提供，改由内置 UI 插件通过 `/ui-plugins/@once/plugin-ui-default/dist/style.css` 注入。
 - 使用 `registerSchemesAsPrivileged({ standard, secure, supportFetchAPI, corsEnabled })`，页面有稳定 Origin 且可以使用 ES 模块。
 - 不给 `file://` 打开额外的文件访问开关。
 
@@ -199,6 +200,16 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - 宿主重启时 main 推送无 endpoint 的快照，客户端断开并显示「宿主重启中」；新 endpoint 到达后重连、重新 initialize、resume 当前会话并重新订阅。
 - 断线期间不缓存 delta；重连以快照为准（与 architecture §6.1 一致）。
 
+### UI host 与内置 workbench（Phase 1）
+
+- `renderer/index.html` 是空启动器：只包含 CSP 与 `#root`，并加载 `/client/app.js`；样式由内置 UI 插件注入。
+- `client/app.ts` 是 **UI shell**：负责 `initialize`、会话订阅/折叠、审批与服务端请求路由、Provider 引导动作；通过 `UiHost` 提供只读 `UiState` 与 `UiActions`，不查询或修改布局 DOM。
+- 内置 UI 插件 `@once/plugin-ui-default`（`plugins/ui-default`）通过 `mount(root, host)` 装载自己的模板与样式，拥有窗口内全部布局、渲染与事件绑定；模板加载失败时 shell 在 `#root` 显示纯文本回退。
+- `UiState.session` 同时包含保序的 `messages`（原始消息/块）与派生 `timeline`；`UiRendererRegistry` 接口在 `@once/ui-sdk`，默认实现在 `plugins/ui-default/src/registry.ts`；以 entry kind 为键，支持优先级、异常回退与注销，Phase 1 只注册 `user` / `assistant` / `tool` 默认渲染器。
+- Phase 1 只加载桌面白名单中的 `@once/plugin-ui-default`；不扫描 `<dataDir>/plugins`，不加载第三方 UI 代码。同上下文 UI 代码等于完全信任（可读 DOM、取 `window.once`、自声明 admin/approval），因此第三方 UI 必须等独立 origin/独立文档与序列化桥落地后再开放。
+- 内置资产路由：`app://once/ui-plugins/@once/plugin-ui-default/...` 从应用内 `node_modules` 读取；main 只传入内置白名单，路径做包含检查。打包后随 `stage.mjs` 的 `dist` 复制生效。
+- 审批弹窗与 Provider Key 表单由内置 workbench 渲染，但审批路由、超时与密钥写入仍在 shell/main；workbench 只回传动作。
+
 ## 7. 启动、崩溃与恢复
 
 1. `startHost()` 创建 supervisor，入口为 `runtime/host-entry.cjs`，env 传入 `ONCE_DESKTOP_DATA_DIR` 与 `ONCE_DESKTOP_CWD`。
@@ -272,6 +283,7 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 | `test/provider-setup.test.ts` | 引导写钥匙串/占位符、兼容网关字段、已有模型保留、输入校验与 0600 权限 |
 | `test/client-state.test.ts` | 事件折叠、seq 去重、工具卡回填、审批快照、diff/JSON/标题辅助 |
 | `test/client-protocol.test.ts` | token query、initialize、请求/通知/服务端请求、超时、关闭、错误响应 |
+| `test/client-ui.test.ts` | 内置 UI 插件白名单与未知 id 拒绝；渲染器、格式化与布局测试在 `plugins/ui-default/test` |
 | `apps/desktop/scripts/smoke.mjs` | 开发态 Electron 端到端：模型下拉框非空、新建会话、echo 工具轮次、审批允许、审批拒绝后继续、第二个会话与切换、杀宿主重启、两个会话的恢复、会话/插件 DOM 校验；smoke 使用独立 userData 隔离 localStorage，宿主以 `configFiles:false` 跳过用户 `~/.once/config.json` |
 | `apps/desktop/scripts/smoke-packaged.mjs` | 打包后的 `.app` / `win-unpacked`：asar 存在、完整对话与重启恢复 |
 | `apps/desktop/scripts/smoke-installer.mjs` | 挂载 dmg / 静默安装 NSIS 后启动已安装应用 |
@@ -288,3 +300,4 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 - 没有自动更新与卸载数据清理策略；自动更新属于 M4-02。
 - 打包后插件的 Node 原生模块 ABI 需要插件作者按 Electron 版本构建或走 sidecar（architecture §6.3）。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：桌面宿主启动失败会进入重启/失败状态，`lastError` 显示占用方。
+- Phase 1 不支持第三方 UI 插件：只加载内置 `@once/plugin-ui-default`。第三方 UI 的隔离、信任、manifest 扫描与独立 origin 尚未实现；内置资产路由已具备。

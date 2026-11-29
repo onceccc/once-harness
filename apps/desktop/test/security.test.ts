@@ -55,6 +55,17 @@ test('渲染页面沿用严格 CSP 且没有 Node 依赖', () => {
   assert.doesNotMatch(script, /\.innerHTML\s*=/);
 });
 
+test('启动器只保留 root，默认布局由内置 workbench 模板提供', () => {
+  const html = read('../renderer/index.html');
+  assert.match(html, /<div id="root"><\/div>/);
+  assert.doesNotMatch(html, /id="app"/);
+
+  const template = read('../../../plugins/ui-default/assets/template.html');
+  assert.match(template, /<div id="app">/);
+  assert.match(template, /id="messages"/);
+  assert.doesNotMatch(template, /<script/);
+});
+
 test('preload 只暴露启动快照、状态订阅与受校验的 Provider 配置', () => {
   const preload = read('../runtime/preload.cjs');
   assert.match(preload, /contextBridge\.exposeInMainWorld\('once'/);

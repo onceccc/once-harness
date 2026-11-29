@@ -15,15 +15,17 @@ checkKernelDependents();
 checkLineBudget('packages/kernel/src', 2600, 'kernel');
 checkProtocolDependencies();
 checkLineBudget('packages/plugin-sdk/src', 400, 'plugin-sdk');
+checkLineBudget('packages/ui-sdk/src', 500, 'ui-sdk');
 checkLineBudget('packages/platform/src', 650, 'platform');
 checkLineBudget('packages/host/src', 2100, 'host');
 checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 900, 'cli');
-checkLineBudget('apps/desktop/src/client', 2500, 'desktop-client');
+checkLineBudget('apps/desktop/src/client', 3000, 'desktop-client');
 checkTopLevelBudget('apps/desktop/src', 1500, 'desktop-main');
 checkPluginBudgets();
 checkPlatformBranches();
 checkDesktopSecurity();
+checkUiPluginSecurity();
 checkDesktopPackaging();
 checkReleasePipeline();
 
@@ -129,7 +131,7 @@ function checkProtocolDependencies() {
 
 function checkPluginBudgets() {
   // XL 可选插件按 architecture §2.4 单独列预算；默认仍是 800。
-  const budgets = { sidecar: 1200 };
+  const budgets = { sidecar: 1200, 'ui-default': 1400 };
   const pluginsDir = join(root, 'plugins');
   if (!isDirectory(pluginsDir)) return;
   for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
@@ -183,6 +185,25 @@ function checkPlatformBranches() {
 }
 
 /** 桌面渲染层必须无 Node、严格 CSP，窗口必须是沙箱 + 上下文隔离。 */
+function checkUiPluginSecurity() {
+  const srcDir = join(root, 'plugins/ui-default/src');
+  if (!isDirectory(srcDir)) return;
+  for (const file of listTs(srcDir)) {
+    const source = readFileSync(file, 'utf8');
+    const rel = relative(root, file);
+    if (/from\s+['"]node:/.test(source)) problems.push(`${rel}: UI 插件禁止导入 node:`);
+    if (/from\s+['"]electron['"]/.test(source)) problems.push(`${rel}: UI 插件禁止导入 electron`);
+    if (/\bprocess\s*\./.test(source)) problems.push(`${rel}: UI 插件禁止使用 process`);
+    if (/\bwindow\s*\.\s*once\b/.test(source)) problems.push(`${rel}: UI 插件禁止直接访问 window.once`);
+    if (/\.innerHTML\s*=/.test(source)) problems.push(`${rel}: 禁止 innerHTML（模型输出必须走 textContent）`);
+    if (/insertAdjacentHTML/.test(source)) problems.push(`${rel}: 禁止 insertAdjacentHTML`);
+    if (/\bnew Function\s*\(/.test(source) || /\beval\s*\(/.test(source)) {
+      problems.push(`${rel}: UI 插件禁止动态代码执行`);
+    }
+  }
+  summary.push('ui plugin: 无 Node/Electron/token/innerHTML 访问');
+}
+
 function checkDesktopSecurity() {
   const desktop = join(root, 'apps/desktop');
   if (!isDirectory(desktop)) return;

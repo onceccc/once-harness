@@ -171,6 +171,22 @@ M4 不阻塞 M3 发布。每项都必须是独立插件或独立开关，不能�
 
 ---
 
+## 6.1 M5：客户端 UI 插件平面
+
+目标：桌面启动器只保留窗口、进程、安全与资产路由；布局与渲染由 UI workbench 通过 `UiHost` 契约接管。内核与宿主不感知 UI。
+
+| ID | 任务 | 状态 | 交付 / 验收 |
+| --- | --- | --- | --- |
+| M5-01 | UI shell + 内置 workbench 插件包 | ✅ | `client/app.ts` 只管协议/折叠/审批/动作；契约在 `@once/ui-sdk`；默认 workbench、模板与样式在 `plugins/ui-default`；桌面仅保留白名单与 `/ui-plugins/...` 资产路由 |
+| M5-02 | 渲染器注册表 | ✅ | `@once/ui-sdk` 的 `EntryRendererRegistry`：entry kind、优先级、异常回退、注销；默认 `user`/`assistant`/`tool` 渲染器；会话视图同时暴露保序 `messages` 与派生 `timeline` |
+| M5-03 | 内置布局变体与选择 | ⬜ | 多个内置 workbench / 渲染变体；配置选择与失败回退；不加载第三方代码 |
+| M5-04 | 第三方 UI 插件加载 | 🟡 | Phase 1 已有内置 `app://once/ui-plugins/<id>/...` 资产路由与白名单；待补用户目录 `harness.ui` 清单扫描、`realpath` 校验、UI-only 插件生命周期 |
+| M5-05 | 第三方 UI 隔离与信任 | ⬜ | 独立 origin/独立文档 + 序列化桥；审批与密钥界面的受信任策略；一致性测试与坏插件冒烟 |
+
+Phase 1 退出条件：内置 workbench 可替换、模板缺失不 brick、审批无 workbench 时按拒绝兜底、desktop 测试与 Electron 冒烟通过。第三方 UI 在 M5-05 完成前不得开放。
+
+---
+
 ## 7. 关键路径与并行建议
 
 关键路径：

@@ -145,6 +145,18 @@
 
 **阶段结论**：M4 除 M4-02 外全部完成并合并。M4-02 与 M3-04 的真实签名同受证书阻塞，按 architecture D-17 暂缓，不阻塞 v1；如后续采购证书，按 signing.md 恢复。
 
+### M5：客户端 UI 插件平面（Phase 1 已实现）
+
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| M5-01 | UI shell + 内置 workbench 插件包 | ✅ | `client/app.ts` 只管协议/折叠/审批/动作；契约在 `@once/ui-sdk`；默认 workbench、模板与样式在 `plugins/ui-default`；桌面仅保留白名单与 `/ui-plugins/...` 资产路由 |
+| M5-02 | 渲染器注册表 | ✅ | `@once/ui-sdk` 定义接口；`plugins/ui-default/src/registry.ts` 实现 entry kind、优先级、异常回退、注销；`UiState.session` 同时提供保序 `messages` 与派生 `timeline` |
+| M5-03 | 内置布局变体与选择 | ⬜ | 多个内置 workbench / 渲染变体；配置选择与失败回退 |
+| M5-04 | 第三方 UI 插件加载 | 🟡 | Phase 1 已有 `app://once/ui-plugins/<id>/...` 资产路由与内置白名单；待补用户目录 `harness.ui` 扫描、`realpath` 校验、UI-only 插件生命周期 |
+| M5-05 | 第三方 UI 隔离与信任 | ⬜ | 独立 origin/独立文档 + 序列化桥；审批/密钥界面策略；一致性测试与坏插件冒烟 |
+
+Phase 1 退出条件满足：内置 workbench 可替换、模板失败不 brick、无 workbench 时审批按拒绝兜底、desktop 测试与 Electron 冒烟通过。第三方 UI 在 M5-05 前不开放。
+
 ---
 
 ## 2. 验证记录
@@ -606,9 +618,26 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 模型下拉框只列已配置 Provider；未配置组隐藏，当前会话/默认模型若来自未配置 Provider 仅保留一个回退项。
 - 验证：`npm test`（303/303）、`npm run check`、`npm run smoke:desktop`（模型下拉框非空断言；smoke 使用独立 userData 与 `configFiles:false`，不读取开发机真实配置）通过。
 
+### UI host 与内置 workbench（2026-11-29，已被 2026-11-30 插件包化取代）
+
+- 桌面渲染层拆成 **UI shell**（`client/app.ts`）与 **内置 workbench**（`client/ui/default.ts`）：shell 只做协议连接、会话折叠、审批路由与动作；workbench 拥有窗口内全部布局、DOM 与事件。
+- 新增 `client/ui/api.ts` 契约（`UiHost` / `UiState` / `UiActions` / `UiWorkbench` / `RendererRegistry`）与 `client/ui/registry.ts` 内置白名单；`UiState.session` 同时提供保序 `messages` 与派生 `timeline`。
+- `renderer/index.html` 变为空启动器（`#root` + CSP + `/client/app.js`）；默认 workbench 通过 `fetch('/workbench/default.html')` + `DOMParser` 装载模板，不使用 `innerHTML`。
+- Phase 1 只加载 `BUILTIN_WORKBENCHES` 白名单（`once.workbench.default`）；不扫描 `<dataDir>/plugins`，不加载第三方 UI 代码。workbench 加载失败时 shell 仍连接宿主，审批直接返回拒绝，避免悬挂。
+- 预算调整（architecture §2.4 同步）：desktop-client 2500 → 3000（当前 2821）。
+- 验证：`npm test`（307/307）、`npm run build -w @once/desktop`、`npm run smoke:desktop`（完整对话/审批/重启恢复）、`npm run package:desktop:dir` + `npm run smoke:packaged`（asar 内模板可加载）、`node scripts/check-kernel.mjs`、`npm run typecheck`。
+
+### 内置 UI 插件包化（2026-11-30）
+
+- UI 契约抽到 `@once/ui-sdk`（类型-only：`UiState` / `UiActions` / `UiHost` / `UiWorkbench` / `UiRendererRegistry` 接口）；默认 workbench 移到 `plugins/ui-default`，模板与样式在 `assets/`，构建复制到 `dist/`。
+- 桌面只保留 shell、内置白名单（`@once/plugin-ui-default`）与 `app://once/ui-plugins/<id>/...` 资产路由；`client/ui/registry.ts` 动态 import 插件入口，`launcher/builtin-ui-plugins.ts` 用 ESM `import.meta.resolve` 解析包目录。
+- 插件浏览器入口只含相对 import：`EntryRendererRegistry` 实现随插件打包，避免浏览器解析裸包名 `@once/ui-sdk`。
+- 预算（architecture §2.4 同步）：`packages/ui-sdk` 243/500、`plugins/ui-default` 1140/1400、desktop-client 1583/3000、desktop-main 1395/1500。
+- 验证：`npm test`（310/310，desktop 39 + ui-default 7）、`npm run check`、`npm run smoke:desktop`、`npm run package:desktop:dir` + `npm run smoke:packaged`（asar 内插件资产可加载）。
+
 ### 测试覆盖
 
-共 303 个：kernel 58、host 62、protocol 22、plugin-sdk 7、cli 11、platform 21、store 10、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 39。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、侧栏 tab 与 README 渲染、分栏尺寸约束、插件描述目录、模型目录与切换、Provider 引导写钥匙串/占位符、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
+共 310 个：kernel 58、host 62、protocol 22、plugin-sdk 7、cli 11、platform 21、store 10、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 39、ui-default 7。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、侧栏 tab 与 README 渲染、分栏尺寸约束、插件描述目录、模型目录与切换、Provider 引导写钥匙串/占位符、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离、UI 渲染器优先级/回退与插件入口。
 
 ---
 
@@ -732,6 +761,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M4-03 插件进程隔离 | `architecture.md`（§2.4 / §5.5 / D-16）、新增 `knowledge/modules/sidecar.md`；`README.md`、`overview.md`、`testing.md`、`security.md`、`operations.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | 模型切换与 API Key 引导 | `architecture.md`（§2.4 / §4.6 / §5.3 / §6.1 / §6.3）、`knowledge/modules/kernel.md`、`protocol.md`、`desktop.md`、`provider-anthropic.md`、`provider-openai.md`、`store-jsonl.md`、`plugin-api-reference.md`、`testing.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | 决定不采购证书，M3-04 / M4-02 暂缓 | `architecture.md`（D-17）、`knowledge/signing.md`、`knowledge/release.md`、`user-guide.md`、`progress.md` |
+| 2026-11-29 | M5-01/M5-02 UI host 与内置 workbench | `architecture.md`（§1.2 / §2.4 / §4.8 / §5.1 / §5.9 / §6.3 / §13 D-18 / §14）、新增 `knowledge/ui-host.md`；`knowledge/README.md`、`modules/desktop.md`、`security.md`、`roadmap.md`、`progress.md` |
+| 2026-11-30 | 内置 UI 插件包化：`@once/ui-sdk` + `plugins/ui-default` | `architecture.md`（§2.4 / §5.9 / §6.3 / D-18）、`knowledge/ui-host.md`、新增 `knowledge/modules/ui-sdk.md`、`knowledge/modules/ui-default.md`、`knowledge/README.md`、`modules/desktop.md`、`security.md`、`roadmap.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -802,3 +833,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 已合并（`00c783d`）。
 - **2026-11-29**：确认 v1 不采购代码签名证书（architecture D-17）：unsigned 降级发布，M3-04 真实签名与 M4-02 自动更新暂缓，不阻塞里程碑；恢复路径保留。
 - **2026-11-29**：桌面模型选择与 API Key 引导：`models.list`、`session.setModel` / `session.model.changed`、`Provider.isConfigured?()`；输入框左侧模型下拉框（只列已配置 Provider），无已配置 Provider 或宿主因缺 Key 失败时自动弹出引导；main 写入系统钥匙串并只把 `${keychain:NAME}` 合并进用户配置后重启宿主；冒烟隔离 userData 与用户配置；新增 8 个测试，本地 `npm test`（303/303）、`npm run check`、`npm run smoke:desktop` 通过。
+- **2026-11-29**：Phase 1 UI 插件平面：桌面拆为 UI shell + 内置 workbench，`index.html` 空启动器，默认模板迁到 `renderer/workbench/default.html`；新增 `UiHost`/`UiActions`/`UiWorkbench` 与渲染器注册表；只加载内置白名单，第三方 UI 明确不支持；新增 4 个测试，`npm test`（307/307）、`npm run smoke:desktop` 与 `npm run smoke:packaged` 通过。
+- **2026-11-30**：内置 UI 插件包化：契约抽到 `@once/ui-sdk`（类型-only），默认 workbench/模板/样式移到 `plugins/ui-default`；桌面新增 `app://once/ui-plugins/<id>/...` 资产路由与 ESM 白名单解析；插件浏览器入口只含相对 import；`npm test`（310/310）、`npm run check`、dev 与 packaged smoke 通过。

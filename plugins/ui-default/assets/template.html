@@ -1,0 +1,235 @@
+<div id="app">
+  <aside id="sidebar">
+    <nav
+      class="activity-bar"
+      role="tablist"
+      aria-label="侧栏视图"
+      aria-orientation="vertical"
+    >
+      <button
+        id="tab-sessions"
+        class="activity-item active"
+        type="button"
+        role="tab"
+        aria-selected="true"
+        aria-controls="sessions-panel"
+        aria-label="会话"
+        title="会话"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.5 5.5h15v10.5H9.5l-5 3.5z" />
+        </svg>
+        <span id="session-count" class="activity-badge" hidden>0</span>
+      </button>
+      <button
+        id="tab-plugins"
+        class="activity-item"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="plugins-panel"
+        aria-label="插件"
+        title="插件"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M10 4a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v1a2 2 0 0 1-4 0v-1H7a1 1 0 0 1-1-1v-3H5a2 2 0 0 1 0-4h1V6a1 1 0 0 1 1-1h3z"
+          />
+        </svg>
+        <span id="plugin-count" class="activity-badge" hidden>0</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-content">
+      <header class="brand">
+        <div class="brand-text">
+          <h1>once</h1>
+          <p id="data-dir" class="path mono"></p>
+        </div>
+        <button id="new-session" class="button primary" type="button">新建会话</button>
+      </header>
+
+      <section
+        id="sessions-panel"
+        class="panel sessions-panel"
+        role="tabpanel"
+        aria-labelledby="tab-sessions"
+      >
+        <ul id="session-list" class="session-list"></ul>
+        <p id="session-empty" class="empty">还没有会话</p>
+      </section>
+
+      <section
+        id="plugins-panel"
+        class="panel plugins-panel"
+        role="tabpanel"
+        aria-labelledby="tab-plugins"
+        hidden
+      >
+        <ul id="plugin-list" class="plugin-list"></ul>
+      </section>
+
+      <footer class="host">
+        <span id="host-dot" class="dot host-stopped"></span>
+        <span id="host-state">stopped</span>
+        <span id="host-pid" class="mono muted"></span>
+      </footer>
+    </div>
+  </aside>
+
+  <div
+    id="sidebar-resizer"
+    class="splitter splitter-x"
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="调整侧边栏宽度"
+    aria-controls="sidebar main"
+    tabindex="0"
+    title="拖动调整宽度，双击恢复默认"
+  ></div>
+
+  <main id="main">
+    <header class="chat-header">
+      <div class="chat-title">
+        <h2 id="chat-title">未选择会话</h2>
+        <p id="chat-meta" class="meta"></p>
+      </div>
+      <div class="chat-actions">
+        <span id="session-status" class="badge status-idle">空闲</span>
+        <button id="cancel-turn" class="button ghost" type="button" hidden>取消</button>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <div id="messages" class="messages">
+      <div id="empty-state" class="empty-state">
+        <h3>从一次对话开始</h3>
+        <p>新建或选择左侧会话。模型、工具与审批策略都由插件提供，界面只通过本地协议驱动。</p>
+      </div>
+    </div>
+
+    <form id="composer" class="composer">
+      <div class="model-picker">
+        <select id="model-select" class="model-select" aria-label="切换模型"></select>
+        <button
+          id="model-config"
+          class="model-config"
+          type="button"
+          title="配置 API Key"
+          aria-label="配置 API Key"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 13a7.7 7.7 0 0 0 0-2l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.7 7.7 0 0 0-1.7 1l-2.3-.9-2 3.4L6.6 11a7.7 7.7 0 0 0 0 2l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.7 7.7 0 0 0 1.7-1l2.3.9 2-3.4z"
+            />
+          </svg>
+        </button>
+      </div>
+      <textarea
+        id="input"
+        rows="1"
+        placeholder="给 once 一个任务…（Enter 发送，Shift+Enter 换行）"
+      ></textarea>
+      <button id="send" class="button primary" type="submit">发送</button>
+    </form>
+
+    <section id="docs-view" class="docs-view" hidden aria-label="插件说明">
+      <header class="docs-header">
+        <button id="docs-back" class="button ghost" type="button">← 返回对话</button>
+        <div class="docs-title">
+          <h2 id="docs-title"></h2>
+          <p id="docs-meta" class="meta"></p>
+        </div>
+      </header>
+      <article id="docs-body" class="docs-body"></article>
+    </section>
+  </main>
+
+  <div id="setup-backdrop" class="backdrop" hidden>
+    <section
+      id="setup"
+      class="setup"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="setup-title"
+    >
+      <header class="setup-head">
+        <h2 id="setup-title">配置模型</h2>
+        <p class="meta">
+          API Key 只保存在系统钥匙串；配置文件只写 <code>${keychain:…}</code> 占位符。
+        </p>
+      </header>
+      <label class="setup-field">
+        <span>提供方</span>
+        <select id="setup-provider">
+          <option value="anthropic">Anthropic</option>
+          <option value="openai">OpenAI / ChatGPT（API Key）</option>
+          <option value="custom">OpenAI 兼容网关（DeepSeek 等）</option>
+        </select>
+      </label>
+      <label class="setup-field">
+        <span>API Key</span>
+        <input
+          id="setup-key"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="sk-…"
+        />
+      </label>
+      <label id="setup-base-row" class="setup-field" hidden>
+        <span>Base URL</span>
+        <input
+          id="setup-base"
+          type="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="https://api.deepseek.com"
+        />
+      </label>
+      <label id="setup-model-row" class="setup-field" hidden>
+        <span>模型名称</span>
+        <input
+          id="setup-model"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="deepseek-chat"
+        />
+      </label>
+      <p id="setup-error" class="setup-error" hidden></p>
+      <footer class="setup-actions">
+        <button id="setup-save" class="button primary" type="button">保存并重启宿主</button>
+        <button id="setup-later" class="button ghost" type="button">稍后配置</button>
+      </footer>
+    </section>
+  </div>
+
+  <div id="approval-backdrop" class="backdrop" hidden>
+    <section
+      id="approval"
+      class="approval"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="approval-title"
+    >
+      <header class="approval-head">
+        <h2 id="approval-title">需要审批</h2>
+        <span id="approval-risk" class="badge risk"></span>
+      </header>
+      <p id="approval-tool" class="approval-tool"></p>
+      <p id="approval-detail" class="meta"></p>
+      <pre id="approval-diff" class="diff"></pre>
+      <details class="approval-input">
+        <summary>工具参数</summary>
+        <pre id="approval-json"></pre>
+      </details>
+      <footer class="approval-actions">
+        <button id="approve-once" class="button primary" type="button">允许一次</button>
+        <button id="approve-session" class="button" type="button">本会话允许</button>
+        <button id="deny" class="button danger" type="button">拒绝</button>
+      </footer>
+    </section>
+  </div>
+</div>

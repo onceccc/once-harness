@@ -43,13 +43,15 @@
 | 项目 | 约束 | 证据 |
 | --- | --- | --- |
 | 无 Node | `nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`、无 webview | `apps/desktop/test/security.test.ts`、Electron smoke |
-| 加载协议 | 渲染层使用 `app://once`，只服务 `renderer/`、`dist/client/` 与构建产物 `/plugin-docs.json`；目录穿越 403，其余 404 | `apps/desktop/src/app-protocol.ts`、Electron smoke |
+| 加载协议 | 渲染层使用 `app://once`，只服务 `renderer/`、`dist/client/`、`/plugin-docs.json` 与内置 `/ui-plugins/<id>/...`；目录穿越 403，其余 404 | `apps/desktop/src/launcher/app-protocol.ts`、Electron smoke |
 | CSP | `default-src 'none'`；脚本/样式仅 `'self'`；`connect-src` 仅同源静态文档与本机 WS；无内联脚本 | `apps/desktop/test/security.test.ts`、`scripts/check-kernel.mjs` |
 | preload 最小面 | 只暴露 `bootstrap()`、`onHostState()` 与受校验的 `configureProvider()`；不暴露 `ipcRenderer` 或通用 invoke | `apps/desktop/test/security.test.ts`、静态门禁 |
 | 应用内配置密钥 | main 校验 IPC 发送者、Provider 白名单、ASCII 字符集与 Base URL；Key 只进系统钥匙串，配置仅写 `${keychain:NAME}`（0600，临时文件 + rename），错误与日志不回显 Key | `apps/desktop/test/provider-setup.test.ts` |
 | 导航与新窗口 | 拒绝 `window.open`；只允许 `file:` / `app://once` 导航；权限请求一律拒绝 | `apps/desktop/test/security.test.ts` |
-| 模型输出渲染 | 所有消息、工具参数/结果与 diff 只经 `textContent`；门禁禁止 `innerHTML`/`insertAdjacentHTML`/`eval` | `scripts/check-kernel.mjs`、`apps/desktop/src/client/app.ts` |
+| 模型输出渲染 | 所有消息、工具参数/结果与 diff 只经 `textContent`；门禁禁止 `innerHTML`/`insertAdjacentHTML`/`eval` | `scripts/check-kernel.mjs`、`plugins/ui-default/src` |
 | 渲染客户端 | 不导入 `node:`/`electron`、不使用 `process.`；JSON-RPC 客户端只走 WebSocket | `apps/desktop/test/client-protocol.test.ts`、静态门禁 |
+| UI workbench（Phase 1） | 只加载内置白名单 `@once/plugin-ui-default`；资产从应用内 `node_modules` 经 `/ui-plugins/` 提供，不扫描用户目录、不加载第三方 UI 代码；workbench 只消费 `UiState` / 调用 `UiActions`，不接触 endpoint token 或 admin | `apps/desktop/src/client/ui/registry.ts`、`apps/desktop/src/launcher/builtin-ui-plugins.ts`、`plugins/ui-default`、`apps/desktop/test/client-ui.test.ts` |
+| 同上下文信任 | 同页面 UI 代码拥有页面全部权限：可读 DOM、调用 `window.once.bootstrap()` 取 token、自声明 admin/approval，并可借 `configureProvider` 改写网关。第三方 UI 必须隔离，不能直接 import 进主页面 | [architecture.md §5.9](../architecture.md#59-客户端-ui-插件平面phase-1仅内置-workbench)、[ui-host.md](ui-host.md) |
 | 宿主监管 | 只接受本机回环 endpoint；崩溃重启带退避与失败上限 | `apps/desktop/test/supervisor.test.ts` |
 
 ## 5. 残留风险

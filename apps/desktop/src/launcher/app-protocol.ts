@@ -13,6 +13,12 @@ export const APP_ORIGIN = 'app://once';
 export const APP_INDEX_URL = `${APP_ORIGIN}/index.html`;
 
 const CLIENT_PREFIX = '/client/';
+const UI_PLUGIN_PREFIX = '/ui-plugins/';
+
+export interface UiPluginRoot {
+  id: string;
+  dir: string;
+}
 
 export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -28,7 +34,10 @@ export function registerAppScheme(): void {
   ]);
 }
 
-export function installAppProtocol(appPath: string): void {
+export function installAppProtocol(
+  appPath: string,
+  uiPlugins: readonly UiPluginRoot[] = [],
+): void {
   const rendererRoot = join(appPath, 'renderer');
   const clientRoot = join(appPath, 'dist', 'client');
   const docsFile = join(appPath, 'plugin-docs', 'plugin-docs.json');
@@ -59,6 +68,20 @@ export function installAppProtocol(appPath: string): void {
       }
     }
 
+    const uiAsset = resolveUiPluginAsset(pathname, uiPlugins);
+    if (uiAsset) {
+      const file = resolve(uiAsset.dir, uiAsset.relativePath);
+      if (!isInside(uiAsset.dir, file)) return forbidden();
+      try {
+        const data = await readFile(file);
+        return new Response(data, {
+          headers: { 'content-type': contentType(file) },
+        });
+      } catch {
+        return notFound();
+      }
+    }
+
     const clientAsset = pathname === '/client' || pathname.startsWith(CLIENT_PREFIX);
     const root = clientAsset ? clientRoot : rendererRoot;
     const relativePath =
@@ -81,6 +104,21 @@ export function installAppProtocol(appPath: string): void {
       return notFound();
     }
   });
+}
+
+function resolveUiPluginAsset(
+  pathname: string,
+  plugins: readonly UiPluginRoot[],
+): { dir: string; relativePath: string } | undefined {
+  if (!pathname.startsWith(UI_PLUGIN_PREFIX)) return undefined;
+  for (const plugin of plugins) {
+    const prefix = `${UI_PLUGIN_PREFIX}${plugin.id}/`;
+    if (!pathname.startsWith(prefix)) continue;
+    const relativePath = pathname.slice(prefix.length);
+    if (relativePath === '') return undefined;
+    return { dir: plugin.dir, relativePath };
+  }
+  return undefined;
 }
 
 function isInside(root: string, file: string): boolean {
