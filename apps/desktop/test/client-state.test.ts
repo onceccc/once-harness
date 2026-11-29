@@ -4,15 +4,12 @@ import {
   applySessionEvent,
   buildTimeline,
   createSessionState,
-  diffLines,
-  formatJson,
   mergeSessionSummaries,
-  sessionTitle,
   setPendingApproval,
-  statusLabel,
   type ClientSessionState,
   type SessionEvent,
 } from '@once/desktop/client';
+import { diffLines, formatJson, sessionTitle, statusLabel } from '@once/plugin-ui-default';
 
 function started(text: string): SessionEvent {
   return { type: 'turn.started', sessionId: 's1', turnId: 't1', input: { text } };

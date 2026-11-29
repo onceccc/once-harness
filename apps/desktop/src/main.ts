@@ -8,7 +8,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { PROTOCOL_VERSION } from '@once/protocol';
-import { installAppProtocol, registerAppScheme } from './app-protocol.js';
+import { installAppProtocol, registerAppScheme } from './launcher/app-protocol.js';
+import { builtinUiPlugins } from './launcher/builtin-ui-plugins.js';
 import { createElectronHostChildFactory } from './electron-child.js';
 import { configureProvider, parseProviderSetupInput } from './provider-setup.js';
 import { guardWebContents } from './security.js';
@@ -83,7 +84,7 @@ async function start(): Promise<void> {
     void restartHost();
     return result;
   });
-  installAppProtocol(app.getAppPath());
+  installAppProtocol(app.getAppPath(), builtinUiPlugins(app.getAppPath()));
   openWindow();
   startHost();
 

@@ -30,6 +30,7 @@
 | 改宿主、配置、CLI | [modules/host.md](modules/host.md) → [modules/cli.md](modules/cli.md) |
 | 改协议 / 客户端 / 传输 | [modules/protocol.md](modules/protocol.md) → [modules/host.md](modules/host.md) |
 | 改桌面薄壳 / 宿主监管 / 打包 | [modules/desktop.md](modules/desktop.md) → [modules/protocol.md](modules/protocol.md) → [security.md](security.md) → [signing.md](signing.md) → [release.md](release.md) |
+| 改 UI host / workbench / 渲染器 | [ui-host.md](ui-host.md) → [modules/desktop.md](modules/desktop.md) → [architecture.md §5.9](../architecture.md#59-客户端-ui-插件平面phase-1仅内置-workbench) |
 | 做跨平台能力 | [modules/platform.md](modules/platform.md) → [testing.md](testing.md) 的双平台小节 |
 | 排查运行问题 | [operations.md](operations.md) |
 
@@ -46,6 +47,9 @@
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
 | [modules/desktop.md](modules/desktop.md) | `@once/desktop`：Electron main、utilityProcess 宿主监管、内部 IPC、`app://once`、对话客户端、渲染层安全与崩溃恢复 | `apps/desktop` |
+| [ui-host.md](ui-host.md) | 桌面 UI shell 与内置 workbench：`UiHost`/`UiActions`、模板归属、渲染器注册表、Phase 1 信任边界 | `apps/desktop/src/client/ui`、`apps/desktop/renderer`、`packages/ui-sdk`、`plugins/ui-default` |
+| [modules/ui-sdk.md](modules/ui-sdk.md) | `@once/ui-sdk`：浏览器侧 UI 契约、只读视图模型、动作接口与渲染器接口（类型-only） | `packages/ui-sdk` |
+| [modules/ui-default.md](modules/ui-default.md) | `@once/plugin-ui-default`：默认 workbench 的模板、样式、渲染器与生命周期 | `plugins/ui-default` |
 | [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |
 | [modules/tools-fs.md](modules/tools-fs.md) | 文件工具：read/write/edit/glob/grep、路径防护、EOL/BOM、diff preview | `plugins/tools-fs` |
 | [modules/tools-shell.md](modules/tools-shell.md) | Shell 工具：探测、UTF-8、退出码、超时与进程树终止 | `plugins/tools-shell` |
@@ -69,6 +73,8 @@
 
 - `@once/kernel` → [modules/kernel.md](modules/kernel.md)、[plugin-api-reference.md](plugin-api-reference.md)
 - `@once/plugin-sdk` → [plugin-development.md](plugin-development.md)
+- `@once/ui-sdk` → [ui-host.md](ui-host.md)、[modules/ui-sdk.md](modules/ui-sdk.md)
+- `@once/plugin-ui-default` → [ui-host.md](ui-host.md)、[modules/ui-default.md](modules/ui-default.md)
 - `@once/host` → [modules/host.md](modules/host.md)
 - `@once/protocol` → [modules/protocol.md](modules/protocol.md)
 - `@once/platform` → [modules/platform.md](modules/platform.md)
@@ -111,6 +117,7 @@
 | 宿主装载流程、配置优先级、失败隔离 | architecture.md §5.6 / §6.3 → `modules/host.md` → progress.md |
 | CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
 | 桌面 main / 宿主监管 / 对话客户端 / 渲染层安全 | architecture.md §6.3 → `modules/desktop.md` → `security.md` → progress.md |
+| UI host / 内置 workbench / 渲染器注册表 | architecture.md §5.9 → `ui-host.md` → `modules/ui-sdk.md` / `modules/ui-default.md` → `modules/desktop.md` → `security.md` → progress.md |
 | 打包、签名、公证、发布凭据 | architecture.md §6.3 → `modules/desktop.md` → `signing.md` → progress.md |
 | 发布流水线、版本注入、checksum、draft release | `release.md` → `scripts/release-notes.mjs`、`scripts/checksums.mjs` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |

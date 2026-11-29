@@ -1,0 +1,27 @@
+{
+  "name": "@once/plugin-ui-default",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "默认桌面 workbench：布局、消息/工具渲染、插件说明与模型配置界面",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/ui-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-assets.mjs"
+  },
+  "harness": {
+    "ui": {
+      "apiVersion": 1,
+      "entry": "./dist/index.js",
+      "template": "./dist/template.html",
+      "style": "./dist/style.css"
+    }
+  }
+}

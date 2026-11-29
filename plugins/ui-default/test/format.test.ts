@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pluginDescription } from '@once/desktop/client';
+import { pluginDescription } from '@once/plugin-ui-default';
 
 const builtinIds = [
   '@once/plugin-context-budget',
