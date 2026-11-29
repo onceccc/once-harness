@@ -46,6 +46,8 @@ node -e "console.log(require('./apps/desktop/.stage/app/package.json').version)"
 | `signature-mac.txt` / `signature-win.txt` | `report:signature` 输出，进入 release notes |
 | `SHA256SUMS.txt` | 所有 dmg/exe 的 SHA-256 |
 
+CI 先运行 `scripts/collect-artifacts.mjs` 把 dmg/setup 与签名摘要复制到扁平的 `release-artifacts/`；upload-artifact 不再保留 `.stage/out` 的目录层级，release job 才能用 `dist/*.dmg`、`dist/*.exe` 直接上传。
+
 ```bash
 shasum -a 256 -c SHA256SUMS.txt   # macOS
 certutil -hashfile once-0.3.0-setup.exe SHA256  # Windows
@@ -80,7 +82,25 @@ node scripts/release-notes.mjs v0.3.0 /tmp/once-release/release-notes.md /tmp/on
 node scripts/checksums.mjs /tmp/once-release
 ```
 
-## 6. 已知限制
+## 6. 故障回退：release job 未启动
+
+私有仓库的 Actions 分钟/花费限制可能让最后的 release job **直接未启动**（日志中只有 billing/spending limit 提示），而两个打包 job 已经成功并上传 artifacts。此时可以本地完成等效步骤：
+
+```bash
+mkdir -p dist
+gh run download <run-id> -n mac-artifacts -D dist
+gh run download <run-id> -n win-artifacts -D dist
+node scripts/release-notes.mjs v0.3.0 dist/release-notes.md dist
+node scripts/checksums.mjs dist
+gh release create v0.3.0 --draft --title "once 0.3.0" \
+  --notes-file dist/release-notes.md \
+  dist/*.dmg dist/*.exe dist/SHA256SUMS.txt
+```
+
+- 产物仍来自 tag 对应的 CI 构建；draft 需要人工检查后再发布。
+- 这不是代码回退；恢复 Actions 额度后应重新跑一次完整 workflow，确认自动化释放路径可用。
+
+## 7. 已知限制
 
 - 发布 job 只创建 draft；正式发布会通知关注者，需人工点击。
 - macOS CI runner 当前是 arm64，只生成 arm64 dmg；如需 x64/universal，需要在 matrix 中显式指定 arch 并验证。

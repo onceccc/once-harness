@@ -318,6 +318,8 @@ function checkReleasePipeline() {
     [/ONCE_DESKTOP_VERSION/, 'tag 版本注入'],
     [/smoke:installer/, '发布前安装冒烟'],
     [/scripts\/checksums\.mjs/, 'checksum'],
+    [/scripts\/collect-artifacts\.mjs/, 'artifact 收集'],
+    [/path: release-artifacts\/\*/, '扁平 artifact'],
     [/gh release create/, 'draft release'],
     [/--draft/, 'draft release 标记'],
   ];

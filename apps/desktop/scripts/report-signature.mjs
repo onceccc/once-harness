@@ -85,18 +85,25 @@ function capture(command, args) {
 
 function signerOf(path) {
   const escaped = path.replace(/'/g, "''");
-  const script = `$s = Get-AuthenticodeSignature -LiteralPath '${escaped}'; ` +
-    `[pscustomobject]@{ Status = $s.Status.ToString(); Subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' } } ` +
-    '| ConvertTo-Json -Compress';
-  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8',
-  });
-  try {
-    const parsed = JSON.parse(result.stdout.replace(/^\uFEFF/, '').trim());
-    return { status: parsed.Status ?? 'Unknown', subject: parsed.Subject ?? '' };
-  } catch {
-    return { status: 'Unknown', subject: '' };
+  const script =
+    `$s = Get-AuthenticodeSignature -LiteralPath '${escaped}'; ` +
+    `Write-Output ('STATUS=' + $s.Status); ` +
+    `if ($s.SignerCertificate) { Write-Output ('SUBJECT=' + $s.SignerCertificate.Subject) }`;
+  for (const command of ['pwsh', 'powershell.exe']) {
+    const result = spawnSync(command, ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+    });
+    if (result.error && result.error.code === 'ENOENT') continue;
+    // Windows PowerShell 重定向可能是 UTF-16LE；去掉 NUL 后仍可解析 ASCII 状态行。
+    const text = `${result.stdout ?? ''}`.replace(/\u0000/g, '').replace(/^\uFEFF/, '');
+    const status = /^STATUS=(.+)$/m.exec(text)?.[1]?.trim();
+    if (status) {
+      const subject = /^SUBJECT=(.+)$/m.exec(text)?.[1]?.trim() ?? '';
+      return { status, subject };
+    }
+    break;
   }
+  return { status: 'Unknown', subject: '' };
 }
 
 async function findApp(dir) {
