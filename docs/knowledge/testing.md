@@ -29,6 +29,8 @@ typecheck (tsc -p tsconfig.json)
 | `npm test` | 先 build，再 `node scripts/run-tests.mjs` | 行为回归 |
 | `npm run smoke` | 跑 `apps/cli/dist/main.js` 两条闭环 | 端到端链路断裂 |
 | `npm run smoke:desktop` | 真实启动 Electron，验证 utilityProcess 宿主、渲染层 WS、崩溃重启 | 桌面壳或宿主监管断裂（需要 Electron 二进制） |
+| `npm run package:desktop:mac` / `:win` | 物化 staging 并生成 dmg / NSIS | 打包配置、asar 或依赖物化失败 |
+| `npm run smoke:installer` | 挂载 dmg / 静默安装 NSIS 后启动，跑完整 UI 冒烟 | 安装包不可用或打包后路径失效 |
 
 单独运行某个测试文件：
 
@@ -140,6 +142,7 @@ eventsOfType(events, 'tool.completed');
 6. protocol 只依赖 `@once/host` 与 `ws`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
 7. 桌面：`webPreferences` 必须无 Node/沙箱/上下文隔离；渲染页必须有严格 CSP 且不出现 `require`、`node:`、`process.`；preload 必须走 `contextBridge` 且不直接暴露 `ipcRenderer`；`app://once` 页面必须加载 `/client/app.js`。
 8. 渲染层客户端（`apps/desktop/src/client`）禁止导入 `node:`/`electron`、使用 `process.`、`innerHTML`、`insertAdjacentHTML` 或动态代码执行；渲染层总预算 1700 行，main/监管 1300 行。
+9. 桌面打包：`electron-builder.yml` 必须含 appId/productName、`asar: true`、解包 dist/runtime/node_modules、dmg 与 NSIS；图标与 staging 脚本必须存在。
 
 `scripts/check-knowledge.mjs`：
 
@@ -150,7 +153,7 @@ eventsOfType(events, 'tool.completed');
 
 ## 5. 双平台验证
 
-CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，`npm ci && npm run verify`。Actions 固定使用 `actions/checkout@v7` 与 `actions/setup-node@v7`（Node 24 运行时）。
+CI：`.github/workflows/ci.yml`，`macos-latest` + `windows-latest`，Node 24，`npm ci && npm run verify`；随后各自执行 `npm run package:desktop:<mac|win>` 与 `npm run smoke:installer`。Actions 固定使用 `actions/checkout@v7` 与 `actions/setup-node@v7`（Node 24 运行时）。
 
 Windows 重点检查：
 
@@ -160,6 +163,7 @@ Windows 重点检查：
 - 长任务终止：`killTree` 的父+孙进程树测试在双平台 CI 中真实执行。
 - 冒烟通过 `process.execPath` 启动 CLI，不依赖 shell。
 - Electron 冒烟使用隐藏窗口并禁用 GPU；Windows 上 `SIGKILL` 映射为终止子进程，重启逻辑与 macOS 共用同一套测试。
+- NSIS 静默安装使用 `/S /D=<无空格路径>`，安装后等待 `once.exe` 出现再启动；未签名构建设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`。
 
 本地推进前至少跑一次 `npm run verify`；只在本机通过时，在 [progress.md](../progress.md) 标记 🟡，不要写 ✅。
 
@@ -260,6 +264,17 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | 写入触发审批、diff 渲染、允许一次后继续 | 同上 |
 | 杀死宿主后重启，会话列表/消息/插件从快照恢复 | 同上 |
 | `app://once` 下渲染层无 Node、ES 模块加载正常 | `security.test.ts`、Electron smoke |
+
+### M3-03 桌面打包
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 工作区依赖物化为自包含 staging（无 symlink） | `apps/desktop/scripts/stage.mjs`、`npm run package:desktop` |
+| appId / productName / 图标 / dmg / NSIS 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
+| asar + unpack；utilityProcess 从 `app.asar.unpacked` 启动 | `npm run smoke:packaged` |
+| DMG 挂载后直接运行并完成对话 | `npm run smoke:installer`（macOS） |
+| NSIS 静默安装后运行并完成对话 | `npm run smoke:installer`（Windows） |
+| 退出后 endpoint 清理、重启恢复 | 安装冒烟复用完整 UI smoke |
 
 ### M2-08 MCP Bridge
 

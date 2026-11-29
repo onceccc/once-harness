@@ -16,7 +16,13 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "stage": "node scripts/stage.mjs",
+    "pack:dir": "npm run stage && electron-builder --dir --config electron-builder.yml",
+    "pack:mac": "npm run stage && electron-builder --mac dmg --config electron-builder.yml",
+    "pack:win": "npm run stage && electron-builder --win nsis --config electron-builder.yml",
+    "smoke:packaged": "node scripts/smoke-packaged.mjs",
+    "smoke:installer": "node scripts/smoke-installer.mjs"
   },
   "dependencies": {
     "@once/host": "0.0.0",
@@ -31,6 +37,7 @@
     "@once/protocol": "0.0.0"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   }
 }

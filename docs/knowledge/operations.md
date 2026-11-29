@@ -90,6 +90,18 @@ npm run smoke:desktop                # 真实 Electron 冒烟（隐藏窗口，�
 - 若同一数据目录已有 CLI `serve` 或另一个桌面宿主，桌面宿主启动会失败并显示占用方 pid。
 - 桌面默认模型仍是 `mock/scripted`，真实模型请配置 `~/.once/config.json` 的 `model` 与 Provider 密钥。
 
+打包与安装冒烟：
+
+```bash
+npm run package:desktop:mac     # dmg -> apps/desktop/.stage/out
+npm run package:desktop:win     # NSIS（需在 Windows 运行）
+npm run smoke:packaged          # 运行未安装的打包产物
+npm run smoke:installer         # 挂载 dmg / 静默安装 NSIS 后运行
+```
+
+- 产物在 `apps/desktop/.stage/out/`；`.stage/` 不进入仓库。
+- 未签名构建首次运行会被系统提示；签名与公证属于 M3-04。
+
 ---
 
 ## 4. 审批
