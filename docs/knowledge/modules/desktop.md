@@ -150,7 +150,8 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 
 - 启动后 `session.list` 拉取会话列表，按 `updatedAt` 倒序。
 - 新建：`session.create` → `session.subscribe`。
-- 选择/重连：`session.resume`（重建 hub 句柄）→ `session.subscribe` 取快照；恢复历史与 `pendingApproval`。
+- 选择/重连：**先 `session.subscribe`**；只有返回未知会话（宿主重启后 hub 已清空）才 `session.resume` 重建句柄，再 subscribe。直接 resume 会与内核中仍存在的句柄冲突（`会话已存在`）。
+- 恢复历史与 `pendingApproval` 以 subscribe 快照为准。
 - 提交：`turn.submit`；运行中禁用输入并显示取消按钮（`turn.cancel`）。
 - `turn.finished` 后刷新会话列表。
 
@@ -237,7 +238,7 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 | `test/security.test.ts` | 窗口选项、导航守卫、CSP/无内联脚本、渲染层无 Node、preload 最小面 |
 | `test/client-state.test.ts` | 事件折叠、seq 去重、工具卡回填、审批快照、diff/JSON/标题辅助 |
 | `test/client-protocol.test.ts` | token query、initialize、请求/通知/服务端请求、超时、关闭、错误响应 |
-| `apps/desktop/scripts/smoke.mjs` | 开发态 Electron：新建会话、echo 工具轮次、审批 diff + 允许、杀宿主后重启、快照恢复、会话/插件 DOM 校验 |
+| `apps/desktop/scripts/smoke.mjs` | 开发态 Electron 端到端：新建会话、echo 工具轮次、审批允许、审批拒绝后继续、第二个会话与切换、杀宿主重启、两个会话的恢复、会话/插件 DOM 校验 |
 | `apps/desktop/scripts/smoke-packaged.mjs` | 打包后的 `.app` / `win-unpacked`：asar 存在、完整对话与重启恢复 |
 | `apps/desktop/scripts/smoke-installer.mjs` | 挂载 dmg / 静默安装 NSIS 后启动已安装应用 |
 | `apps/desktop/scripts/report-signature.mjs` | codesign/stapler/spctl 或 Authenticode 签名状态；`--require-signed` 用于发布 |

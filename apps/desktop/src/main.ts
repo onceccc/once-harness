@@ -208,7 +208,7 @@ async function runSmoke(): Promise<void> {
       throw new Error(`审批未渲染预期 diff：${pending.diffText}`);
     }
     await evaluate(window, `document.getElementById('approve-once').click(); true`);
-    const afterApproval = await waitForRenderer(
+    await waitForRenderer(
       window,
       (status) =>
         !status.running &&
@@ -217,7 +217,60 @@ async function runSmoke(): Promise<void> {
       30_000,
     );
 
-    const before = afterApproval;
+    // 拒绝审批：模型收到结构化错误后继续，工具卡标记失败。
+    logger.info('smoke: 拒绝审批');
+    await sendMessage(window, 'write: denied');
+    const denyPending = await waitForRenderer(
+      window,
+      (status) => status.approvalOpen && status.approvalTool === 'demo_write',
+      30_000,
+    );
+    await evaluate(window, `document.getElementById('deny').click(); true`);
+    const afterDeny = await waitForRenderer(
+      window,
+      (status) =>
+        !status.running &&
+        !status.approvalOpen &&
+        status.messageCount > denyPending.messageCount &&
+        status.toolStatuses.includes('error') &&
+        status.assistantText.includes('已完成工具调用'),
+      30_000,
+    );
+    const firstSessionId = created.sessionId;
+    if (afterDeny.sessionId !== firstSessionId) {
+      throw new Error(`拒绝后会话发生变化：${afterDeny.sessionId}`);
+    }
+
+    // 第二个会话，然后切回第一个会话验证列表与 resume。
+    logger.info('smoke: 创建第二个会话并切换');
+    await evaluate(window, `document.getElementById('new-session').click(); true`);
+    const secondCreated = await waitForRenderer(
+      window,
+      (status) =>
+        status.sessionIds.length >= 2 &&
+        status.sessionId !== '' &&
+        status.sessionId !== firstSessionId,
+      20_000,
+    );
+    const secondSessionId = secondCreated.sessionId;
+    await sendMessage(window, 'hello again');
+    await waitForRenderer(
+      window,
+      (status) =>
+        !status.running &&
+        status.sessionId === secondSessionId &&
+        status.messageCount >= 4,
+      30_000,
+    );
+    await clickSession(window, firstSessionId);
+    const firstAgain = await waitForRenderer(
+      window,
+      (status) =>
+        status.sessionId === firstSessionId &&
+        status.messageCount >= afterDeny.messageCount,
+      20_000,
+    );
+
     if (first.pid === undefined) throw new Error('宿主没有 pid，无法模拟崩溃');
     logger.info('smoke: 杀死宿主并等待重启');
     process.kill(first.pid, 'SIGKILL');
@@ -227,9 +280,19 @@ async function runSmoke(): Promise<void> {
       (status) =>
         status.connected &&
         status.hostPid === second.pid &&
-        status.sessionId === before.sessionId &&
-        status.messageCount >= before.messageCount,
+        status.sessionId === firstSessionId &&
+        status.messageCount >= firstAgain.messageCount,
       30_000,
+    );
+    logger.info('smoke: 重启后切换到第二个会话');
+    await clickSession(window, secondSessionId);
+    const secondRestored = await waitForRenderer(
+      window,
+      (status) =>
+        status.sessionId === secondSessionId &&
+        status.messageCount >= 4 &&
+        status.connected,
+      20_000,
     );
 
     const dom = await evaluate<{
@@ -243,10 +306,10 @@ async function runSmoke(): Promise<void> {
         sessions: document.querySelectorAll('#session-list [data-session-id]').length,
         plugins: document.querySelectorAll('#plugin-list .plugin').length,
         messages: document.querySelectorAll('#messages .message, #messages .tool-card').length,
-        current: !!document.querySelector('#session-list [data-session-id=${JSON.stringify(restored.sessionId)}]'),
+        current: !!document.querySelector('#session-list [data-session-id=${JSON.stringify(secondSessionId)}]'),
       })`,
     );
-    if (dom.sessions < 1) throw new Error('重启后会话列表为空');
+    if (dom.sessions < 2) throw new Error(`重启后会话列表不完整：${dom.sessions}`);
     if (dom.plugins !== restored.pluginCount) {
       throw new Error(`插件列表数量不一致：${dom.plugins} vs ${restored.pluginCount}`);
     }
@@ -262,7 +325,8 @@ async function runSmoke(): Promise<void> {
     }
     clearTimeout(timer);
     logger.info(
-      `desktop smoke: PASS（会话 ${created.sessionId}，${restored.messageCount} 条消息，` +
+      `desktop smoke: PASS（会话 ${firstSessionId} / ${secondSessionId}，` +
+        `${firstAgain.messageCount} + ${secondRestored.messageCount} 条消息，` +
         `host pid ${first.pid} → ${second.pid}，重启 ${snapshot.restarts} 次，插件 ${restored.pluginCount}）`,
     );
     await finishSmoke(0);
@@ -310,8 +374,10 @@ interface RendererStatus {
   pluginCount: number;
   sessionId: string;
   sessionCount: number;
+  sessionIds: string[];
   messageCount: number;
   toolCards: number;
+  toolStatuses: string[];
   approvalOpen: boolean;
   approvalTool: string;
   running: boolean;
@@ -352,6 +418,19 @@ async function readStatus(window: BrowserWindow): Promise<RendererStatus | undef
 
 async function evaluate<T>(window: BrowserWindow, script: string): Promise<T> {
   return (await window.webContents.executeJavaScript(script)) as T;
+}
+
+async function clickSession(window: BrowserWindow, sessionId: string): Promise<void> {
+  const clicked = await evaluate<boolean>(
+    window,
+    `(() => {
+      const button = document.querySelector('#session-list [data-session-id=${JSON.stringify(sessionId)}]');
+      if (!(button instanceof HTMLElement)) return false;
+      button.click();
+      return true;
+    })()`,
+  );
+  if (!clicked) throw new Error(`会话不在列表中：${sessionId}`);
 }
 
 async function sendMessage(window: BrowserWindow, text: string): Promise<void> {
