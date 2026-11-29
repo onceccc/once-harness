@@ -225,9 +225,10 @@ npm run package:desktop:mac    # dmg
 npm run package:desktop:win    # NSIS
 npm run smoke:packaged         # 运行未安装的打包产物
 npm run smoke:installer        # 挂载 dmg / 静默安装 NSIS 后运行
+ONCE_DESKTOP_VERSION=v0.3.0 npm run package:desktop:dir   # 注入发布版本
 ```
 
-CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未签名构建使用 `CSC_IDENTITY_AUTO_DISCOVERY=false` 与 `mac.identity: null`。
+CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未签名构建使用 `CSC_IDENTITY_AUTO_DISCOVERY=false`。tag 发布、checksum 与 draft release 见 [release.md](../release.md)。
 
 ## 9. 测试与验证
 

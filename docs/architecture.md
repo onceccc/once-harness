@@ -854,6 +854,7 @@ Kernel            Host                     Client
 - 对话客户端只消费协议快照与 `event` / `plugins.changed` / `approval.*` 消息，按 `seq` 去重；断线后重新 `session.resume`（重建句柄）再 `session.subscribe` 取快照。审批弹窗只展示 `approval.request` 的 `tool`、`input`、`preview`，回包 `scope` 为 `once` 或 `session`。
 - 桌面打包由 electron-builder 生成 dmg/NSIS。工作区依赖先 staging 成自包含目录再进入 asar；宿主入口、`dist` 与 `node_modules` 解包到 `app.asar.unpacked`，utilityProcess 的入口与 cwd 指向解包目录，渲染资源从 asar 读取。安装包产物必须能直接启动并通过一次真实对话冒烟。
 - 发布产物必须带可验证的开发者签名；macOS 额外完成公证并 staple。没有证书时只产出 unsigned 降级构建，并在构建日志、签名报告与 release notes 中明确标注，不得冒充可信任发布。
+- 发布由 `v*` tag 触发：tag 版本注入桌面构建，双平台各自运行 verify、打包与安装冒烟，最后生成 `SHA256SUMS.txt` 与 release notes，并创建 **draft** GitHub Release。发布任务不自动对外发布。
 - CLI 只暴露最小命令面，插件管理走同一协议，避免出现两套状态：
 
 ```text

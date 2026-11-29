@@ -29,7 +29,7 @@
 | 接入真实模型 / 工具 / 存储 | [plugin-development.md](plugin-development.md) → [plugin-api-reference.md](plugin-api-reference.md) |
 | 改宿主、配置、CLI | [modules/host.md](modules/host.md) → [modules/cli.md](modules/cli.md) |
 | 改协议 / 客户端 / 传输 | [modules/protocol.md](modules/protocol.md) → [modules/host.md](modules/host.md) |
-| 改桌面薄壳 / 宿主监管 / 打包 | [modules/desktop.md](modules/desktop.md) → [modules/protocol.md](modules/protocol.md) → [security.md](security.md) → [signing.md](signing.md) |
+| 改桌面薄壳 / 宿主监管 / 打包 | [modules/desktop.md](modules/desktop.md) → [modules/protocol.md](modules/protocol.md) → [security.md](security.md) → [signing.md](signing.md) → [release.md](release.md) |
 | 做跨平台能力 | [modules/platform.md](modules/platform.md) → [testing.md](testing.md) 的双平台小节 |
 | 排查运行问题 | [operations.md](operations.md) |
 
@@ -60,7 +60,8 @@
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
 | [operations.md](operations.md) | 运行演示、桌面薄壳、审批交互、退出码、常见故障与排查 | `apps/cli`、`apps/desktop`、`packages/host` |
 | [security.md](security.md) | X-05 安全清单：信任边界、admin、审批、网络/凭据、渲染层与残留风险 | 全局 |
-| [signing.md](signing.md) | M3-04 签名/公证：证书 secrets、release 流水线、验证脚本与 unsigned 降级 | `apps/desktop/electron-builder.yml`、`.github/workflows/release-sign.yml` |
+| [signing.md](signing.md) | M3-04 签名/公证：证书 secrets、签名工作流、验证脚本与 unsigned 降级 | `apps/desktop/electron-builder.yml`、`.github/workflows/release-sign.yml` |
+| [release.md](release.md) | M3-06 发布流水线：tag 触发、版本注入、安装冒烟、checksum、release notes 与 draft release | `.github/workflows/release.yml`、`scripts/release-notes.mjs`、`scripts/checksums.mjs` |
 
 包名与文档覆盖（`npm run check` 会强制校验）：
 
@@ -107,6 +108,7 @@
 | CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
 | 桌面 main / 宿主监管 / 对话客户端 / 渲染层安全 | architecture.md §6.3 → `modules/desktop.md` → `security.md` → progress.md |
 | 打包、签名、公证、发布凭据 | architecture.md §6.3 → `modules/desktop.md` → `signing.md` → progress.md |
+| 发布流水线、版本注入、checksum、draft release | `release.md` → `scripts/release-notes.mjs`、`scripts/checksums.mjs` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |
 | 脚本、CI、门禁 | `testing.md` → progress.md |
 | 新增 package / plugin / app | 本文档地图 → 对应模块文档 → progress.md（`npm run check` 会拦截遗漏） |

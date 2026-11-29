@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-05 桌面端到端完成并双平台验证；下一步 M3-06 |
-| 下一阶段 | M3-06 发布流水线 |
+| 当前阶段 | M3-06 发布流水线已实现，本机脚本与版本注入验证通过，待首次 tag 运行 |
+| 下一阶段 | M3-07 用户文档 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -117,6 +117,7 @@
 | M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
 | M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
 | M3-05 | 桌面端到端 | ✅ | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；[CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 双平台安装包端到端通过 |
+| M3-06 | 发布流水线 | 🟡 | `release.yml`：`v*` tag → 双平台 verify/打包/安装冒烟 → checksum/release notes → draft release；`ONCE_DESKTOP_VERSION` 版本注入；签名可选且缺失时明确 unsigned；本机脚本与版本注入验证通过，**待首次 tag 运行** |
 
 ---
 
@@ -137,6 +138,8 @@
 | `npm run smoke:installer`（macOS） | ✅ 构建 `once-0.0.0-x64.dmg`，`hdiutil` 挂载后直接运行 `once.app`，完整 M3-05 端到端通过并卸载 |
 | `npm run report:signature`（unsigned） | ✅ 明确输出 `signature: unsigned`、verify fail、未 staple、Gatekeeper rejected；退出 0 仅报告 |
 | `check-signing-env.mjs mac`（无 secrets） | ✅ 列出 CSC_LINK / CSC_KEY_PASSWORD / APPLE_* 缺失，退出 1 |
+| `release-notes.mjs` / `checksums.mjs` | ✅ 临时产物目录：unsigned 说明、上一 tag 变更、产物清单、SHA256SUMS 正常生成 |
+| `ONCE_DESKTOP_VERSION=v0.3.0` staging | ✅ staged package.json 版本为 0.3.0，产物按 0.3.0 命名 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -431,6 +434,19 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 状态页 smoke 接口新增 `sessionIds`、`toolStatuses`、`messageCount`，便于断言拒绝与多会话。
 - 本机验证：开发态、DMG 安装态均通过完整流程（12 + 4 条消息、两次会话切换、SIGKILL 重启）。
 
+### M3-06 发布流水线（2026-11-29）
+
+- `scripts/stage.mjs` 支持 `ONCE_DESKTOP_VERSION`：去掉 `v` 前缀、校验 semver、写入 staged package.json；electron-builder 据此命名产物并设置应用版本。
+- `.github/workflows/release.yml`（`v*` tag）：
+  - macOS / Windows 各自 `npm ci` → `verify` → `check-signing-env --optional` → 打包 → 安装冒烟 →（有 CSC_LINK 时）`report:signature -- --require-signed` → 上传 dmg/setup 与签名摘要。
+  - `release` job（ubuntu）下载两端 artifacts，生成 release notes 与 SHA256SUMS，`gh release create --draft`。
+  - 签名 secrets 缺失时生成 unsigned 产物，并在 notes 中明确标注；配置后自动启用签名校验。
+- `scripts/release-notes.mjs`：版本、安装说明、签名状态与原始报告、相对上一 tag 的变更、产物清单、校验命令、commit。
+- `scripts/checksums.mjs`：只纳入 dmg/exe，排序稳定，输出 `SHA256SUMS.txt`。
+- 静态门禁新增发布检查：release workflow 必须包含 tag 触发、版本注入、安装冒烟、checksum、draft release；release-sign workflow 与两个脚本必须存在。
+- 本机验证：`release-notes`/`checksums` 在临时产物目录运行正常；`ONCE_DESKTOP_VERSION=v0.3.0` staging 版本为 0.3.0；workflow YAML 解析通过。
+- **待验证**：首次真实 tag 运行（计划在 M3 阶段收尾推送 `v0.3.0`）。
+
 ### 测试覆盖
 
 共 254 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
@@ -481,8 +497,9 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-06 发布流水线**：tag 触发、产物上传、checksum、release notes、draft release。
-2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
+1. **M3-07 用户文档**：安装、配置、插件安装/启停、常见故障。
+2. **M3 阶段收尾**：推送 `v0.3.0` tag 触发 release 流水线，检查 draft release 产物与签名状态。
+3. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
 
 ---
 
@@ -531,6 +548,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-04 签名/公证流水线 | 新增 `knowledge/signing.md`；`README.md`、`modules/desktop.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-05 桌面端到端 | `knowledge/modules/desktop.md`、`testing.md`、`operations.md`、`progress.md` |
 | 2026-11-29 | M3-05 双平台 CI 通过 | `progress.md`（契约无变化） |
+| 2026-11-29 | M3-06 发布流水线 | 新增 `knowledge/release.md`；`README.md`、`modules/desktop.md`、`testing.md`、`operations.md`、`architecture.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -580,3 +598,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M3-04 签名/公证流水线与验证脚本（unsigned 报告明确）；真实证书 secrets 待配置。
 - **2026-11-29**：完成 M3-05 桌面端到端（两会话、允许/拒绝、切换、SIGKILL 重启恢复），开发态与 DMG 安装路径均通过。
 - **2026-11-29**：M3-05 双平台 CI 通过（[run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802)：macOS 1m18s、Windows 3m29s，含安装包端到端）。
+- **2026-11-29**：完成 M3-06 发布流水线（tag 版本注入、安装冒烟、checksum、release notes、draft release）；本机脚本验证通过，待首次 tag 运行。

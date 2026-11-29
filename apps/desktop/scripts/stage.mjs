@@ -22,13 +22,18 @@ for (const dir of ['dist', 'runtime', 'renderer']) {
 }
 
 const desktopPackage = JSON.parse(await readFile(join(desktopDir, 'package.json'), 'utf8'));
+const rawVersion = process.env.ONCE_DESKTOP_VERSION ?? desktopPackage.version;
+const version = rawVersion.replace(/^v/, '');
+if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
+  throw new Error(`ONCE_DESKTOP_VERSION 不是合法 semver：${rawVersion}`);
+}
 await writeFile(
   join(appDir, 'package.json'),
   `${JSON.stringify(
     {
       name: 'once',
       productName: 'once',
-      version: desktopPackage.version,
+      version,
       description: desktopPackage.description,
       main: 'dist/main.js',
       type: 'module',
@@ -74,7 +79,7 @@ await writeFile(
   join(stageDir, 'MANIFEST'),
   `packages: ${packages}\nws: ${join(modulesDir, 'ws')}\n`,
 );
-console.log(`stage: ${appDir}（${packages} 个 workspace 包 + ws）`);
+console.log(`stage: ${appDir}（${packages} 个 workspace 包 + ws，版本 ${version}）`);
 
 async function isFile(path) {
   try {
