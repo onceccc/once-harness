@@ -56,3 +56,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 契约变更先改 `docs/architecture.md`，再改代码。
 - 每次 harness 变动同步更新 `docs/knowledge/` 与 `docs/progress.md`；`npm run check` 会校验模块覆盖。
 - 平台改动必须在 macOS 与 Windows 各验证一次。
+
+## 许可
+
+[MIT](LICENSE) © oncechen

@@ -2,6 +2,7 @@
   "name": "once-harness",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "once-harness: 内核极小的可插拔编码 Agent",
   "engines": {
