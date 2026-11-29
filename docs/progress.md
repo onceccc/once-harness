@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-06 发布流水线已实现，本机脚本与版本注入验证通过，待首次 tag 运行 |
-| 下一阶段 | M3-07 用户文档 |
+| 当前阶段 | M3-07 用户文档已实现，本机验证通过，待双平台 CI |
+| 下一阶段 | M3 阶段收尾（tag `v0.3.0`） |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -118,6 +118,7 @@
 | M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
 | M3-05 | 桌面端到端 | ✅ | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；[CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 双平台安装包端到端通过 |
 | M3-06 | 发布流水线 | 🟡 | `release.yml`：`v*` tag → 双平台 verify/打包/安装冒烟 → checksum/release notes → draft release；`ONCE_DESKTOP_VERSION` 版本注入；签名可选且缺失时明确 unsigned；本机脚本与版本注入验证通过，**待首次 tag 运行** |
+| M3-07 | 用户文档 | 🟡 | 新增 `docs/user-guide.md`：安装/校验、首次使用、真实模型配置（Anthropic/OpenAI/DeepSeek）、工作目录、插件安装/启停、数据与隐私、排障、已知限制；同时修复用户级 `cwd` 被忽略的问题并新增测试；待 CI |
 
 ---
 
@@ -131,7 +132,7 @@
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
 | `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop-client 1578/1700、desktop-main 1121/1300、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 16 个包 |
-| `npm test` | ✅ 254 / 254 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28） |
+| `npm test` | ✅ 255 / 255 通过（kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：两会话（12 + 4 条消息）、echo 工具、审批允许、审批拒绝后继续（工具卡 error）、列表切换、SIGKILL 后重启恢复当前会话并切换到另一会话、退出清理 endpoint |
 | `npm run smoke:packaged` | ✅ 打包后的 `once.app`：asar 存在、utilityProcess 从 `app.asar.unpacked` 启动、完整 UI 冒烟通过、退出清理 endpoint |
@@ -140,6 +141,8 @@
 | `check-signing-env.mjs mac`（无 secrets） | ✅ 列出 CSC_LINK / CSC_KEY_PASSWORD / APPLE_* 缺失，退出 1 |
 | `release-notes.mjs` / `checksums.mjs` | ✅ 临时产物目录：unsigned 说明、上一 tag 变更、产物清单、SHA256SUMS 正常生成 |
 | `ONCE_DESKTOP_VERSION=v0.3.0` staging | ✅ staged package.json 版本为 0.3.0，产物按 0.3.0 命名 |
+| 用户级 `cwd` 配置 | ✅ `config.test.ts`：用户 cwd 作为默认工作目录；显式 overrides 优先；项目 cwd 忽略并告警 |
+| 用户文档 | ✅ `docs/user-guide.md`：安装、模型配置、插件、数据、排障与限制；README/operations 已链接 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -447,9 +450,22 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 本机验证：`release-notes`/`checksums` 在临时产物目录运行正常；`ONCE_DESKTOP_VERSION=v0.3.0` staging 版本为 0.3.0；workflow YAML 解析通过。
 - **待验证**：首次真实 tag 运行（计划在 M3 阶段收尾推送 `v0.3.0`）。
 
+### M3-07 用户文档与工作目录修复（2026-11-29）
+
+- 新增 `docs/user-guide.md`：
+  - 安装与校验（dmg/NSIS、Gatekeeper/SmartScreen、SHA256）、卸载；
+  - 首次使用、默认 mock 模型、审批语义；
+  - 真实模型配置：Anthropic、OpenAI、DeepSeek/兼容网关，`${env:VAR}` 与 GUI 启动不继承 shell 环境变量的注意事项；
+  - 工作目录、`limits`、`pluginsConfig`；
+  - 默认插件清单、通过用户配置选择插件、CLI 安装/启停/重载与 npm 依赖；
+  - 数据目录、隐私、清理；常见故障与日志；已知限制。
+- README 文档表与 `operations.md` 增加用户指南入口。
+- 修复用户级 `cwd` 被忽略的问题：`loadHostConfig` 现按 `overrides.cwd > 用户 cwd > options.cwd > process.cwd` 解析；项目级 `cwd` 仍忽略并告警。这样桌面用户可以在 `~/.once/config.json` 指定工作目录（当前 UI 无选择器）。
+- 新增 `config.test.ts` 覆盖用户 cwd、显式覆盖优先与项目 cwd 忽略；host 测试 61 个，总计 255。
+
 ### 测试覆盖
 
-共 254 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
+共 255 个：kernel 56、host 61、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
 
 ---
 
@@ -497,9 +513,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-07 用户文档**：安装、配置、插件安装/启停、常见故障。
-2. **M3 阶段收尾**：推送 `v0.3.0` tag 触发 release 流水线，检查 draft release 产物与签名状态。
-3. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
+1. **M3 阶段收尾**：合并 M3-07 后推送 `v0.3.0` tag，触发 release 流水线，检查 draft release、checksum 与签名状态，更新 M3 退出清单并打阶段 tag。
+2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
 
 ---
 
@@ -549,6 +564,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-05 桌面端到端 | `knowledge/modules/desktop.md`、`testing.md`、`operations.md`、`progress.md` |
 | 2026-11-29 | M3-05 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3-06 发布流水线 | 新增 `knowledge/release.md`；`README.md`、`modules/desktop.md`、`testing.md`、`operations.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M3-07 用户文档与用户级 cwd | 新增 `docs/user-guide.md`；`README.md`、`modules/host.md`、`architecture.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -599,3 +615,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M3-05 桌面端到端（两会话、允许/拒绝、切换、SIGKILL 重启恢复），开发态与 DMG 安装路径均通过。
 - **2026-11-29**：M3-05 双平台 CI 通过（[run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802)：macOS 1m18s、Windows 3m29s，含安装包端到端）。
 - **2026-11-29**：完成 M3-06 发布流水线（tag 版本注入、安装冒烟、checksum、release notes、draft release）；本机脚本验证通过，待首次 tag 运行。
+- **2026-11-29**：完成 M3-07 用户文档（安装/模型/插件/排障），并修复用户级 `cwd` 配置被忽略；新增 1 个 host 测试。

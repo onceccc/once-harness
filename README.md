@@ -2,7 +2,7 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启。M3-02 已实现并通过双平台 CI：桌面对话客户端支持会话列表、流式消息、工具卡、审批 diff、插件状态与断线快照恢复，渲染层沙箱且只走本机 WebSocket。M3-03 已通过双平台 CI：工作区依赖物化 staging、asar/unpack、dmg 与 NSIS，CI 会安装并启动产物跑完整冒烟。M3-04 签名/公证流水线与验证脚本已实现；真实签名等待证书 secrets，当前 CI 产物明确标记为 unsigned。M3-05 桌面端到端已通过双平台 CI：开发态与安装包共用同一流程，覆盖多会话、审批允许/拒绝、宿主崩溃重启与会话恢复。M3-06 发布流水线已实现：`v*` tag 触发双平台打包、安装冒烟、checksum 与 draft release，版本来自 tag，签名状态明确标注。
+**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启。M3-02 已实现并通过双平台 CI：桌面对话客户端支持会话列表、流式消息、工具卡、审批 diff、插件状态与断线快照恢复，渲染层沙箱且只走本机 WebSocket。M3-03 已通过双平台 CI：工作区依赖物化 staging、asar/unpack、dmg 与 NSIS，CI 会安装并启动产物跑完整冒烟。M3-04 签名/公证流水线与验证脚本已实现；真实签名等待证书 secrets，当前 CI 产物明确标记为 unsigned。M3-05 桌面端到端已通过双平台 CI：开发态与安装包共用同一流程，覆盖多会话、审批允许/拒绝、宿主崩溃重启与会话恢复。M3-06 发布流水线已实现：`v*` tag 触发双平台打包、安装冒烟、checksum 与 draft release，版本来自 tag，签名状态明确标注。M3-07 用户文档已补齐：安装、真实模型配置、插件管理、数据与排障。
 
 ## 快速开始
 
@@ -27,6 +27,7 @@ DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
 | [docs/architecture.md](docs/architecture.md) | 架构基线、契约、不变量、决策（契约唯一来源） |
 | [docs/roadmap.md](docs/roadmap.md) | M0–M4 任务拆分与阶段门 |
 | [docs/progress.md](docs/progress.md) | 当前进度、验证证据、偏差与下一步 |
+| [docs/user-guide.md](docs/user-guide.md) | 用户指南：安装、配置真实模型、插件、数据与排障 |
 | [docs/knowledge/](docs/knowledge/README.md) | 知识库：维护、扩展、插件开发 |
 
 ## 仓库结构

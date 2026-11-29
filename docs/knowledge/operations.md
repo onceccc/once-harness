@@ -231,4 +231,6 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - WS 传输、会话订阅、远程提交与审批路由已可用。
 - 桌面客户端已可用（M3-01/02）：窗口 + 宿主监管 + 会话/流式消息/工具卡/审批/插件状态；安装包尚未实现。
 
+面向最终用户的安装、模型配置、插件管理与排障见 [user-guide.md](../user-guide.md)。
+
 规划见 [roadmap.md](../roadmap.md)；当前状态见 [progress.md](../progress.md)。

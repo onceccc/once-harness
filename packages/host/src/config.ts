@@ -159,7 +159,8 @@ export async function loadHostConfig(options: LoadHostConfigOptions = {}): Promi
     throw new ConfigError('缺少模型配置（model）：请在配置或命令行中指定');
   }
 
-  const resolvedCwd = resolve(overrides?.cwd ?? options.cwd ?? process.cwd());
+  // 用户级 cwd 是默认工作目录（桌面无选择器时依赖它）；显式 overrides 仍优先。
+  const resolvedCwd = resolve(overrides?.cwd ?? user?.cwd ?? options.cwd ?? process.cwd());
   const resolvedDataDir = resolve(dataDir ?? join(homeDir, '.once'));
 
   return {
