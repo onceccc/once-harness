@@ -257,6 +257,27 @@ once keychain delete ANTHROPIC_API_KEY
 
 项目级配置只能在这个集合里**禁用**插件，不能引入新插件。
 
+### 审计导出（可选）
+
+需要记录「哪个会话调用了哪些工具、是否被拒绝、turn 如何结束」时，可启用本地审计插件（默认关闭，不发网络）：
+
+```json
+{
+  "plugins": ["@once/plugin-audit-export"],
+  "pluginsConfig": {
+    "@once/plugin-audit-export": {
+      "enabled": true,
+      "mode": "redacted"
+    }
+  }
+}
+```
+
+- 文件位置：`~/.once/plugins/@once/plugin-audit-export/audit/events-YYYY-MM-DD.jsonl`（UTC 分日）。
+- `mode: "redacted"`：完整事件，字段名与常见凭据形态（Bearer、`sk-`、私钥块等）替换为 `[redacted]`。
+- `mode: "metadata"`：只记录事件类型、工具名、决策与计数，不写消息和工具输出。
+- 审计文件是敏感数据（权限 0600），长期开启需要自行清理；插件不做轮转、加密或上传。
+
 ### 安装/启停插件（需要 Node 与 npm）
 
 桌面安装包不捆绑 CLI 与 npm。安装第三方插件或运行时启停，需要从源码仓库使用 CLI（Node ≥ 24），并让它连接正在运行的桌面宿主（二者默认共用 `~/.once`）：

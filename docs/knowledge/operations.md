@@ -57,6 +57,23 @@ once keychain delete ANTHROPIC_API_KEY
 - 只接受可打印 ASCII，长度 ≤ 8192；密钥不进 argv、shell 历史或日志。
 - 拿到真实 key 后可用 `npm run smoke:real` 验收（见 §9）。
 
+### 2.2 审计导出（M4-05）
+
+```json
+{
+  "plugins": ["@once/plugin-audit-export"],
+  "pluginsConfig": {
+    "@once/plugin-audit-export": { "enabled": true, "mode": "metadata" }
+  }
+}
+```
+
+- 默认关闭；`enabled: true` 才会写文件，且只写本地，不发网络。
+- 输出：`<dataDir>/plugins/@once/plugin-audit-export/audit/events-YYYY-MM-DD.jsonl`（UTC 分日，0600）。
+- `mode: redacted` 写完整事件（字段名与常见凭据形态已脱敏）；`mode: metadata` 只写类型/计数/决策，适合统计。
+- 默认不包含 `text.delta` 等 transient 事件；需要流式增量时设 `includeTransient: true`。
+- 审计文件是敏感数据，长期使用需自行清理或归档；不做轮转与加密。
+
 ---
 
 ## 3. 守护进程与 attach
