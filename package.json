@@ -13,6 +13,10 @@
     "plugins/*",
     "apps/*"
   ],
+  "overrides": {
+    "minimatch@9": "^11.0.1",
+    "minimatch@10": "^11.0.1"
+  },
   "scripts": {
     "build": "npm run build -w @once/kernel && npm run build -w @once/platform && npm run build -w @once/plugin-sdk && npm run build -w @once/ui-sdk && npm run build -w @once/plugin-ui-default && npm run build -w @once/plugin-store-jsonl && npm run build -w @once/plugin-tools-fs && npm run build -w @once/plugin-tools-shell && npm run build -w @once/plugin-policy-default && npm run build -w @once/plugin-prompt-default && npm run build -w @once/plugin-provider-anthropic && npm run build -w @once/plugin-provider-openai && npm run build -w @once/plugin-context-budget && npm run build -w @once/plugin-mcp-bridge && npm run build -w @once/plugin-audit-export && npm run build -w @once/plugin-sidecar && npm run build -w @once/host && npm run build -w @once/protocol && npm run build -w @once/desktop && npm run build -w @once/cli",
     "typecheck": "tsc -p tsconfig.json",
