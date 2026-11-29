@@ -179,6 +179,30 @@ async function runSmoke(): Promise<void> {
       throw new Error(`preload 暴露了意外的 API：${isolation.bridge.join(',')}`);
     }
 
+    // 插件 tab → 选中插件 → 主区域渲染 README → 返回对话。
+    logger.info('smoke: 打开插件说明');
+    await evaluate(window, `document.getElementById('tab-plugins').click(); true`);
+    await evaluate(window, `document.querySelector('#plugin-list [data-plugin-id]').click(); true`);
+    await waitForRenderer(
+      window,
+      (status) => status.pluginDocOpen && status.pluginDocLoaded && status.pluginDocId !== '',
+      10_000,
+    );
+    const docs = await evaluate<{ tab: string; text: string }>(
+      window,
+      `({
+        tab: document.getElementById('tab-plugins').getAttribute('aria-selected'),
+        text: document.getElementById('docs-body').textContent,
+      })`,
+    );
+    if (docs.tab !== 'true' || !docs.text.includes('用途')) {
+      throw new Error(`插件说明未正确渲染：tab=${docs.tab} text=${docs.text.slice(0, 120)}`);
+    }
+    await evaluate(
+      window,
+      `document.getElementById('docs-back').click(); document.getElementById('tab-sessions').click(); true`,
+    );
+
     // 新建会话并跑一轮工具调用（mock Provider → echo）。
     logger.info('smoke: 新建会话');
     await evaluate(window, `document.getElementById('new-session').click(); true`);
@@ -383,6 +407,10 @@ interface RendererStatus {
   running: boolean;
   assistantText: string;
   diffText: string;
+  sidebarTab: string;
+  pluginDocOpen: boolean;
+  pluginDocId: string;
+  pluginDocLoaded: boolean;
   lastError: string;
 }
 

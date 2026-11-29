@@ -33,13 +33,11 @@ import {
   statusLabel,
   toolStatusLabel,
 } from './format.js';
+import { renderMarkdown } from './markdown.js';
 import {
   bindSplitter,
-  clampSessions,
   clampSidebar,
-  PLUGINS_MIN,
   readSize,
-  SESSIONS_MIN,
   SIDEBAR_DEFAULT,
   SIDEBAR_MIN,
   MAIN_MIN,
@@ -99,8 +97,14 @@ interface ClientStatus {
   running: boolean;
   assistantText: string;
   diffText: string;
+  sidebarTab: SidebarTab;
+  pluginDocOpen: boolean;
+  pluginDocId: string;
+  pluginDocLoaded: boolean;
   lastError: string;
 }
+
+type SidebarTab = 'sessions' | 'plugins';
 
 declare global {
   interface Window {
@@ -111,10 +115,17 @@ declare global {
 
 const els = {
   dataDir: byId('data-dir'),
+  tabSessions: byId<HTMLButtonElement>('tab-sessions'),
+  tabPlugins: byId<HTMLButtonElement>('tab-plugins'),
   sessionsPanel: byId('sessions-panel'),
   pluginsPanel: byId('plugins-panel'),
   sidebarResizer: byId('sidebar-resizer'),
-  sessionsResizer: byId('sessions-resizer'),
+  main: byId('main'),
+  docsView: byId('docs-view'),
+  docsBack: byId<HTMLButtonElement>('docs-back'),
+  docsTitle: byId('docs-title'),
+  docsMeta: byId('docs-meta'),
+  docsBody: byId('docs-body'),
   newSession: byId<HTMLButtonElement>('new-session'),
   sessionCount: byId('session-count'),
   sessionList: byId<HTMLUListElement>('session-list'),
@@ -170,6 +181,12 @@ let renderedApprovalId: string | undefined;
 const approvals = new Map<string, { promise: Promise<ApprovalResponse>; resolve: (value: ApprovalResponse) => void }>();
 let renderQueued = false;
 let stickToBottom = true;
+let sidebarTab: SidebarTab = 'sessions';
+let selectedPluginId: string | undefined;
+let docs: Readonly<Record<string, string>> | undefined;
+let docsPromise: Promise<Record<string, string>> | undefined;
+let docsLoaded = false;
+let docsGeneration = 0;
 
 wire();
 publishStatus([]);
@@ -198,6 +215,9 @@ async function start(): Promise<void> {
 
 function wire(): void {
   wireLayout();
+  els.tabSessions.addEventListener('click', () => setSidebarTab('sessions'));
+  els.tabPlugins.addEventListener('click', () => setSidebarTab('plugins'));
+  els.docsBack.addEventListener('click', closeDocs);
   els.newSession.addEventListener('click', () => void createSession());
   els.composer.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -218,20 +238,26 @@ function wire(): void {
     const id = target?.dataset['sessionId'];
     if (id) void selectSession(id);
   });
+  els.pluginList.addEventListener('click', (event) => {
+    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-plugin-id]');
+    const id = target?.dataset['pluginId'];
+    if (id) openPluginDoc(id);
+  });
   els.approveOnce.addEventListener('click', () => decide(true, 'once'));
   els.approveSession.addEventListener('click', () => decide(true, 'session'));
   els.deny.addEventListener('click', () => decide(false, undefined, '用户拒绝'));
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && approval) decide(false, undefined, '用户关闭审批');
+    if (event.key !== 'Escape') return;
+    if (approval) decide(false, undefined, '用户关闭审批');
+    else if (selectedPluginId) closeDocs();
   });
 }
 
 // ---- 分栏尺寸 ----
 
-/** 侧栏 / 对话区 / 插件栏：拖动分割线调整，双击恢复默认，尺寸记在 localStorage。 */
+/** 侧栏宽度：拖动分割线调整，双击恢复默认，尺寸记在 localStorage。 */
 function wireLayout(): void {
   const sidebarKey = 'once.layout.sidebar-width';
-  const sessionsKey = 'once.layout.sessions-height';
   let sidebarWidth = SIDEBAR_DEFAULT;
   const applySidebar = (width: number): void => {
     sidebarWidth = clampSidebar(width, window.innerWidth);
@@ -243,54 +269,87 @@ function wireLayout(): void {
       Math.max(SIDEBAR_MIN, window.innerWidth - MAIN_MIN - SPLITTER_SIZE),
     );
   };
-  const available = (): number =>
-    els.sessionsPanel.offsetHeight + els.pluginsPanel.offsetHeight + SPLITTER_SIZE;
-  const applySessions = (height: number): void => {
-    const value = clampSessions(height, available());
-    els.sessionsPanel.style.flexBasis = `${value}px`;
-    setSeparatorValue(
-      els.sessionsResizer,
-      value,
-      SESSIONS_MIN,
-      Math.max(SESSIONS_MIN, available() - PLUGINS_MIN),
-    );
-  };
 
   applySidebar(readSize(sidebarKey) ?? SIDEBAR_DEFAULT);
-  const sessions = readSize(sessionsKey);
-  if (sessions !== undefined) applySessions(sessions);
-
   bindSplitter(els.sidebarResizer, {
     axis: 'x',
     current: () => sidebarWidth,
     apply: applySidebar,
     onChange: () => writeSize(sidebarKey, sidebarWidth),
   });
-  bindSplitter(els.sessionsResizer, {
-    axis: 'y',
-    current: () => els.sessionsPanel.offsetHeight,
-    apply: applySessions,
-    onChange: () => writeSize(sessionsKey, els.sessionsPanel.offsetHeight),
-  });
-
   els.sidebarResizer.addEventListener('dblclick', () => {
     writeSize(sidebarKey, undefined);
     applySidebar(SIDEBAR_DEFAULT);
   });
-  els.sessionsResizer.addEventListener('dblclick', () => {
-    writeSize(sessionsKey, undefined);
-    els.sessionsPanel.style.flexBasis = '';
-    setSeparatorValue(
-      els.sessionsResizer,
-      els.sessionsPanel.offsetHeight,
-      SESSIONS_MIN,
-      Math.max(SESSIONS_MIN, available() - PLUGINS_MIN),
-    );
-  });
-  window.addEventListener('resize', () => {
-    applySidebar(sidebarWidth);
-    if (els.sessionsPanel.style.flexBasis !== '') applySessions(els.sessionsPanel.offsetHeight);
-  });
+  window.addEventListener('resize', () => applySidebar(sidebarWidth));
+}
+
+// ---- 侧栏 tab 与插件说明 ----
+
+function setSidebarTab(tab: SidebarTab): void {
+  sidebarTab = tab;
+  if (tab === 'sessions' && selectedPluginId) closeDocs();
+  scheduleRender();
+}
+
+function openPluginDoc(id: string): void {
+  selectedPluginId = id;
+  docsLoaded = false;
+  els.main.classList.add('docs-open');
+  els.docsView.hidden = false;
+  els.docsBody.textContent = '正在读取说明…';
+  scheduleRender();
+  void loadPluginDoc(id);
+}
+
+function closeDocs(): void {
+  selectedPluginId = undefined;
+  docsLoaded = false;
+  els.main.classList.remove('docs-open');
+  els.docsView.hidden = true;
+  scheduleRender();
+}
+
+async function loadPluginDoc(id: string): Promise<void> {
+  const generation = ++docsGeneration;
+  try {
+    const all = await loadPluginDocs();
+    if (generation !== docsGeneration || selectedPluginId !== id) return;
+    const markdown = all[id];
+    els.docsBody.textContent = '';
+    if (typeof markdown === 'string' && markdown.trim() !== '') {
+      renderMarkdown(els.docsBody, markdown);
+      docsLoaded = true;
+    } else {
+      const note = document.createElement('p');
+      note.className = 'docs-note';
+      note.textContent = '这个插件没有内置 README。';
+      els.docsBody.append(note);
+      docsLoaded = true;
+    }
+  } catch (err) {
+    if (generation !== docsGeneration || selectedPluginId !== id) return;
+    els.docsBody.textContent = `读取插件说明失败：${messageOf(err)}`;
+  }
+  scheduleRender();
+}
+
+function loadPluginDocs(): Promise<Record<string, string>> {
+  if (docs) return Promise.resolve({ ...docs });
+  docsPromise ??= fetch('/plugin-docs.json')
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json() as Promise<Record<string, string>>;
+    })
+    .then((loaded) => {
+      docs = loaded;
+      return loaded;
+    })
+    .catch((err: unknown) => {
+      docsPromise = undefined;
+      throw err;
+    });
+  return docsPromise;
 }
 
 function setSeparatorValue(element: HTMLElement, value: number, min: number, max: number): void {
@@ -415,6 +474,7 @@ async function createSession(): Promise<void> {
     const result = await active.request<{ sessionId: string }>('session.create', {});
     await attachSession(result.sessionId);
     await refreshSessions();
+    setSidebarTab('sessions');
     els.input.focus();
   } catch (err) {
     bannerText = `创建会话失败：${messageOf(err)}`;
@@ -643,6 +703,7 @@ function renderAll(): void {
   const timeline = session ? buildTimeline(session) : [];
   renderSidebar();
   renderChat(timeline);
+  renderDocs();
   renderApproval();
   renderBanner();
   publishStatus(timeline);
@@ -650,7 +711,15 @@ function renderAll(): void {
 }
 
 function renderSidebar(): void {
+  els.tabSessions.classList.toggle('active', sidebarTab === 'sessions');
+  els.tabSessions.setAttribute('aria-selected', String(sidebarTab === 'sessions'));
+  els.tabPlugins.classList.toggle('active', sidebarTab === 'plugins');
+  els.tabPlugins.setAttribute('aria-selected', String(sidebarTab === 'plugins'));
+  els.sessionsPanel.hidden = sidebarTab !== 'sessions';
+  els.pluginsPanel.hidden = sidebarTab !== 'plugins';
+
   els.sessionCount.textContent = String(sessions.length);
+  els.sessionCount.hidden = sessions.length === 0;
   els.sessionEmpty.hidden = sessions.length > 0;
   clear(els.sessionList);
   for (const summary of sessions) {
@@ -672,6 +741,7 @@ function renderSidebar(): void {
   }
 
   els.pluginCount.textContent = String(plugins.length);
+  els.pluginCount.hidden = plugins.length === 0;
   clear(els.pluginList);
   const ordered = [...plugins].sort((a, b) => {
     const activeA = a.state === 'active' ? 0 : 1;
@@ -680,8 +750,12 @@ function renderSidebar(): void {
   });
   for (const plugin of ordered) {
     const item = document.createElement('li');
-    item.className = 'plugin';
-    item.title = plugin.lastError ?? plugin.source ?? plugin.id;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'plugin';
+    button.dataset['pluginId'] = plugin.id;
+    button.title = plugin.lastError ?? plugin.source ?? plugin.id;
+    if (plugin.id === selectedPluginId) button.classList.add('selected');
     const dot = document.createElement('span');
     dot.className = `plugin-dot state-${plugin.state}`;
     const body = document.createElement('span');
@@ -690,7 +764,7 @@ function renderSidebar(): void {
     head.className = 'plugin-head';
     const name = document.createElement('span');
     name.className = 'plugin-name';
-    name.textContent = plugin.id.replace(/^@once\/(plugin-)?/, '');
+    name.textContent = pluginName(plugin.id);
     head.append(name);
     if (plugin.builtin) {
       const tag = document.createElement('span');
@@ -706,13 +780,32 @@ function renderSidebar(): void {
       desc.textContent = description;
       body.append(desc);
     }
-    item.append(dot, body);
+    button.append(dot, body);
+    item.append(button);
     els.pluginList.append(item);
   }
 
   els.hostState.textContent = host.state;
   els.hostPid.textContent = host.endpoint ? `pid ${host.endpoint.pid}` : '';
   els.hostDot.className = `dot host-${host.state}${connected ? ' live' : ''}`;
+}
+
+function renderDocs(): void {
+  const open = selectedPluginId !== undefined;
+  els.main.classList.toggle('docs-open', open);
+  els.docsView.hidden = !open;
+  if (!selectedPluginId) return;
+  const plugin = plugins.find((item) => item.id === selectedPluginId);
+  els.docsTitle.textContent = pluginName(selectedPluginId);
+  const meta = [selectedPluginId];
+  if (plugin) meta.push(plugin.state);
+  if (plugin?.builtin) meta.push('内置');
+  if (plugin?.lastError) meta.push(plugin.lastError);
+  els.docsMeta.textContent = meta.join(' · ');
+}
+
+function pluginName(id: string): string {
+  return id.replace(/^@once\/(plugin-)?/, '');
 }
 
 function renderChat(timeline: readonly TimelineEntry[]): void {
@@ -881,6 +974,10 @@ function publishStatus(timeline: readonly TimelineEntry[]): void {
     running: session?.status === 'running',
     assistantText: assistantTextOf(timeline),
     diffText: approval?.view.preview?.diff ?? '',
+    sidebarTab,
+    pluginDocOpen: selectedPluginId !== undefined,
+    pluginDocId: selectedPluginId ?? '',
+    pluginDocLoaded: docsLoaded,
     lastError: bannerText || host.lastError || '',
   };
 }

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:* ws://localhost:*; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'"
     />
     <title>once</title>
     <link rel="stylesheet" href="/style.css" />
@@ -12,42 +12,81 @@
   <body>
     <div id="app">
       <aside id="sidebar">
-        <header class="brand">
-          <div class="brand-text">
-            <h1>once</h1>
-            <p id="data-dir" class="path mono"></p>
-          </div>
-          <button id="new-session" class="button primary" type="button">新建会话</button>
-        </header>
+        <nav
+          class="activity-bar"
+          role="tablist"
+          aria-label="侧栏视图"
+          aria-orientation="vertical"
+        >
+          <button
+            id="tab-sessions"
+            class="activity-item active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="sessions-panel"
+            aria-label="会话"
+            title="会话"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4.5 5.5h15v10.5H9.5l-5 3.5z" />
+            </svg>
+            <span id="session-count" class="activity-badge" hidden>0</span>
+          </button>
+          <button
+            id="tab-plugins"
+            class="activity-item"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="plugins-panel"
+            aria-label="插件"
+            title="插件"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10 4a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3v1a2 2 0 0 1-4 0v-1H7a1 1 0 0 1-1-1v-3H5a2 2 0 0 1 0-4h1V6a1 1 0 0 1 1-1h3z"
+              />
+            </svg>
+            <span id="plugin-count" class="activity-badge" hidden>0</span>
+          </button>
+        </nav>
 
-        <section id="sessions-panel" class="panel sessions-panel">
-          <h2>会话 <span id="session-count" class="count">0</span></h2>
-          <ul id="session-list" class="session-list"></ul>
-          <p id="session-empty" class="empty">还没有会话</p>
-        </section>
+        <div class="sidebar-content">
+          <header class="brand">
+            <div class="brand-text">
+              <h1>once</h1>
+              <p id="data-dir" class="path mono"></p>
+            </div>
+            <button id="new-session" class="button primary" type="button">新建会话</button>
+          </header>
 
-        <div
-          id="sessions-resizer"
-          class="splitter splitter-y"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="调整会话与插件面板高度"
-          aria-controls="sessions-panel plugins-panel"
-          aria-valuemin="120"
-          tabindex="0"
-          title="拖动调整高度，双击恢复默认"
-        ></div>
+          <section
+            id="sessions-panel"
+            class="panel sessions-panel"
+            role="tabpanel"
+            aria-labelledby="tab-sessions"
+          >
+            <ul id="session-list" class="session-list"></ul>
+            <p id="session-empty" class="empty">还没有会话</p>
+          </section>
 
-        <section id="plugins-panel" class="panel plugins-panel">
-          <h2>插件 <span id="plugin-count" class="count">0</span></h2>
-          <ul id="plugin-list" class="plugin-list"></ul>
-        </section>
+          <section
+            id="plugins-panel"
+            class="panel plugins-panel"
+            role="tabpanel"
+            aria-labelledby="tab-plugins"
+            hidden
+          >
+            <ul id="plugin-list" class="plugin-list"></ul>
+          </section>
 
-        <footer class="host">
-          <span id="host-dot" class="dot host-stopped"></span>
-          <span id="host-state">stopped</span>
-          <span id="host-pid" class="mono muted"></span>
-        </footer>
+          <footer class="host">
+            <span id="host-dot" class="dot host-stopped"></span>
+            <span id="host-state">stopped</span>
+            <span id="host-pid" class="mono muted"></span>
+          </footer>
+        </div>
       </aside>
 
       <div
@@ -90,6 +129,17 @@
           ></textarea>
           <button id="send" class="button primary" type="submit">发送</button>
         </form>
+
+        <section id="docs-view" class="docs-view" hidden aria-label="插件说明">
+          <header class="docs-header">
+            <button id="docs-back" class="button ghost" type="button">← 返回对话</button>
+            <div class="docs-title">
+              <h2 id="docs-title"></h2>
+              <p id="docs-meta" class="meta"></p>
+            </div>
+          </header>
+          <article id="docs-body" class="docs-body"></article>
+        </section>
       </main>
 
       <div id="approval-backdrop" class="backdrop" hidden>

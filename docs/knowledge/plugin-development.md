@@ -430,6 +430,8 @@ if (!report.passed) console.error(report.cases.filter((item) => !item.passed));
 
 第三方插件不受此门禁约束（宿主装载不读取 README），但发布到 npm 时 README 会展示在包页面，建议同样提供。
 
+桌面客户端会在「插件」tab 中展示这些 README：构建时由 `scripts/build-plugin-docs.mjs` 汇总为 `plugin-docs.json`，点击插件后主区域渲染。README 仍不是运行时契约，缺失只会让该插件显示「没有内置 README」。
+
 ---
 
 ## 12. 安全与反模式

@@ -47,8 +47,8 @@ certutil -hashfile once-<version>-setup.exe SHA256   # Windows
 
 打开应用后会看到：
 
-- 左侧：**会话列表**、**插件状态**、宿主连接状态。
-- 右侧：对话区、输入框；写入类工具会弹出**审批**。
+- 左侧：竖向 activity bar（**会话 / 插件**图标）与宿主连接状态；插件列表不再常驻。
+- 右侧：对话区、输入框；写入类工具会弹出**审批**；查看插件说明时切换为 README 视图。
 
 宿主由 main 进程自动启动；状态显示 `ready` 即可使用。默认模型是离线的 `mock/scripted`，用于验证界面与审批流程：
 
@@ -248,15 +248,15 @@ once keychain delete ANTHROPIC_API_KEY
 
 另外宿主内置离线 `mock` Provider 与 `echo` / `demo_write` 演示工具。
 
-### 查看状态
+### 查看状态与说明
 
-左侧插件面板显示每个插件的状态：
+点击左侧 activity bar 的插件图标查看插件列表，每项显示名称、状态与一行功能说明：
 
 - `active`：正常。
 - `failed`：setup 失败或超时，悬停可看 `lastError`。
 - `unloaded` / `skipped`：已停用或平台不匹配。
 
-插件面板目前只读；需要启停或安装时使用 CLI（见下）。
+点击某个插件，主区域会打开它的 README（用途、配置、注册能力、权限与风险），点「← 返回对话」或按 Esc 回到对话。插件列表与说明目前只读；需要启停或安装时使用 CLI（见下）。
 
 ### 选择启用哪些插件
 
@@ -375,7 +375,7 @@ node apps/cli/dist/main.js plugin remove some-plugin
 | 启动告警「钥匙串未提供 NAME，已回退到环境变量」 | `${keychain:NAME}` 条目不存在，env 有同名变量 | `once keychain set NAME` 写入钥匙串，或去掉该告警改用 `${env:NAME}` |
 | `引用了未设置的钥匙串条目` | 钥匙串与环境变量都没有该名字 | 按提示执行 `once keychain set <NAME>`（配置里只写占位符） |
 | `密钥只能包含可打印 ASCII 字符` | 钥匙串值含换行或非 ASCII | 钥匙串只用于 API key / token；其他文本不要放进去 |
-| 工具不出现 | 插件 failed，或工具被上下文插件过滤 | 看插件面板 `lastError`；检查插件配置 |
+| 工具不出现 | 插件 failed，或工具被上下文插件过滤 | 看「插件」tab 的 `lastError`；检查插件配置 |
 | 写入/命令没有弹审批，直接失败 | 没有声明审批能力的客户端，或审批超时 | 使用桌面客户端；检查 `approvalTimeoutMs` |
 | 会话列表为空但磁盘有数据 | store 插件未启用或数据目录不同 | 确认 `@once/plugin-store-jsonl` 与 `dataDir` |
 | 关闭窗口后宿主还在 | 关闭流程会先 stop 宿主；若异常退出可等待或手动结束进程 | 重新启动应用会接管陈旧 endpoint |

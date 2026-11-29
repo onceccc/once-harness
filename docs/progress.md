@@ -567,7 +567,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 ### 桌面分栏拖动（2026-11-29）
 
 - 侧栏与主区之间、会话面板与插件面板之间新增 `role="separator"` 分割线：指针拖动、方向键调整（Shift 三倍步长）、双击恢复默认。
-- 尺寸约束：侧栏 ≥ 220px 且主区 ≥ 420px；会话面板与插件面板各 ≥ 120px；窗口缩放时重新夹取。
+- 尺寸约束：侧栏 ≥ 220px（activity bar 改版后为 240px）且主区 ≥ 420px；窗口缩放时重新夹取。
 - 尺寸写入 localStorage（`once.layout.sidebar-width` / `once.layout.sessions-height`），重载/重启后恢复。
 - 新增 `client/layout.ts` 与 3 个单元测试；渲染层预算 1700 → 1900（当前 1796），`docs/knowledge/testing.md` 已同步。
 - 验证：`npm run check`、`npm test`（295/295）、`npm run smoke:desktop` 通过；隐藏窗口实测拖动 ±40/±30、键盘 +16/+48、双击复位与重载恢复。
@@ -586,9 +586,17 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 门禁只作用于仓库内官方插件；第三方插件在作者手册中建议提供，宿主装载不强制（README 不是运行时契约）。
 - 验证：`npm run check` 输出 `plugins: 11 个插件 README 通过`；`docs/knowledge/plugin-development.md` 增加模板，`testing.md` 同步门禁清单。
 
+### 插件 tab 与 README 展示（2026-11-29）
+
+- 侧栏改为竖向 activity bar（会话 / 插件图标 + 数量角标），插件列表不再常驻；移除会话/插件之间的拖拽分割线，保留侧栏宽度拖动。
+- 点击插件后主区域切换为 README 视图，支持「返回对话」与 Esc；新增 `client/markdown.ts` 轻量渲染（标题、列表、表格、代码块、行内代码/粗体，全部 `textContent`）。
+- 新增 `scripts/build-plugin-docs.mjs`：构建时汇总 11 个插件 README 为 `apps/desktop/plugin-docs/plugin-docs.json`；staging 复制进应用，`app://once` 新增 `/plugin-docs.json` 路由，CSP `connect-src` 增加 `'self'`。
+- 渲染层预算 1900 → 2200（当前 2057）；desktop-main 1234/1300。
+- 验证：`npm test`（295/295）、`npm run smoke:desktop`（插件 tab → README → 返回）、`npm run smoke:packaged`（asar 内 plugin-docs 可读）、`npm run check`；隐藏窗口截图确认两行列表与 README 渲染。
+
 ### 测试覆盖
 
-共 296 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 35。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、分栏尺寸约束、插件描述目录、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
+共 295 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 34。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、侧栏 tab 与 README 渲染、分栏尺寸约束、插件描述目录、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
 
 ---
 

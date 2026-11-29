@@ -12,7 +12,7 @@ M3-01（薄壳/监管）、M3-02（对话客户端）与 M3-03（打包）已实
 
 ```text
 Electron main（dist/main.js）
-├─ app://once 本地协议（只服务 renderer/ 与 dist/client/）
+├─ app://once 本地协议（只服务 renderer/、dist/client/ 与 plugin-docs.json）
 ├─ BrowserWindow（sandbox + contextIsolation，无 Node）
 │    └─ preload.cjs：仅暴露 window.once.bootstrap / onHostState
 ├─ HostSupervisor（纯 Node 逻辑）
@@ -60,9 +60,10 @@ Electron main（dist/main.js）
 | `client/protocol.ts` | 浏览器 WebSocket JSON-RPC 客户端：initialize、请求/响应、通知、服务端请求、超时与关闭 |
 | `client/state.ts` | 会话状态折叠：turn、流式文本/推理、工具事件、消息提交、按 `seq` 去重 |
 | `client/timeline.ts` | 摊平成消息与工具卡；工具结果按 `callId` 回填 |
-| `client/format.ts` | 时间、标题、JSON、diff 分色等纯展示辅助 |
-| `client/layout.ts` | 分栏尺寸约束、localStorage 记忆、指针/键盘拖动绑定 |
-| `client/app.ts` | DOM 装配、会话列表、审批弹窗、重连、状态发布（smoke 用） |
+| `client/format.ts` | 时间、标题、JSON、diff 分色、插件说明目录等纯展示辅助 |
+| `client/layout.ts` | 侧栏宽度约束、localStorage 记忆、指针/键盘拖动绑定 |
+| `client/markdown.ts` | 极简 Markdown → DOM（标题、列表、表格、代码块、行内样式），只写 textContent |
+| `client/app.ts` | DOM 装配、侧栏 tab、会话列表、插件说明、审批弹窗、重连、状态发布（smoke 用） |
 | `client/types.ts` | 渲染层本地协议形状（不引入宿主运行时） |
 
 ## 3. 内部 IPC
@@ -107,7 +108,7 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 
 `app://once` 由 main 在 ready 后注册：
 
-- 只服务 `renderer/`（`/index.html`、`/style.css`）与 `dist/client/`（`/client/*.js`）；其他路径 404，目录穿越 403。
+- 只服务 `renderer/`（`/index.html`、`/style.css`）、`dist/client/`（`/client/*.js`）与构建产物 `/plugin-docs.json`；其他路径 404，目录穿越 403。
 - 使用 `registerSchemesAsPrivileged({ standard, secure, supportFetchAPI, corsEnabled })`，页面有稳定 Origin 且可以使用 ES 模块。
 - 不给 `file://` 打开额外的文件访问开关。
 
@@ -163,12 +164,20 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - `approval.cancelled`、宿主断开、切换会话、turn 结束都会关闭弹窗并清理挂起的响应。
 - 快照中的 `pendingApproval` 与服务端随后发来的同一 `requestId` 去重，共用一个 promise。
 
-### 布局
+### 布局与 activity bar
 
-- 侧栏与主区之间、会话面板与插件面板之间各有一条 `role="separator"` 分割线；主区随侧栏宽度自适应。
-- 约束：侧栏 220px 起，且给主区至少保留 420px；会话面板与插件面板各至少 120px。
-- 拖动结束写入 localStorage（`once.layout.sidebar-width` / `once.layout.sessions-height`）；双击恢复默认，聚焦后方向键可调整（Shift 三倍步长）。
+- 侧栏最左侧是竖向 activity bar（`role="tablist"`，`aria-orientation="vertical"`），图标依次为「会话 / 插件」，角标显示数量；同一时间只渲染一个面板，会话与插件列表都不常驻。
+- 侧栏与主区之间有一条 `role="separator"` 分割线；约束：侧栏 240px 起（含 48px activity bar），且给主区至少保留 420px。
+- 拖动结束写入 localStorage（`once.layout.sidebar-width`）；双击恢复默认，聚焦后方向键可调整（Shift 三倍步长）。
 - 插件列表每行显示名称 + 第二行功能说明（内置插件由渲染层目录提供，第三方插件未收录时只显示名称）。
+
+### 插件说明
+
+- 点击插件列表项后，主区域切换为 README 视图（隐藏对话区），提供「返回对话」；Esc 也可返回。
+- README 由构建脚本 `scripts/build-plugin-docs.mjs` 从各插件 `README.md` 汇总为 `apps/desktop/plugin-docs/plugin-docs.json`，桌面构建时生成，staging 时复制进应用。
+- 渲染层通过同源 `fetch('/plugin-docs.json')` 读取（CSP `connect-src 'self'`），按插件 id 取文档；结果缓存，失败显示错误文本。
+- `client/markdown.ts` 只创建 DOM 节点并用 `textContent` 写入，支持标题/段落/列表/表格/代码块/行内代码与粗体，不解析 HTML。
+- 第三方插件没有 README 时显示「这个插件没有内置 README」。
 
 ### 插件与重连
 
@@ -203,6 +212,7 @@ apps/desktop/.stage/app/
 ├─ dist/                 # @once/desktop 编译产物（main、host-main、client）
 ├─ runtime/              # host-entry.cjs、preload.cjs
 ├─ renderer/             # HTML/CSS
+├─ plugin-docs/          # plugin-docs.json（构建时从各插件 README 汇总）
 └─ node_modules/
    ├─ @once/kernel|host|protocol|platform|plugin-sdk|plugin-*   # package.json + dist
    └─ ws/                # 唯一第三方运行时依赖
@@ -215,7 +225,7 @@ apps/desktop/.stage/app/
 
 - `asar: true`；`asarUnpack` 包含 `dist/**`、`runtime/**`、`node_modules/**`，renderer 留在 asar。
 - 打包后 `app.getAppPath()` 是 `.../app.asar` 文件；main 计算 `hostRoot = app.asar.unpacked`，utilityProcess 的入口与 cwd 都指向它。否则 `cwd` 指向普通文件会让宿主进程直接退出。
-- 渲染层 `app://once` 仍使用 `app.getAppPath()`；Electron 的 asar fs 补丁让 `readFile(app.asar/renderer/...)` 正常读取，客户端 JS 命中 `app.asar.unpacked/dist/client`。
+- 渲染层 `app://once` 仍使用 `app.getAppPath()`；Electron 的 asar fs 补丁让 `readFile(app.asar/renderer/...)` 与 `plugin-docs/plugin-docs.json` 正常读取，客户端 JS 命中 `app.asar.unpacked/dist/client`。
 
 ### 签名与公证（M3-04）
 

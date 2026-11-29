@@ -16,7 +16,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node ../../scripts/build-plugin-docs.mjs && tsc -p tsconfig.json",
     "stage": "node scripts/stage.mjs",
     "pack:dir": "npm run stage && node scripts/pack.mjs dir",
     "pack:mac": "npm run stage && node scripts/pack.mjs mac",

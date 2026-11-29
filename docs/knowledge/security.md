@@ -43,8 +43,8 @@
 | 项目 | 约束 | 证据 |
 | --- | --- | --- |
 | 无 Node | `nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`、无 webview | `apps/desktop/test/security.test.ts`、Electron smoke |
-| 加载协议 | 渲染层使用 `app://once`，只服务 `renderer/` 与 `dist/client/`；目录穿越 403，其余 404 | `apps/desktop/src/app-protocol.ts`、Electron smoke |
-| CSP | `default-src 'none'`；脚本/样式仅 `'self'`；`connect-src` 仅本机 WS；无内联脚本 | `apps/desktop/test/security.test.ts`、`scripts/check-kernel.mjs` |
+| 加载协议 | 渲染层使用 `app://once`，只服务 `renderer/`、`dist/client/` 与构建产物 `/plugin-docs.json`；目录穿越 403，其余 404 | `apps/desktop/src/app-protocol.ts`、Electron smoke |
+| CSP | `default-src 'none'`；脚本/样式仅 `'self'`；`connect-src` 仅同源静态文档与本机 WS；无内联脚本 | `apps/desktop/test/security.test.ts`、`scripts/check-kernel.mjs` |
 | preload 最小面 | 只暴露 `bootstrap()` 与 `onHostState()`；不暴露 `ipcRenderer` | `apps/desktop/test/security.test.ts`、静态门禁 |
 | 导航与新窗口 | 拒绝 `window.open`；只允许 `file:` / `app://once` 导航；权限请求一律拒绝 | `apps/desktop/test/security.test.ts` |
 | 模型输出渲染 | 所有消息、工具参数/结果与 diff 只经 `textContent`；门禁禁止 `innerHTML`/`insertAdjacentHTML`/`eval` | `scripts/check-kernel.mjs`、`apps/desktop/src/client/app.ts` |
