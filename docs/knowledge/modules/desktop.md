@@ -61,6 +61,7 @@ Electron main（dist/main.js）
 | `client/state.ts` | 会话状态折叠：turn、流式文本/推理、工具事件、消息提交、按 `seq` 去重 |
 | `client/timeline.ts` | 摊平成消息与工具卡；工具结果按 `callId` 回填 |
 | `client/format.ts` | 时间、标题、JSON、diff 分色等纯展示辅助 |
+| `client/layout.ts` | 分栏尺寸约束、localStorage 记忆、指针/键盘拖动绑定 |
 | `client/app.ts` | DOM 装配、会话列表、审批弹窗、重连、状态发布（smoke 用） |
 | `client/types.ts` | 渲染层本地协议形状（不引入宿主运行时） |
 
@@ -161,6 +162,12 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - 按钮回包 `{ allowed, scope: 'once' | 'session' }` 或 `{ allowed: false, reason }`；Esc 等同拒绝。
 - `approval.cancelled`、宿主断开、切换会话、turn 结束都会关闭弹窗并清理挂起的响应。
 - 快照中的 `pendingApproval` 与服务端随后发来的同一 `requestId` 去重，共用一个 promise。
+
+### 布局
+
+- 侧栏与主区之间、会话面板与插件面板之间各有一条 `role="separator"` 分割线；主区随侧栏宽度自适应。
+- 约束：侧栏 220px 起，且给主区至少保留 420px；会话面板与插件面板各至少 120px。
+- 拖动结束写入 localStorage（`once.layout.sidebar-width` / `once.layout.sessions-height`）；双击恢复默认，聚焦后方向键可调整（Shift 三倍步长）。
 
 ### 插件与重连
 

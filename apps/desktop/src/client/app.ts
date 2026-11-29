@@ -32,6 +32,19 @@ import {
   statusLabel,
   toolStatusLabel,
 } from './format.js';
+import {
+  bindSplitter,
+  clampSessions,
+  clampSidebar,
+  PLUGINS_MIN,
+  readSize,
+  SESSIONS_MIN,
+  SIDEBAR_DEFAULT,
+  SIDEBAR_MIN,
+  MAIN_MIN,
+  SPLITTER_SIZE,
+  writeSize,
+} from './layout.js';
 import type {
   ApprovalResponse,
   ApprovalView,
@@ -97,6 +110,10 @@ declare global {
 
 const els = {
   dataDir: byId('data-dir'),
+  sessionsPanel: byId('sessions-panel'),
+  pluginsPanel: byId('plugins-panel'),
+  sidebarResizer: byId('sidebar-resizer'),
+  sessionsResizer: byId('sessions-resizer'),
   newSession: byId<HTMLButtonElement>('new-session'),
   sessionCount: byId('session-count'),
   sessionList: byId<HTMLUListElement>('session-list'),
@@ -179,6 +196,7 @@ async function start(): Promise<void> {
 }
 
 function wire(): void {
+  wireLayout();
   els.newSession.addEventListener('click', () => void createSession());
   els.composer.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -205,6 +223,79 @@ function wire(): void {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && approval) decide(false, undefined, '用户关闭审批');
   });
+}
+
+// ---- 分栏尺寸 ----
+
+/** 侧栏 / 对话区 / 插件栏：拖动分割线调整，双击恢复默认，尺寸记在 localStorage。 */
+function wireLayout(): void {
+  const sidebarKey = 'once.layout.sidebar-width';
+  const sessionsKey = 'once.layout.sessions-height';
+  let sidebarWidth = SIDEBAR_DEFAULT;
+  const applySidebar = (width: number): void => {
+    sidebarWidth = clampSidebar(width, window.innerWidth);
+    document.documentElement.style.setProperty('--sidebar-width', `${sidebarWidth}px`);
+    setSeparatorValue(
+      els.sidebarResizer,
+      sidebarWidth,
+      SIDEBAR_MIN,
+      Math.max(SIDEBAR_MIN, window.innerWidth - MAIN_MIN - SPLITTER_SIZE),
+    );
+  };
+  const available = (): number =>
+    els.sessionsPanel.offsetHeight + els.pluginsPanel.offsetHeight + SPLITTER_SIZE;
+  const applySessions = (height: number): void => {
+    const value = clampSessions(height, available());
+    els.sessionsPanel.style.flexBasis = `${value}px`;
+    setSeparatorValue(
+      els.sessionsResizer,
+      value,
+      SESSIONS_MIN,
+      Math.max(SESSIONS_MIN, available() - PLUGINS_MIN),
+    );
+  };
+
+  applySidebar(readSize(sidebarKey) ?? SIDEBAR_DEFAULT);
+  const sessions = readSize(sessionsKey);
+  if (sessions !== undefined) applySessions(sessions);
+
+  bindSplitter(els.sidebarResizer, {
+    axis: 'x',
+    current: () => sidebarWidth,
+    apply: applySidebar,
+    onChange: () => writeSize(sidebarKey, sidebarWidth),
+  });
+  bindSplitter(els.sessionsResizer, {
+    axis: 'y',
+    current: () => els.sessionsPanel.offsetHeight,
+    apply: applySessions,
+    onChange: () => writeSize(sessionsKey, els.sessionsPanel.offsetHeight),
+  });
+
+  els.sidebarResizer.addEventListener('dblclick', () => {
+    writeSize(sidebarKey, undefined);
+    applySidebar(SIDEBAR_DEFAULT);
+  });
+  els.sessionsResizer.addEventListener('dblclick', () => {
+    writeSize(sessionsKey, undefined);
+    els.sessionsPanel.style.flexBasis = '';
+    setSeparatorValue(
+      els.sessionsResizer,
+      els.sessionsPanel.offsetHeight,
+      SESSIONS_MIN,
+      Math.max(SESSIONS_MIN, available() - PLUGINS_MIN),
+    );
+  });
+  window.addEventListener('resize', () => {
+    applySidebar(sidebarWidth);
+    if (els.sessionsPanel.style.flexBasis !== '') applySessions(els.sessionsPanel.offsetHeight);
+  });
+}
+
+function setSeparatorValue(element: HTMLElement, value: number, min: number, max: number): void {
+  element.setAttribute('aria-valuenow', String(value));
+  element.setAttribute('aria-valuemin', String(min));
+  element.setAttribute('aria-valuemax', String(max));
 }
 
 // ---- 宿主快照与连接 ----

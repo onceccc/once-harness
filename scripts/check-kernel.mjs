@@ -19,7 +19,7 @@ checkLineBudget('packages/platform/src', 650, 'platform');
 checkLineBudget('packages/host/src', 2100, 'host');
 checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 900, 'cli');
-checkLineBudget('apps/desktop/src/client', 1700, 'desktop-client');
+checkLineBudget('apps/desktop/src/client', 1900, 'desktop-client');
 checkTopLevelBudget('apps/desktop/src', 1300, 'desktop-main');
 checkPluginBudgets();
 checkPlatformBranches();

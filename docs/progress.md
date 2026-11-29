@@ -564,9 +564,17 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 预算：插件默认 800 上限不适用于 XL 可选插件，`check-kernel` 增加按名字的 `sidecar: 1200` 例外。
 - 测试：新增 7 个真实子进程测试（含能力拒绝与崩溃隔离），总计 292。
 
+### 桌面分栏拖动（2026-11-29）
+
+- 侧栏与主区之间、会话面板与插件面板之间新增 `role="separator"` 分割线：指针拖动、方向键调整（Shift 三倍步长）、双击恢复默认。
+- 尺寸约束：侧栏 ≥ 220px 且主区 ≥ 420px；会话面板与插件面板各 ≥ 120px；窗口缩放时重新夹取。
+- 尺寸写入 localStorage（`once.layout.sidebar-width` / `once.layout.sessions-height`），重载/重启后恢复。
+- 新增 `client/layout.ts` 与 3 个单元测试；渲染层预算 1700 → 1900（当前 1796），`docs/knowledge/testing.md` 已同步。
+- 验证：`npm run check`、`npm test`（295/295）、`npm run smoke:desktop` 通过；隐藏窗口实测拖动 ±40/±30、键盘 +16/+48、双击复位与重载恢复。
+
 ### 测试覆盖
 
-共 292 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 31。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
+共 295 个：kernel 57、host 62、protocol 21、plugin-sdk 7、cli 11、platform 21、store 9、tools-fs 10、tools-shell 9、policy 8、prompt 3、anthropic 8、openai 8、context-budget 9、mcp-bridge 5、audit-export 6、sidecar 7、desktop 34。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重、分栏尺寸约束、钥匙串读写与配置插值、`config.get` 脱敏、工具边界（遍历/编码/长路径/输出上限）、审计导出脱敏与默认关闭、模型摘要与回退、sidecar 代理与能力隔离。
 
 ---
 
