@@ -60,7 +60,7 @@ export function findExecutable(
       .split(';')
       .map((item) => item.trim())
       .filter((item) => item.length > 0);
-    const hasExtension = /\.[^\\/]+$/.test(name);
+    const hasExtension = hasFileExtension(name);
     const names = hasExtension ? [name] : extensions.map((ext) => `${name}${ext}`);
     const pathValue = env.PATH ?? env.Path ?? '';
     for (const dir of pathValue.split(';').filter((item) => item.length > 0)) {
@@ -80,6 +80,17 @@ export function findExecutable(
     if (isFile(candidate)) return candidate;
   }
   return undefined;
+}
+
+/**
+ * 判断路径末段是否带扩展名（点 + 至少一个字符）。
+ * 用索引查找代替 `/\.[^\\/]+$/`：该正则在以分隔符结尾的长串输入上会回溯放大。
+ */
+function hasFileExtension(name: string): boolean {
+  const separator = Math.max(name.lastIndexOf('\\'), name.lastIndexOf('/'));
+  const segment = name.slice(separator + 1);
+  const dot = segment.lastIndexOf('.');
+  return dot >= 0 && dot < segment.length - 1;
 }
 
 export interface ShellInvocationOptions {
