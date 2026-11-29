@@ -19,6 +19,7 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 - 每个平台都先跑完整 `npm run verify`，再打包并运行安装后的端到端冒烟；测试不通过不会生成发布。
+- 打包统一经 `apps/desktop/scripts/pack.mjs`：不会把 `""` 形式的未配置 secret 当作证书路径，并显式 `--publish never`，避免 tag 触发 electron-builder 隐式发布。
 - 发布任务只创建 **draft**，需要人工检查后发布。
 
 ## 2. 版本注入

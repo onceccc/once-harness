@@ -290,7 +290,19 @@ function checkDesktopPackaging() {
       problems.push('apps/desktop/scripts/stage.mjs: staging 必须包含 workspace 包与 ws');
     }
   }
-  summary.push('desktop packaging: appId/asar/unpack/dmg/nsis/staging 配置完整');
+  const packPath = join(desktop, 'scripts/pack.mjs');
+  if (!existsSync(packPath)) {
+    problems.push('apps/desktop/scripts/pack.mjs 缺失');
+  } else {
+    const pack = readFileSync(packPath, 'utf8');
+    if (!/'--publish'/.test(pack) || !/'never'/.test(pack)) {
+      problems.push('apps/desktop/scripts/pack.mjs: 必须显式 --publish never');
+    }
+    if (!/signingVars/.test(pack) || !/delete env\[name\]/.test(pack)) {
+      problems.push('apps/desktop/scripts/pack.mjs: 必须过滤空字符串签名变量');
+    }
+  }
+  summary.push('desktop packaging: appId/asar/unpack/dmg/nsis/staging/pack 配置完整');
 }
 
 /** tag 发布流水线必须存在，并包含版本注入、checksum 与 draft release。 */

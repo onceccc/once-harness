@@ -18,9 +18,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "stage": "node scripts/stage.mjs",
-    "pack:dir": "npm run stage && electron-builder --dir --config electron-builder.yml",
-    "pack:mac": "npm run stage && electron-builder --mac dmg --config electron-builder.yml",
-    "pack:win": "npm run stage && electron-builder --win nsis --config electron-builder.yml",
+    "pack:dir": "npm run stage && node scripts/pack.mjs dir",
+    "pack:mac": "npm run stage && node scripts/pack.mjs mac",
+    "pack:win": "npm run stage && node scripts/pack.mjs win",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
     "smoke:installer": "node scripts/smoke-installer.mjs",
     "check:signing-env": "node scripts/check-signing-env.mjs",

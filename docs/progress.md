@@ -465,7 +465,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 本机验证：`release-notes`/`checksums` 在临时产物目录运行正常；`ONCE_DESKTOP_VERSION=v0.3.0` staging 版本为 0.3.0；workflow YAML 解析通过。
 - 收尾修正：签名报告支持 `--output` 直接写 UTF-8 文件（避免 PowerShell 重定向编码差异）；Windows `NotSigned/Unknown` 等状态也识别为 unsigned；新增 `release-scripts.test.ts` 覆盖 signed/unsigned notes 与 checksum。
 - **待验证**：首次真实 tag 运行（计划在 M3 阶段收尾推送 `v0.3.0`）。
-- 首次 `v0.3.0` tag 运行发现并修复 UI 竞态：新建会话后 `session.list` 可能早于 JSONL 落盘，导致侧栏缺少当前会话、安装包端到端超时。现在 `mergeSessionSummaries` 会保留当前会话摘要；新增客户端测试并连续 3 次 smoke 通过。修复后需重新指向 tag。
+- 首次 `v0.3.0` tag 运行发现并修复 UI 竞态：新建会话后 `session.list` 可能早于 JSONL 落盘，导致侧栏缺少当前会话、安装包端到端超时。现在 `mergeSessionSummaries` 会保留当前会话摘要；新增客户端测试并连续 3 次 smoke 通过。
+- 第二次 tag 运行发现：release job 将未配置 secret 以空字符串注入，electron-builder 把 `CSC_LINK=""` 当成证书路径（`apps/desktop not a file`），且 tag 触发隐式发布。新增 `scripts/pack.mjs`：过滤空签名变量并显式 `--publish never`；本地以 `ONCE_DESKTOP_VERSION=v0.3.0` + 空签名变量复现并验证通过。修复后再次重新指向 tag。
 
 ### M3-07 用户文档与工作目录修复（2026-11-29）
 
