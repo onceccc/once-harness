@@ -75,8 +75,10 @@ interface ClientStatus {
   pluginCount: number;
   sessionId: string;
   sessionCount: number;
+  sessionIds: string[];
   messageCount: number;
   toolCards: number;
+  toolStatuses: string[];
   approvalOpen: boolean;
   approvalTool: string;
   running: boolean;
@@ -305,6 +307,7 @@ async function refreshSessions(): Promise<void> {
     if (active !== client) return;
     bannerText = `读取会话列表失败：${messageOf(err)}`;
   }
+  scheduleRender();
 }
 
 async function createSession(): Promise<void> {
@@ -312,7 +315,7 @@ async function createSession(): Promise<void> {
   if (!active) return;
   try {
     const result = await active.request<{ sessionId: string }>('session.create', {});
-    await attachSession(result.sessionId, false);
+    await attachSession(result.sessionId);
     await refreshSessions();
     els.input.focus();
   } catch (err) {
@@ -323,14 +326,14 @@ async function createSession(): Promise<void> {
 
 async function selectSession(id: string): Promise<void> {
   if (id === currentSessionId) return;
-  await attachSession(id, true);
+  await attachSession(id);
 }
 
 async function restoreSession(id: string): Promise<void> {
-  await attachSession(id, true);
+  await attachSession(id);
 }
 
-async function attachSession(id: string, resume: boolean): Promise<void> {
+async function attachSession(id: string): Promise<void> {
   const active = client;
   if (!active) return;
   cancelApprovals('切换会话');
@@ -338,10 +341,7 @@ async function attachSession(id: string, resume: boolean): Promise<void> {
     if (currentSessionId && currentSessionId !== id) {
       await active.request('session.unsubscribe', { sessionId: currentSessionId }).catch(() => undefined);
     }
-    if (resume) {
-      await active.request('session.resume', { sessionId: id });
-    }
-    const result = await active.request<SubscribeResult>('session.subscribe', { sessionId: id });
+    const result = await subscribeSession(active, id);
     if (active !== client) return;
     const summary = sessions.find((item) => item.id === id);
     currentSessionId = id;
@@ -361,6 +361,26 @@ async function attachSession(id: string, resume: boolean): Promise<void> {
     session = undefined;
     bannerText = `打开会话失败：${messageOf(err)}`;
     scheduleRender();
+  }
+}
+
+/**
+ * 同一宿主内会话可能仍在 hub 中：先 subscribe；只有未知会话（宿主重启后）才 resume。
+ * 直接 resume 会与内核中已存在的句柄冲突。
+ */
+async function subscribeSession(
+  active: RendererProtocolClient,
+  sessionId: string,
+): Promise<SubscribeResult> {
+  try {
+    return await active.request<SubscribeResult>('session.subscribe', { sessionId });
+  } catch (first) {
+    try {
+      await active.request('session.resume', { sessionId });
+    } catch (resumeError) {
+      throw resumeError instanceof Error ? resumeError : first;
+    }
+    return active.request<SubscribeResult>('session.subscribe', { sessionId });
   }
 }
 
@@ -732,8 +752,12 @@ function publishStatus(timeline: readonly TimelineEntry[]): void {
     pluginCount: plugins.length,
     sessionId: currentSessionId ?? '',
     sessionCount: sessions.length,
+    sessionIds: sessions.map((item) => item.id),
     messageCount: session?.messages.length ?? 0,
     toolCards: countToolCards(timeline),
+    toolStatuses: timeline
+      .filter((entry): entry is Extract<TimelineEntry, { kind: 'tool' }> => entry.kind === 'tool')
+      .map((entry) => entry.card.status),
     approvalOpen: approval !== undefined,
     approvalTool: approval?.view.tool.name ?? '',
     running: session?.status === 'running',

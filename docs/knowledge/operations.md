@@ -85,7 +85,8 @@ npm run smoke:desktop                # 真实 Electron 冒烟（隐藏窗口，�
 - 桌面宿主与 CLI 共用 `~/.once`；可用 `ONCE_DESKTOP_DATA_DIR=/tmp/once-demo` 隔离。
 - 宿主运行在 Electron `utilityProcess` 中，崩溃后 main 自动重启（500ms 起指数退避，连续 5 次失败进入 failed）。
 - 渲染层通过 `app://once` 加载，沙箱 + 严格 CSP，只走本机 WebSocket；会话、流式消息、工具卡、审批 diff 与插件状态都在同一页面。
-- 新建会话后直接输入任务；写入类工具会弹出审批，可「允许一次 / 本会话允许 / 拒绝」。
+- 新建会话后直接输入任务；写入类工具会弹出审批，可「允许一次 / 本会话允许 / 拒绝」。拒绝后模型收到结构化错误并继续。
+- 左侧会话列表可切换会话；宿主崩溃重启后，当前会话与列表中的其他会话都能从 store 恢复。
 - 退出后 `<dataDir>/run/host.json` 会被删除；崩溃遗留的文件由下一次启动接管。
 - 若同一数据目录已有 CLI `serve` 或另一个桌面宿主，桌面宿主启动会失败并显示占用方 pid。
 - 桌面默认模型仍是 `mock/scripted`，真实模型请配置 `~/.once/config.json` 的 `model` 与 Provider 密钥。

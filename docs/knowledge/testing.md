@@ -277,6 +277,18 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | NSIS 静默安装后运行并完成对话 | `npm run smoke:installer`（Windows） |
 | 退出后 endpoint 清理、重启恢复 | 安装冒烟复用完整 UI smoke |
 
+### M3-05 桌面端到端
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 安装后启动（dmg / NSIS） | `npm run smoke:installer`（CI 双平台） |
+| 新建会话、提交任务、工具卡与最终文本 | `--smoke` 端到端流程 |
+| 审批允许后继续 | 同上（demo_write → 允许一次） |
+| 审批拒绝后模型继续、工具卡失败 | 同上（拒绝 → `toolStatuses` 含 error） |
+| 第二个会话与列表切换 | 同上（新建、列表点击、消息恢复） |
+| 宿主崩溃重启、重连与当前会话恢复 | 同上（SIGKILL → 重启 → 12 条消息快照） |
+| 重启后切换到另一个会话 | 同上（resume 第二个会话，4 条消息） |
+
 ### M3-04 签名与公证
 
 | 验收点 | 测试 / 验证 |
