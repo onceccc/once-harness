@@ -1,6 +1,6 @@
 # `@once/desktop`：Electron 薄壳、宿主监管与对话客户端
 
-M3-01（薄壳/监管）与 M3-02（对话客户端）已实现。桌面端只负责窗口、宿主进程监管、安全边界与协议客户端；**不含任何业务逻辑**：权限、工具、模型、存储仍由插件与宿主决定。打包（M3-03）与签名（M3-04）尚未实现。
+M3-01（薄壳/监管）、M3-02（对话客户端）与 M3-03（打包）已实现；签名/公证（M3-04）尚未实现。桌面端只负责窗口、宿主进程监管、安全边界与协议客户端；**不含任何业务逻辑**：权限、工具、模型、存储仍由插件与宿主决定。
 
 - 源码：`apps/desktop/`
 - 契约来源：[architecture.md §6.3](../../architecture.md#63-进程形态)
@@ -47,6 +47,11 @@ Electron main（dist/main.js）
 | `runtime/host-entry.cjs` | CJS 引导：动态 import ESM 宿主入口（utilityProcess 不支持 ESM 入口） |
 | `runtime/preload.cjs` | `contextBridge` 最小桥 |
 | `renderer/` | HTML 骨架与样式；无内联脚本 |
+| `electron-builder.yml` | appId、图标、dmg/NSIS、asar 与解包规则 |
+| `scripts/stage.mjs` | 把产物与 workspace 依赖物化为自包含 staging |
+| `scripts/smoke-packaged.mjs` | 运行打包后的 `.app` / `win-unpacked` |
+| `scripts/smoke-installer.mjs` | 挂载 dmg 或静默安装 NSIS 后启动 |
+| `build/icon.png` | 1024px 图标；由 `scripts/make-icon.mjs` 生成 |
 
 渲染层模块：
 
@@ -170,7 +175,53 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 4. 宿主崩溃：supervisor 广播 `restarting`（无 endpoint），按退避重启；新宿主读到同一数据目录，store 的 stale 锁接管保证可恢复；渲染层收到新 endpoint 后重连并 resume。
 5. 用户关闭窗口：`before-quit` 先 `stop()` 宿主（WS 关闭并删除自己的 endpoint 文件），再退出 app。
 
-## 8. 测试与验证
+## 8. 打包与安装（M3-03）
+
+### 产物
+
+| 平台 | 产物 | 结构 |
+| --- | --- | --- |
+| macOS | `once-<version>-<arch>.dmg` | `once.app`；`Contents/Resources/app.asar` + `app.asar.unpacked` |
+| Windows | `once-<version>-setup.exe`（NSIS） | `win-unpacked/once.exe` + `resources/app.asar[.unpacked]` |
+
+### Staging
+
+工作区包以 symlink 存在，electron-builder 无法可靠地跟随；因此先运行 `scripts/stage.mjs`：
+
+```text
+apps/desktop/.stage/app/
+├─ package.json          # name=once, main=dist/main.js, type=module
+├─ dist/                 # @once/desktop 编译产物（main、host-main、client）
+├─ runtime/              # host-entry.cjs、preload.cjs
+├─ renderer/             # HTML/CSS
+└─ node_modules/
+   ├─ @once/kernel|host|protocol|platform|plugin-sdk|plugin-*   # package.json + dist
+   └─ ws/                # 唯一第三方运行时依赖
+```
+
+- 依赖树是物化副本，不含 symlink；插件解析与开发态一致（`import.meta.resolve` 从 `node_modules/@once/host/dist` 向上查找）。
+- `electron-builder.yml` 的 `files` 只包含上述内容；appId `com.once.harness`、productName `once`、图标 `build/icon.png`。
+
+### asar 与解包
+
+- `asar: true`；`asarUnpack` 包含 `dist/**`、`runtime/**`、`node_modules/**`，renderer 留在 asar。
+- 打包后 `app.getAppPath()` 是 `.../app.asar` 文件；main 计算 `hostRoot = app.asar.unpacked`，utilityProcess 的入口与 cwd 都指向它。否则 `cwd` 指向普通文件会让宿主进程直接退出。
+- 渲染层 `app://once` 仍使用 `app.getAppPath()`；Electron 的 asar fs 补丁让 `readFile(app.asar/renderer/...)` 正常读取，客户端 JS 命中 `app.asar.unpacked/dist/client`。
+
+### 命令
+
+```bash
+npm run package:desktop        # 只生成 .stage/app
+npm run package:desktop:dir    # 当前平台的未打包目录（快速验证）
+npm run package:desktop:mac    # dmg
+npm run package:desktop:win    # NSIS
+npm run smoke:packaged         # 运行未安装的打包产物
+npm run smoke:installer        # 挂载 dmg / 静默安装 NSIS 后运行
+```
+
+CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未签名构建使用 `CSC_IDENTITY_AUTO_DISCOVERY=false` 与 `mac.identity: null`。
+
+## 9. 测试与验证
 
 | 测试 | 覆盖 |
 | --- | --- |
@@ -179,15 +230,18 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 | `test/security.test.ts` | 窗口选项、导航守卫、CSP/无内联脚本、渲染层无 Node、preload 最小面 |
 | `test/client-state.test.ts` | 事件折叠、seq 去重、工具卡回填、审批快照、diff/JSON/标题辅助 |
 | `test/client-protocol.test.ts` | token query、initialize、请求/通知/服务端请求、超时、关闭、错误响应 |
-| `apps/desktop/scripts/smoke.mjs` | 真实 Electron：新建会话、echo 工具轮次、审批 diff + 允许、杀宿主后重启、快照恢复、会话/插件 DOM 校验 |
+| `apps/desktop/scripts/smoke.mjs` | 开发态 Electron：新建会话、echo 工具轮次、审批 diff + 允许、杀宿主后重启、快照恢复、会话/插件 DOM 校验 |
+| `apps/desktop/scripts/smoke-packaged.mjs` | 打包后的 `.app` / `win-unpacked`：asar 存在、完整对话与重启恢复 |
+| `apps/desktop/scripts/smoke-installer.mjs` | 挂载 dmg / 静默安装 NSIS 后启动已安装应用 |
 
-`npm run verify` 末尾执行 `npm run smoke:desktop`；macOS 与 Windows CI 都会真实启动 Electron（隐藏窗口，禁用 GPU）。
+`npm run verify` 末尾执行 `npm run smoke:desktop`；CI 在 verify 之后继续打包并运行安装冒烟。macOS 与 Windows 都使用隐藏窗口并禁用 GPU。
 
-## 9. 已知限制
+## 10. 已知限制
 
 - 消息按纯文本展示，不做 Markdown 渲染；长输出有截断，完整内容仍可从会话事件恢复。
 - 没有工作目录选择器；会话 cwd 来自宿主配置。设置界面与真实模型配置仍依赖 `~/.once/config.json`。
 - 插件面板只读，不提供 enable/disable/reload 按钮；CLI 与协议已具备这些能力。
-- 未打包：直接以 `electron apps/desktop` 运行；asar、图标、dmg/NSIS 属于 M3-03。
+- 安装包未签名/公证（M3-04）；macOS 首次运行需按系统提示放行，Windows SmartScreen 会提示未知发布者。
+- 没有自动更新与卸载数据清理策略；自动更新属于 M4-02。
 - 打包后插件的 Node 原生模块 ABI 需要插件作者按 Electron 版本构建或走 sidecar（architecture §6.3）。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：桌面宿主启动失败会进入重启/失败状态，`lastError` 显示占用方。

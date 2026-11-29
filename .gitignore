@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.stage/
 *.tsbuildinfo
 .once-test/
 .once-smoke.env

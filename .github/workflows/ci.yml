@@ -10,7 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            package: mac
+          - os: windows-latest
+            package: win
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -20,3 +24,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Package desktop
+        run: npm run package:desktop:${{ matrix.package }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Installer smoke
+        run: npm run smoke:installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'

@@ -186,10 +186,11 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M2-10**：热插拔验收套件 —— architecture §14 十条在 `m2-acceptance.test.ts` 全自动化；官方插件通过 SDK 一致性测试。
 - **M3-01**：`@once/desktop` —— Electron main + `utilityProcess` 宿主监管、内部启动 IPC、崩溃重启/退避、渲染层沙箱与 CSP、最小 preload；真实 Electron 冒烟覆盖崩溃重启与重连。
 - **M3-02**：桌面对话客户端 —— `app://once` 安全加载、会话列表/新建/恢复、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、按 seq 去重与断线快照恢复。详见 [modules/desktop.md](modules/desktop.md)。
+- **M3-03**：桌面打包 —— workspace 依赖物化 staging、electron-builder、asar + unpack、图标、dmg 与 NSIS；CI 在双平台运行安装冒烟（挂载 dmg / 静默安装 NSIS）。
 
 尚未实现（不要当成可用能力）：
 
-- 桌面安装包、签名、公证、发布流水线（M3-03..M3-06）。
+- 安装包签名、公证与发布流水线（M3-04、M3-06）。
 - 桌面 Markdown 渲染、工作目录选择器、插件启停按钮与设置界面。
 - stdio 宿主传输（CLI/Electron 以外的协议传输）尚未实现。
 - 项目级 `pluginsConfig` 仍整体忽略（安全默认）。

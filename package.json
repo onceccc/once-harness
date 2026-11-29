@@ -19,6 +19,12 @@
     "test": "npm run build && node scripts/run-tests.mjs",
     "smoke": "node scripts/smoke-cli.mjs",
     "smoke:desktop": "node apps/desktop/scripts/smoke.mjs",
+    "package:desktop": "npm run build && npm run stage -w @once/desktop",
+    "package:desktop:dir": "npm run build && npm run pack:dir -w @once/desktop",
+    "package:desktop:mac": "npm run build && npm run pack:mac -w @once/desktop",
+    "package:desktop:win": "npm run build && npm run pack:win -w @once/desktop",
+    "smoke:packaged": "node apps/desktop/scripts/smoke-packaged.mjs",
+    "smoke:installer": "node apps/desktop/scripts/smoke-installer.mjs",
     "verify": "npm run typecheck && npm run check && npm run test && npm run smoke && npm run smoke:desktop",
     "smoke:real": "node scripts/smoke-real.mjs"
   },

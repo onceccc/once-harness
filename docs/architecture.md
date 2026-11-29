@@ -852,6 +852,7 @@ Kernel            Host                     Client
 - 渲染层通过自定义 `app://once` 协议加载，而不是 `file://`：该协议只服务 `renderer/` 与编译后的客户端资源，给页面稳定 Origin 并允许 ES 模块；不放开通用的文件访问开关。
 - 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照与宿主状态订阅。
 - 对话客户端只消费协议快照与 `event` / `plugins.changed` / `approval.*` 消息，按 `seq` 去重；断线后重新 `session.resume`（重建句柄）再 `session.subscribe` 取快照。审批弹窗只展示 `approval.request` 的 `tool`、`input`、`preview`，回包 `scope` 为 `once` 或 `session`。
+- 桌面打包由 electron-builder 生成 dmg/NSIS。工作区依赖先 staging 成自包含目录再进入 asar；宿主入口、`dist` 与 `node_modules` 解包到 `app.asar.unpacked`，utilityProcess 的入口与 cwd 指向解包目录，渲染资源从 asar 读取。安装包产物必须能直接启动并通过一次真实对话冒烟。
 - CLI 只暴露最小命令面，插件管理走同一协议，避免出现两套状态：
 
 ```text

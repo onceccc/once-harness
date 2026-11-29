@@ -24,6 +24,7 @@ checkTopLevelBudget('apps/desktop/src', 1300, 'desktop-main');
 checkPluginBudgets();
 checkPlatformBranches();
 checkDesktopSecurity();
+checkDesktopPackaging();
 
 if (problems.length > 0) {
   console.error('静态门禁失败：');
@@ -246,6 +247,44 @@ function checkDesktopSecurity() {
     }
   }
   summary.push('desktop security: renderer 无 Node、严格 CSP、沙箱、preload 最小面');
+}
+
+/** 桌面打包配置必须存在，asar 解包运行时代码与依赖，并带图标。 */
+function checkDesktopPackaging() {
+  const desktop = join(root, 'apps/desktop');
+  const configPath = join(desktop, 'electron-builder.yml');
+  if (!existsSync(configPath)) {
+    problems.push('apps/desktop/electron-builder.yml 缺失');
+    return;
+  }
+  const config = readFileSync(configPath, 'utf8');
+  const required = [
+    [/^appId:\s*\S+/m, 'appId'],
+    [/^productName:\s*\S+/m, 'productName'],
+    [/^asar:\s*true/m, 'asar: true'],
+    [/asarUnpack:/, 'asarUnpack'],
+    [/- dist\/\*\*\/\*/m, 'asarUnpack dist'],
+    [/- runtime\/\*\*\/\*/m, 'asarUnpack runtime'],
+    [/- node_modules\/\*\*\/\*/m, 'asarUnpack node_modules'],
+    [/- target: nsis/m, 'NSIS target'],
+    [/- target: dmg/m, 'DMG target'],
+  ];
+  for (const [pattern, label] of required) {
+    if (!pattern.test(config)) problems.push(`apps/desktop/electron-builder.yml: 缺少 ${label}`);
+  }
+  if (!existsSync(join(desktop, 'build/icon.png'))) {
+    problems.push('apps/desktop/build/icon.png 缺失');
+  }
+  const stagePath = join(desktop, 'scripts/stage.mjs');
+  if (!existsSync(stagePath)) {
+    problems.push('apps/desktop/scripts/stage.mjs 缺失');
+  } else {
+    const stage = readFileSync(stagePath, 'utf8');
+    if (!/node_modules/.test(stage) || !/['"]ws['"]/.test(stage)) {
+      problems.push('apps/desktop/scripts/stage.mjs: staging 必须包含 workspace 包与 ws');
+    }
+  }
+  summary.push('desktop packaging: appId/asar/unpack/dmg/nsis/staging 配置完整');
 }
 
 function listFilesWithExtensions(dir, extensions) {

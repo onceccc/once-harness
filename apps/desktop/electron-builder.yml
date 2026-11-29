@@ -1,0 +1,51 @@
+appId: com.once.harness
+productName: once
+copyright: Copyright © 2026 once
+electronVersion: 45.5.0
+
+directories:
+  app: .stage/app
+  output: .stage/out
+  buildResources: build
+
+files:
+  - package.json
+  - dist/**/*
+  - runtime/**/*
+  - renderer/**/*
+  - node_modules/**/*
+
+# 宿主在 utilityProcess 中动态 import ESM；解包运行时代码与依赖，避免 asar 边界问题。
+asar: true
+asarUnpack:
+  - dist/**/*
+  - runtime/**/*
+  - node_modules/**/*
+
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  identity: null
+  hardenedRuntime: false
+  target:
+    - target: dmg
+  artifactName: once-${version}-${arch}.${ext}
+
+dmg:
+  title: once ${version}
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+  artifactName: once-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: once
+  runAfterFinish: false
+  artifactName: once-${version}-setup.${ext}

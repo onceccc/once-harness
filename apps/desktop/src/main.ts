@@ -94,15 +94,19 @@ function hardenSession(): void {
 }
 
 function startHost(): void {
+  const appPath = app.getAppPath();
+  // 打包后 app.getAppPath() 是 app.asar 文件；utilityProcess 的 cwd 与入口必须指向
+  // 真实目录（asar 已被 asarUnpack 展开到 app.asar.unpacked）。
+  const hostRoot = appPath.endsWith('.asar') ? `${appPath}.unpacked` : appPath;
   const created = new HostSupervisor({
-    entry: join(app.getAppPath(), 'runtime', 'host-entry.cjs'),
+    entry: join(hostRoot, 'runtime', 'host-entry.cjs'),
     fork: createElectronHostChildFactory(logger),
     env: {
       ...process.env,
       ONCE_DESKTOP_DATA_DIR: DATA_DIR,
       ONCE_DESKTOP_CWD: process.cwd(),
     },
-    cwd: app.getAppPath(),
+    cwd: hostRoot,
     logger,
     onState: (snapshot) => broadcast(snapshot),
   });

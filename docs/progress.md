@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-02 对话客户端完成并双平台验证；下一步 M3-03 |
-| 下一阶段 | M3-03 桌面打包 |
+| 当前阶段 | M3-03 桌面打包完成并双平台验证；下一步 M3-04 |
+| 下一阶段 | M3-04 签名与公证 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -114,6 +114,7 @@
 | --- | --- | --- | --- |
 | M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
 | M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
+| M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
 
 ---
 
@@ -126,10 +127,12 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop-client 1578/1700、desktop-main 1121/1300、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描通过；知识库覆盖 16 个包 |
+| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop-client 1578/1700、desktop-main 1121/1300、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描与打包配置门禁通过；知识库覆盖 16 个包 |
 | `npm test` | ✅ 254 / 254 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：新建会话、echo 工具轮次（4 条消息）、写入审批 diff 与允许、SIGKILL 后自动重启并恢复 8 条消息、会话/插件 DOM 校验、退出后 endpoint 删除 |
+| `npm run smoke:packaged` | ✅ 打包后的 `once.app`：asar 存在、utilityProcess 从 `app.asar.unpacked` 启动、完整 UI 冒烟通过、退出清理 endpoint |
+| `npm run smoke:installer`（macOS） | ✅ 构建 `once-0.0.0-x64.dmg`，`hdiutil` 挂载后直接运行 `once.app`，完整 UI 冒烟通过并卸载 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -147,6 +150,7 @@
 | GitHub Actions [run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) | ✅ M2-10 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) | ✅ M3-01 双平台 `npm run verify` 通过（macOS 35s、Windows 1m29s；含真实 Electron 冒烟） |
 | GitHub Actions [run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) | ✅ M3-02 双平台 `npm run verify` 通过（macOS 26s、Windows 1m21s；含完整 UI 冒烟） |
+| GitHub Actions [run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) | ✅ M3-03 双平台 verify + 打包 + 安装冒烟通过（macOS 1m21s、Windows 3m14s） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -380,6 +384,19 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 测试：新增 8 个状态折叠测试与 7 个客户端协议测试；Electron UI 冒烟覆盖新建会话、echo 工具轮次、审批 diff 与允许、SIGKILL 后 8 条消息与会话列表恢复。
 - 根 `tsconfig` 增加 DOM lib 以类型检查渲染层；kernel 的静态门禁仍禁止 `node:*`/`process`。
 
+### M3-03 桌面打包（2026-11-29）
+
+- `scripts/stage.mjs`：把 `dist/`、`runtime/`、`renderer/` 与 14 个工作区包（`package.json + dist`）、`ws` 复制到 `.stage/app`；staging 无 symlink，模块解析与开发态一致。`.stage/` 已加入 `.gitignore`。
+- `electron-builder.yml`：appId `com.once.harness`、productName `once`、固定 `electronVersion: 45.5.0`、asar + `asarUnpack`（dist/runtime/node_modules）、dmg 与 NSIS、`identity: null` 跳过签名、NSIS `runAfterFinish: false`。
+- 打包宿主的路径修复：打包后 `app.getAppPath()` 是 `app.asar` 文件；main 计算 `hostRoot = app.asar.unpacked`，把它用于 utilityProcess 的入口与 cwd。此前 cwd 指向文件导致宿主秒退。
+- 图标：`scripts/make-icon.mjs` 无依赖生成 1024px PNG（深色圆角底 + 蓝色环），electron-builder 转换为 icns/ico。
+- 冒烟：
+  - `smoke-packaged.mjs`：定位 `mac*/once.app` 或 `win-unpacked/once.exe`，校验 `app.asar` 存在，带 `--smoke` 启动并检查退出码与 endpoint 清理。
+  - `smoke-installer.mjs`：macOS 用 `hdiutil` 挂载 dmg 后运行；Windows 用 NSIS `/S /D=<无空格路径>` 静默安装、等待 exe 出现后运行，并清理安装目录。
+- CI 在双平台 `verify` 之后追加对应平台的 `package:desktop:<mac|win>` 与 `smoke:installer`，设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`。
+- 静态门禁新增打包配置检查：appId/productName/asar/unpack/dmg/NSIS、图标与 staging 脚本必须存在。
+- 本机验证：`package:desktop:dir` + `smoke:packaged` 通过；`package:desktop:mac` 生成 x64 dmg，`smoke:installer` 挂载后完整 UI 冒烟通过。
+
 ### 测试覆盖
 
 共 254 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
@@ -420,7 +437,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
 - 桌面消息按纯文本展示，不做 Markdown 渲染；长输出在 UI 中截断，完整内容仍可从事件恢复。
 - 桌面没有工作目录选择器、设置界面与插件启停按钮（插件面板只读）；真实模型需通过 `~/.once/config.json` 配置。
-- 桌面未打包、未签名/公证、无自动更新与钥匙串；dmg/NSIS 在 M3-03..M3-04。
+- 安装包已可生成并启动，但未签名/公证（M3-04）；macOS Gatekeeper 与 Windows SmartScreen 会提示。
+- 无自动更新与钥匙串（M4）；卸载不清理 `~/.once` 数据。
 - 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
 - Electron 下插件原生模块 ABI 未验证；默认插件均为纯 JS，原生依赖应走按 ABI 构建或 sidecar。
@@ -429,8 +447,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
-2. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
+1. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
+2. **M3-05 桌面端到端**：安装、会话、审批、拒绝、宿主重启重连与会话恢复。
 
 ---
 
@@ -474,6 +492,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-01 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3-02 对话客户端 | `knowledge/modules/desktop.md`、`overview.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-02 双平台 CI 通过 | `progress.md`（契约无变化） |
+| 2026-11-29 | M3-03 桌面打包 | `knowledge/modules/desktop.md`、`overview.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M3-03 双平台 CI 通过 | `progress.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -518,3 +538,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：M3-01 双平台 CI 通过（[run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618)，macOS 35s、Windows 1m29s），X-05 安全清单关闭。
 - **2026-11-29**：完成 M3-02 对话客户端（`app://once`、会话/流式/工具卡/审批 diff/插件状态/seq 去重/重连快照），新增 15 个客户端测试与完整 UI 冒烟；本机 `npm run verify` 通过。
 - **2026-11-29**：M3-02 双平台 CI 通过（[run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479)，macOS 26s、Windows 1m21s）。
+- **2026-11-29**：完成 M3-03 桌面打包（staging、asar/unpack、图标、dmg/NSIS、安装冒烟）；本机 packaged 与 DMG 安装冒烟通过。
+- **2026-11-29**：M3-03 双平台 CI 通过（[run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065)：macOS 1m21s、Windows 3m14s，含打包与安装冒烟）。
