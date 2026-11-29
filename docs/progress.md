@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M4-01 / M4-03 / M4-04 / M4-05 / M4-06 均已合并；仅剩 M4-02 与 M3-04 外部条件 |
-| 下一阶段 | M4-02 自动更新（等 M3-04 证书）；配置证书后补齐 M3-04 证据 |
+| 当前阶段 | M3 已关闭；M4 除 M4-02 外全部完成。按 D-17 暂不采购证书：M3-04 真实签名与 M4-02 一并暂缓 |
+| 下一阶段 | 维护与发布：人工发布 `v0.3.0` draft；如后续采购证书，按 signing.md / roadmap 恢复 M3-04 与 M4-02 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -115,7 +115,7 @@
 | M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
 | M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
 | M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
-| M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
+| M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned。**2026-11-29 决策：不采购证书（D-17），保持 unsigned 降级；该项作为外部依赖保留，不再阻塞后续** |
 | M3-05 | 桌面端到端 | ✅ | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；[CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 双平台安装包端到端通过 |
 | M3-06 | 发布流水线 | ✅ | `v0.3.0` tag 复跑（[run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580)）：双平台 verify/打包/安装冒烟与最后的 `draft release` job 全部成功，[draft release](https://github.com/onceccc/once-harness/releases/tag/v0.3.0) 由流水线自动创建，含 dmg/NSIS setup/`SHA256SUMS.txt`（3 个资产）；此前修复的产物扁平化与空签名变量问题在生产路径上验证通过。此前三次 tag 运行的阻塞与修复过程见 §3 M3-06 |
 | M3-07 | 用户文档 | ✅ | 新增 `docs/user-guide.md`：安装/校验、首次使用、真实模型配置（Anthropic/OpenAI/DeepSeek）、工作目录、插件安装/启停、数据与隐私、排障、已知限制；同时修复用户级 `cwd` 被忽略的问题并新增测试；[CI run 46226004996](https://github.com/onceccc/once-harness/actions/runs/46226004996) 双平台通过 |
@@ -137,11 +137,13 @@
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | M4-01 | 钥匙串 | ✅ | `@once/platform` keychain（macOS `security` / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)：macOS 1m24s、Windows 3m29s（含 Windows `PasswordVault` 真实往返、打包与安装冒烟） |
-| M4-02 | 自动更新 | ⬜ | 依赖 M3-04 真实签名：macOS 自动更新要求签名构建，证书 secrets 配置前不做 |
+| M4-02 | 自动更新 | ⬜ | **按 D-17 暂缓**：macOS 自动更新要求签名构建；无证书前不实现，避免提供不安全的更新链路 |
 | M4-03 | 插件进程隔离 | ✅ | `@once/plugin-sidecar`：子进程 + NDJSON 协议代理工具/Provider/命令/钩子/事件；能力开关与环境变量白名单；崩溃只影响该插件；内核契约不变；新增 7 个测试；[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)：macOS 1m58s、Windows 2m45s，CodeQL 通过 |
 | M4-04 | 模型摘要压缩 | ✅ | `context-budget` 增加可替换 `Summarizer`：`createModelSummarizer` 经 `PluginContext.resolveProvider` 调用当前 Provider；输入/输出/超时/每会话调用次数上限；失败回退提取式；缓存键含引擎；新增 6 个测试；[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)：macOS 2m13s、Windows 2m47s，CodeQL 通过 |
 | M4-05 | 审计导出与可选遥测 | ✅ | 新增 `@once/plugin-audit-export`：本地 JSONL、redacted/metadata 模式、字段名与凭据形态脱敏、默认关闭、无网络；新增 6 个测试；[run 46249126679](https://github.com/onceccc/once-harness/actions/runs/46249126679)：macOS 2m18s、Windows 3m17s，CodeQL 通过 |
 | M4-06 | 性能与边界加固 | ✅ | glob/grep 遍历上限、grep 正则/行长度上限、Windows `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`；新增 5 个测试；[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)：macOS 1m24s、Windows 3m23s（含打包与安装冒烟） |
+
+**阶段结论**：M4 除 M4-02 外全部完成并合并。M4-02 与 M3-04 的真实签名同受证书阻塞，按 architecture D-17 暂缓，不阻塞 v1；如后续采购证书，按 signing.md 恢复。
 
 ---
 
@@ -588,6 +590,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 **M4-01 的形态取舍**：roadmap 写的是「钥匙串插件」，实际以宿主插值开关 `${keychain:NAME}` + CLI 管理实现（architecture D-14）。密钥解析本来就在宿主（§5.6）；若做成内核插件密钥服务，每个 Provider（尤其第三方）都要改代码才能受益；开关形态对所有插件配置（含 MCP `env`）通用，且不动 M2 冻结的插件 API 与内核。
 
+**已确认的取舍（2026-11-29）**：不采购代码签名证书（architecture D-17）。v1 以 unsigned 降级构建发布并明确标注；M3-04 的真实签名/公证证据与 M4-02 自动更新一并暂缓，不作为阻塞项。流水线、验证脚本与降级路径保留，证书到位即可恢复。
+
 **已解决的契约缺口**：
 
 - M1-07 前 `ContextDraft` 缺少 `cwd`；2026-11-29 已先修改 architecture.md 增加可选 `cwd`，内核与 prompt-default 同步实现。
@@ -605,8 +609,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
 - 桌面消息按纯文本展示，不做 Markdown 渲染；长输出在 UI 中截断，完整内容仍可从事件恢复。
 - 桌面没有工作目录选择器、设置界面与插件启停按钮（插件面板只读）；真实模型需通过 `~/.once/config.json` 配置。
-- 签名/公证流水线与验证已实现，但证书 secrets 尚未配置；当前产物为 unsigned 降级构建，macOS Gatekeeper 与 Windows SmartScreen 会提示。
-- 无自动更新（M4-02）；卸载不清理 `~/.once` 数据。
+- 签名/公证流水线与验证已实现，但**已决定不采购证书（D-17）**；当前产物为 unsigned 降级构建，macOS Gatekeeper 与 Windows SmartScreen 会提示，需用户手动放行。
+- 无自动更新（M4-02，按 D-17 暂缓）；卸载不清理 `~/.once` 数据。
 - grep 仍是同步 JS 正则，没有执行超时；已限制正则长度与单行长度，但复杂回溯仍可能拖慢单个 turn。
 - 写文件仍非原子替换；大文件/权限位优化留待后续。
 - 审计导出不做轮转/压缩/加密/上传；按日分文件，长期开启需自行清理；形态脱敏是启发式，可能误伤代码片段。
@@ -621,11 +625,9 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **合并 PR #28**：M4-05 双平台 CI 已通过。
-2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
-3. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
-4. **合并 PR #29**：M4-04 双平台 CI 已通过。
-5. **M4-02 自动更新**：等 M3-04 证书 secrets（macOS 更新要求签名）。
+1. **发布 `v0.3.0` draft release**：检查 notes 与 checksum 后人工点击发布。
+2. **签名与自动更新（暂缓）**：按 architecture D-17，不采购证书；M3-04 真实签名/公证与 M4-02 自动更新在采购证书或改用企业分发前不启动。恢复步骤见 [signing.md](knowledge/signing.md) 与 roadmap。
+3. **维护**：安全更新、依赖升级与社区反馈；新功能以独立提案进入，不改变已冻结的插件 API 与协议。
 
 ---
 
@@ -684,6 +686,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M4-05 审计导出 | 新增 `knowledge/modules/audit-export.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`user-guide.md`、`security.md`（引用）、`progress.md` |
 | 2026-11-29 | M4-04 模型摘要压缩 | `architecture.md`（§5.3 / §13 D-15）、`knowledge/modules/context-budget.md`、`kernel.md`、`plugin-api-reference.md`、`overview.md`、`testing.md`、`user-guide.md`、`progress.md` |
 | 2026-11-29 | M4-03 插件进程隔离 | `architecture.md`（§2.4 / §5.5 / D-16）、新增 `knowledge/modules/sidecar.md`；`README.md`、`overview.md`、`testing.md`、`security.md`、`operations.md`、`user-guide.md`、`progress.md` |
+| 2026-11-29 | 决定不采购证书，M3-04 / M4-02 暂缓 | `architecture.md`（D-17）、`knowledge/signing.md`、`knowledge/release.md`、`user-guide.md`、`progress.md` |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -752,3 +755,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：M4-04 双平台 CI 通过（[run 46251716507](https://github.com/onceccc/once-harness/actions/runs/46251716507)），PR #29 已合并（`35cf8dd`）。
 - **2026-11-29**：完成 M4-03 插件进程隔离（sidecar 子进程、NDJSON 协议、能力 API、环境变量白名单、崩溃隔离、shutdown/killTree），新增 7 个测试；本地 verify 通过，待双平台 CI。
 - **2026-11-29**：M4-03 双平台 CI 通过（[run 46253237207](https://github.com/onceccc/once-harness/actions/runs/46253237207)），PR #30 已合并（`00c783d`）。
+- **2026-11-29**：确认 v1 不采购代码签名证书（architecture D-17）：unsigned 降级发布，M3-04 真实签名与 M4-02 自动更新暂缓，不阻塞里程碑；恢复路径保留。

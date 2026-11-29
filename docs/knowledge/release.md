@@ -2,7 +2,9 @@
 
 目标：推送 `v*` tag 后自动产出可复现的双平台安装包、安装冒烟结果、checksum 与 **draft** GitHub Release。发布是否可信任由签名状态决定；没有证书时明确标注 unsigned。
 
-> 状态：流水线与脚本已实现；**尚未用真实 tag 运行**（M3 阶段 tag 将作为首次验证）。签名依赖 [signing.md](signing.md) 的 secrets。
+> 状态：流水线与脚本已实现；`v0.3.0` tag 已端到端跑通并自动产出 draft release。签名依赖 [signing.md](signing.md) 的 secrets。
+>
+> **决策（2026-11-29，architecture D-17）**：v1 不采购证书，发布继续标注 unsigned；M4-02 自动更新暂缓。
 
 ---
 

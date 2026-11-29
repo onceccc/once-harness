@@ -1080,6 +1080,7 @@ once-harness/
 | D-14 | 钥匙串是宿主插值开关（`${keychain:NAME}`），不是内核插件 | 内核 `PluginContext` 增加密钥服务，Provider 显式查询 | 密钥解析本来就在宿主（§5.6）；插值对所有插件配置通用（含第三方 Provider、MCP env），不必逐个改 Provider；内核与 M2 冻结的插件 API 不动。代价是密钥在启动时解析一次，轮换需重启或重载配置 | 需要运行期轮换、按请求动态取密钥时，再评估宿主服务或内核可选接口 |
 | D-15 | 模型摘要由 `context-budget` 插件用 `resolveProvider` 直接调用当前 Provider | 宿主注入 summarizer；新增摘要钩子 | `context.build` 本身就是 async 钩子，无需新扩展点；插件可按会话记录调用次数与输入字符上限。摘要请求不进事件日志，也不影响主循环的 usage 记账 | 需要精确计费/配额或摘要模型独立配置时，再评估宿主级预算服务与独立摘要 Provider |
 | D-16 | 进程隔离做成可选插件桥（sidecar），内核契约不变 | 内核内置进程传输；独立 sidecar 宿主进程 | 内核只看到普通 `Plugin` 代理，工具/Provider/命令/钩子/事件都走现有接口；能力 API 限制注册面，环境变量过滤；崩溃只让该插件的调用失败 | 需要更强隔离或跨机器时，升级为独立 sidecar 宿主与系统级沙箱 |
+| D-17 | v1 不采购代码签名证书，按 unsigned 降级发布；自动更新暂缓 | 采购 Apple Developer Program + Windows CA 证书；自签证书 | 证书是持续成本与外部流程（Apple 公证无免费路径，Windows 证书需硬件令牌/云 HSM）；unsigned 发布明确标注并由用户手动放行。macOS 自动更新要求签名，因此 M4-02 一并暂缓 | 采购证书、企业分发或后续版本重新评估时，按 `knowledge/signing.md` 与 roadmap M3-04 / M4-02 恢复 |
 
 ---
 

@@ -3,6 +3,8 @@
 目标：发布的 dmg/NSIS 有可验证的开发者签名；macOS 额外完成公证（notarization）并 staple，Windows 安装包与可执行文件有 Authenticode 签名。没有证书时仍然可以生成 **unsigned 降级构建**，但必须明确报告，不能冒充可信任发布。
 
 > 状态：配置与流水线已实现；**实际签名需要 Apple Developer ID 与 Windows 代码签名证书的 CI secrets**。当前常规 CI 只生成 unsigned 产物（见 `npm run report:signature`）。
+>
+> **决策（2026-11-29，architecture D-17）**：v1 不采购证书，保持 unsigned 降级发布；M3-04 作为外部依赖保留，M4-02 自动更新一并暂缓。证书到位后按本文档恢复，无需改代码。
 
 ---
 
