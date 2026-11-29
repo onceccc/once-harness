@@ -1,8 +1,8 @@
 name: ci
 
-# 触发与成本策略：
-# - pull_request（目标 main）：只跑 verify，给分支开发快速反馈，不打包。
-# - push（main）：合并后跑完整流程 —— verify + 打包 + 安装冒烟 + 签名报告。
+# 触发策略：PR 与 main 跑同一套完整流程，任何一步失败都禁止合并。
+# - pull_request（目标 main）：verify + 打包 + 安装冒烟，打包问题在合并前暴露。
+# - push（main）：合并后的兜底验证，与 PR 同口径。
 # - tag 不触发 ci，打包与发布由 release.yml 负责。
 # - workflow_dispatch：手动跑一次完整流程。
 on:
@@ -12,7 +12,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# 同一 ref 连续推送时取消旧运行，不为过期提交计费。
+# 同一 ref 连续推送时取消旧运行，不为过期提交浪费时间。
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -41,20 +41,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
-      # 打包与安装冒烟是单次运行里最贵的部分（macOS 计费 ×10），
-      # 因此只在 main 合并后与手动触发时执行；PR 由 verify 守住正确性。
+      # 打包与安装冒烟在 PR 上也执行：它们覆盖 staging、asar、dmg/NSIS 与安装后启动，
+      # 是 verify 覆盖不到的一段，坏在这里必须挡住合并。
       - name: Package desktop
-        if: github.event_name != 'pull_request'
         run: npm run package:desktop:${{ matrix.package }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Installer smoke
-        if: github.event_name != 'pull_request'
         run: npm run smoke:installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Report signature status
-        if: github.event_name != 'pull_request'
         run: npm run report:signature
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
