@@ -4,7 +4,7 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M4-01 已关闭；M4-06 边界加固已实现，本地 verify 通过，待双平台 CI |
+| 当前阶段 | M4-01 与 M4-06 均已关闭（PR #26 / #27，双平台 verify 通过） |
 | 下一阶段 | M4 其余项（M4-05 审计导出 / M4-04 摘要压缩 / M4-03 隔离 / M4-02 自动更新）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
@@ -141,7 +141,7 @@
 | M4-03 | 插件进程隔离 | ⬜ | XL；sidecar 宿主 + 能力 API，内核契约不变 |
 | M4-04 | 模型摘要压缩 | ⬜ | `ModelSummarizer`、缓存、成本上限 |
 | M4-05 | 审计导出与可选遥测 | ⬜ | 事件导出、脱敏、默认关闭 |
-| M4-06 | 性能与边界加固 | 🟡 | glob/grep 遍历上限、grep 正则/行长度上限、Windows `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`；新增 5 个测试，本地 verify 通过；**待双平台 CI** |
+| M4-06 | 性能与边界加固 | ✅ | glob/grep 遍历上限、grep 正则/行长度上限、Windows `toLongPath`、UTF-16 明确报错、shell stdout+stderr 合计上限与 `StringDecoder`；新增 5 个测试；[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)：macOS 1m24s、Windows 3m23s（含打包与安装冒烟） |
 
 ---
 
@@ -162,6 +162,7 @@
 | `once keychain` 实跑 | ✅ set（stdin）→ get → delete → missing get 退出码 1；条目不在 argv/历史中 |
 | `${keychain:NAME}` 实跑 | ✅ 真实钥匙串命中解析；删除后回退 env 并产生「回退到环境变量」告警 |
 | 工具边界测试 | ✅ tools-fs：UTF-16 报错、glob 扫描上限、grep 超长正则/超长行；tools-shell：stdout+stderr 合计上限、多字节跨 chunk 无 U+FFFD |
+| GitHub Actions [run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948) | ✅ M4-06 双平台 verify + 打包 + 安装冒烟通过（macOS 1m24s、Windows 3m23s） |
 | `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：两会话（12 + 4 条消息）、echo 工具、审批允许、审批拒绝后继续（工具卡 error）、列表切换、SIGKILL 后重启恢复当前会话并切换到另一会话、退出清理 endpoint |
 | `npm run smoke:packaged` | ✅ 打包后的 `once.app`：asar 存在、utilityProcess 从 `app.asar.unpacked` 启动、完整 UI 冒烟通过、退出清理 endpoint |
 | `npm run smoke:installer`（macOS） | ✅ 构建 `once-0.0.0-x64.dmg`，`hdiutil` 挂载后直接运行 `once.app`，完整 M3-05 端到端通过并卸载 |
@@ -579,8 +580,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 1. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
 2. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
-3. **M4-06 收尾**：提 PR 跑双平台 CI，通过后转 ✅。
-4. **M4 其余项**：M4-05 审计导出 → M4-04 摘要压缩 → M4-03 插件隔离；M4-02 等 M3-04 证书。
+3. **M4 其余项**：M4-05 审计导出 → M4-04 摘要压缩 → M4-03 插件隔离；M4-02 等 M3-04 证书。
 
 ---
 
@@ -697,3 +697,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：完成 M4-01 系统钥匙串：`@once/platform` keychain（macOS `security` stdin / Windows `PasswordVault`）、宿主 `${keychain:NAME}` 插值（env 回退告警）、CLI `once keychain set/get/delete`、`config.get` 凭据脱敏；新增 8 个测试；首次 CI 暴露 Windows `powershell -Command -` 的多行块解析问题，改为单行语句 + CRLF 后双平台通过。
 - **2026-11-29**：M4-01 双平台 CI 通过（[run 46241586882](https://github.com/onceccc/once-harness/actions/runs/46241586882)），Windows `PasswordVault` 真实往返验证通过；PR #26 已合并。
 - **2026-11-29**：完成 M4-06 边界加固：遍历扫描上限、Windows 长路径 `toLongPath`、UTF-16 明确报错、shell 合计输出上限与 `StringDecoder`、grep 正则/行长度上限；新增 5 个测试，本地 verify 通过。
+- **2026-11-29**：M4-06 双平台 CI 通过（[run 46245490948](https://github.com/onceccc/once-harness/actions/runs/46245490948)），PR #27 待合并。
