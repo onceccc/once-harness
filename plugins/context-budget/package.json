@@ -20,6 +20,82 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "enabled",
+        "label": "启用压缩",
+        "type": "boolean",
+        "default": true,
+        "description": "关闭后不压缩上下文。"
+      },
+      {
+        "key": "maxInputTokens",
+        "label": "压缩阈值（token）",
+        "type": "number",
+        "default": 100000,
+        "description": "估算输入超过该值时触发压缩。"
+      },
+      {
+        "key": "keepRecentMessages",
+        "label": "保留最近消息条数",
+        "type": "number",
+        "default": 8,
+        "description": "压缩时原样保留的最近消息数量。"
+      },
+      {
+        "key": "keepFirstUser",
+        "label": "保留首条用户消息",
+        "type": "boolean",
+        "default": true,
+        "description": "始终保留第一条用户消息。"
+      },
+      {
+        "key": "summaryMaxChars",
+        "label": "摘要最大字符数",
+        "type": "number",
+        "default": 2000,
+        "description": "被压缩内容生成的摘要长度上限。"
+      },
+      {
+        "key": "charsPerToken",
+        "label": "每 token 字符数",
+        "type": "number",
+        "default": 4,
+        "description": "粗略 token 估算比例。"
+      },
+      {
+        "key": "summarizer",
+        "label": "摘要方式",
+        "type": "select",
+        "default": "extractive",
+        "options": [
+          { "value": "extractive", "label": "抽取式（本地）" },
+          { "value": "model", "label": "模型摘要" }
+        ],
+        "description": "model 模式会额外调用当前模型生成摘要。"
+      },
+      {
+        "key": "modelMaxInputChars",
+        "label": "模型摘要输入上限（字符）",
+        "type": "number",
+        "default": 8000,
+        "description": "model 模式传给摘要模型的输入上限。"
+      },
+      {
+        "key": "modelTimeoutMs",
+        "label": "摘要模型超时（毫秒）",
+        "type": "number",
+        "default": 15000,
+        "description": "单次摘要模型调用超时。"
+      },
+      {
+        "key": "maxModelCallsPerSession",
+        "label": "每会话模型摘要次数",
+        "type": "number",
+        "default": 10,
+        "description": "每个会话最多调用模型摘要的次数。"
+      }
+    ]
   }
 }

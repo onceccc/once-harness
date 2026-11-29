@@ -21,6 +21,71 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "module",
+        "label": "子进程模块",
+        "type": "string",
+        "placeholder": "/Users/me/plugins/my-plugin.mjs",
+        "description": "子进程加载的模块：绝对路径或包说明符，相对路径会被拒绝。"
+      },
+      {
+        "key": "capabilities",
+        "label": "能力（JSON 数组）",
+        "type": "json",
+        "default": ["tools", "hooks", "events", "commands", "providers", "store"],
+        "description": "允许子进程注册的能力集合。"
+      },
+      {
+        "key": "dataDir",
+        "label": "子进程 dataDir",
+        "type": "string",
+        "default": "sidecar",
+        "description": "相对路径按插件 dataDir 解析。"
+      },
+      {
+        "key": "config",
+        "label": "透传配置（JSON 对象）",
+        "type": "json",
+        "placeholder": "{ \"foo\": \"bar\" }",
+        "description": "原样传给子进程插件的 ctx.config。"
+      },
+      {
+        "key": "env",
+        "label": "环境变量（JSON 对象）",
+        "type": "json",
+        "placeholder": "{ \"MY_TOKEN\": \"${env:MY_TOKEN}\" }",
+        "description": "额外传给子进程的环境变量。"
+      },
+      {
+        "key": "setupTimeoutMs",
+        "label": "启动握手超时（毫秒）",
+        "type": "number",
+        "default": 5000,
+        "description": "子进程启动与 ready 握手超时。"
+      },
+      {
+        "key": "callTimeoutMs",
+        "label": "调用超时（毫秒）",
+        "type": "number",
+        "default": 60000,
+        "description": "工具 / 命令调用超时。"
+      },
+      {
+        "key": "disposeTimeoutMs",
+        "label": "关闭超时（毫秒）",
+        "type": "number",
+        "default": 2000,
+        "description": "关闭握手超时，超时后终止进程树。"
+      },
+      {
+        "key": "maxMessageBytes",
+        "label": "单条消息上限（字节）",
+        "type": "number",
+        "default": 10485760,
+        "description": "单条 NDJSON 消息上限（默认 10MB）。"
+      }
+    ]
   }
 }

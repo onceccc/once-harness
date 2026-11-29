@@ -21,6 +21,29 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "timeoutMs",
+        "label": "默认超时（毫秒）",
+        "type": "number",
+        "default": 120000,
+        "description": "调用未指定 timeout_ms 时的默认超时。"
+      },
+      {
+        "key": "maxTimeoutMs",
+        "label": "最大超时（毫秒）",
+        "type": "number",
+        "default": 600000,
+        "description": "单次调用允许的最大超时。"
+      },
+      {
+        "key": "maxOutputChars",
+        "label": "输出上限（字符）",
+        "type": "number",
+        "default": 100000,
+        "description": "stdout + stderr 合计字符上限。"
+      }
+    ]
   }
 }

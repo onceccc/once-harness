@@ -64,16 +64,20 @@ Electron main（启动器）
 - `session`：`UiSessionView`，包含**保序的 `messages`** 与派生 `timeline`；
 - `sessions` / `plugins` / `approval` / `banner`；
 - `modelCatalog` / `defaultModel` / `selectedModel`；
-- `setup` / `docs` / `sidebarTab`。
+- `setup` / `docs` / `settings` / `sidebarTab`。
+
+`settings` 是插件设置页快照（`openId` / `loaded` / `saving` / `values` / `error`）。插件列表只包含构建期目录里**有 README** 的插件，并带上 `package.json` `harness.config` 声明的字段；`config` 非空的插件行显示设置按钮。
 
 `timeline` 是为默认渲染器准备的便捷视图；自定义渲染器需要原始块顺序时应使用 `session.messages`，不要把 `timeline` 当成唯一数据源。
 
 ### `UiActions`
 
-`createSession`、`selectSession`、`submitTurn`、`cancelTurn`、`setSidebarTab`、`openPluginDoc`、`closeDocs`、`changeModel`、`openSetup`、`closeSetup`、`saveSetup`、`decide`。
+`createSession`、`selectSession`、`submitTurn`、`cancelTurn`、`setSidebarTab`、`openPluginDoc`、`closeDocs`、`openPluginSettings`、`closePluginSettings`、`savePluginSettings`、`changeModel`、`openSetup`、`closeSetup`、`saveSetup`、`decide`。
 
-- `submitTurn` 与 `saveSetup` 返回是否成功；workbench 据此清空输入。
+- `submitTurn`、`saveSetup` 与 `savePluginSettings` 返回是否成功；workbench 据此清空输入或保留表单。
 - 表单校验（空 Key、Base URL、模型名）在 shell，workbench 只提交原始值。
+- 插件设置：workbench 按字段类型收集值后交给 shell；shell 通过 preload IPC 调 main。main 只接受构建目录中登记的插件与字段，按类型校验后合并写入 `~/.once/config.json`，再重启宿主生效；空字符串表示删除该键。
+- 插件说明与设置互斥：打开设置会关闭 README，按 Esc 关闭当前主区域视图。
 
 ### `UiWorkbench`
 
@@ -116,7 +120,10 @@ Phase 1 默认注册 `user` / `assistant` / `tool` 三种渲染器。后续内�
 | `plugins/ui-default/src/markdown.ts` | 极简 Markdown → DOM，只写 `textContent` |
 | `plugins/ui-default/assets/template.html` | 默认 workbench 布局模板（构建复制到 `dist/`） |
 | `plugins/ui-default/assets/style.css` | 默认 workbench 样式（构建复制到 `dist/`） |
-| `apps/desktop/src/client/app.ts` | UI shell：连接、折叠、审批路由、动作 |
+| `apps/desktop/src/client/app.ts` | UI shell：连接、折叠、审批路由、动作、插件目录与设置页状态 |
+| `apps/desktop/src/settings/plugin-settings.ts` | 插件设置：读取构建目录、按字段类型校验、合并写入用户配置 |
+| `scripts/build-plugin-docs.mjs` | 构建 `{ docs, plugins }`：汇总 README 与 `harness.config`，跳过无 README 插件 |
+| `apps/desktop/runtime/preload.cjs` | 渲染层特权桥：bootstrap、Provider 引导、插件配置读写、宿主状态 |
 | `apps/desktop/src/client/ui/registry.ts` | 内置 UI 插件白名单与动态加载器 |
 | `apps/desktop/src/launcher/builtin-ui-plugins.ts` | 内置 UI 插件资产根（`node_modules/@once/plugin-ui-default`） |
 | `apps/desktop/src/launcher/app-protocol.ts` | `app://once` 路由，含 `/ui-plugins/<id>/...` |

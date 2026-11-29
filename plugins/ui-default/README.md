@@ -2,7 +2,7 @@
 
 ## 用途
 
-桌面默认 workbench：拥有窗口内的布局、侧栏、对话消息、工具卡、审批弹窗、模型选择与 Provider 配置界面。它是 **客户端 UI 插件**，由桌面 UI host 通过 `@once/ui-sdk` 契约装载，不进入宿主进程，也不注册任何内核 tool/provider/store/hook。
+桌面默认 workbench：拥有窗口内的布局、侧栏、对话消息、工具卡、审批弹窗、模型选择、Provider 配置界面，以及插件 README / 插件设置页。它是 **客户端 UI 插件**，由桌面 UI host 通过 `@once/ui-sdk` 契约装载，不进入宿主进程，也不注册任何内核 tool/provider/store/hook。
 
 Phase 1 只允许桌面内置白名单加载本包；不扫描用户目录，不加载第三方 UI 代码。
 

@@ -49,12 +49,33 @@ export interface UiSessionSummary {
   updatedAt: number;
 }
 
+/** 插件在 package.json `harness.config` 中声明的可配置项，由壳层校验后交给 workbench 渲染。 */
+export type UiPluginConfigType = 'string' | 'text' | 'number' | 'boolean' | 'select' | 'json';
+
+export interface UiPluginConfigOption {
+  value: string;
+  label: string;
+}
+
+export interface UiPluginConfigField {
+  key: string;
+  label: string;
+  type: UiPluginConfigType;
+  description?: string;
+  placeholder?: string;
+  secret?: boolean;
+  default?: string | number | boolean;
+  options?: readonly UiPluginConfigOption[];
+}
+
 export interface UiPluginInfo {
   id: string;
   state: string;
   source?: string;
   lastError?: string;
   builtin?: boolean;
+  /** 非空表示插件可配置，插件行显示设置按钮。 */
+  config?: readonly UiPluginConfigField[];
 }
 
 export interface UiApprovalTool {
@@ -129,6 +150,16 @@ export interface UiDocsState {
   error: string;
 }
 
+/** 插件设置页：values 是用户配置中的原始值，缺省值由字段 default 补齐。 */
+export interface UiPluginSettingsState {
+  openId?: string;
+  loaded: boolean;
+  saving: boolean;
+  saved: boolean;
+  values: Readonly<Record<string, unknown>>;
+  error: string;
+}
+
 export interface UiState {
   appVersion: string;
   dataDir: string;
@@ -146,6 +177,7 @@ export interface UiState {
   selectedModel: string;
   setup: UiSetupState;
   docs: UiDocsState;
+  settings: UiPluginSettingsState;
   sidebarTab: SidebarTab;
 }
 
@@ -165,6 +197,10 @@ export interface UiActions {
   setSidebarTab(tab: SidebarTab): void;
   openPluginDoc(id: string): void;
   closeDocs(): void;
+  openPluginSettings(id: string): void;
+  closePluginSettings(): void;
+  /** 返回是否保存成功；workbench 据此保留表单并展示错误。 */
+  savePluginSettings(values: Readonly<Record<string, unknown>>): Promise<boolean>;
   changeModel(model: string): Promise<void>;
   openSetup(): void;
   closeSetup(dismiss: boolean): void;

@@ -55,12 +55,24 @@ export interface SessionSnapshot {
   pendingApproval?: ApprovalView;
 }
 
+export interface PluginConfigField {
+  key: string;
+  label: string;
+  type: 'string' | 'text' | 'number' | 'boolean' | 'select' | 'json';
+  description?: string;
+  placeholder?: string;
+  secret?: boolean;
+  default?: string | number | boolean;
+  options?: readonly { value: string; label: string }[];
+}
+
 export interface PluginInfo {
   id: string;
   state: string;
   source?: string;
   lastError?: string;
   builtin?: boolean;
+  config?: readonly PluginConfigField[];
 }
 
 export interface CapabilitySnapshot {

@@ -20,6 +20,47 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "enabled",
+        "label": "启用审计导出",
+        "type": "boolean",
+        "default": false,
+        "description": "默认关闭；开启后把宿主事件写入本地 JSONL。"
+      },
+      {
+        "key": "mode",
+        "label": "导出模式",
+        "type": "select",
+        "default": "redacted",
+        "options": [
+          { "value": "redacted", "label": "redacted（脱敏全量）" },
+          { "value": "metadata", "label": "metadata（仅元信息）" }
+        ],
+        "description": "metadata 只写事件类型、工具名、决策与计数。"
+      },
+      {
+        "key": "dir",
+        "label": "输出目录",
+        "type": "string",
+        "default": "audit",
+        "description": "相对路径按插件 dataDir 解析，也允许绝对路径。"
+      },
+      {
+        "key": "includeTransient",
+        "label": "包含流式增量",
+        "type": "boolean",
+        "default": false,
+        "description": "是否导出 transient 事件（流式增量等）。"
+      },
+      {
+        "key": "redactPatterns",
+        "label": "按凭据形态脱敏",
+        "type": "boolean",
+        "default": true,
+        "description": "额外替换 Bearer、sk-、私钥块等常见凭据形态。"
+      }
+    ]
   }
 }

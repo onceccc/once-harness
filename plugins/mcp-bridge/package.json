@@ -21,6 +21,43 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "command",
+        "label": "启动命令",
+        "type": "string",
+        "placeholder": "npx",
+        "description": "要启动的可执行文件；不会经过 shell 解析。"
+      },
+      {
+        "key": "args",
+        "label": "参数（JSON 数组）",
+        "type": "json",
+        "default": [],
+        "placeholder": "[\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/path\"]",
+        "description": "传给启动命令的参数数组。"
+      },
+      {
+        "key": "env",
+        "label": "环境变量（JSON 对象）",
+        "type": "json",
+        "placeholder": "{ \"MY_TOKEN\": \"${env:MY_TOKEN}\" }",
+        "description": "追加或覆盖的环境变量。"
+      },
+      {
+        "key": "cwd",
+        "label": "工作目录",
+        "type": "string",
+        "description": "子进程工作目录；留空继承宿主。"
+      },
+      {
+        "key": "timeoutMs",
+        "label": "超时（毫秒）",
+        "type": "number",
+        "default": 30000,
+        "description": "初始化、tools/list 与每次 tools/call 的超时。"
+      }
+    ]
   }
 }

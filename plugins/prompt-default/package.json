@@ -21,6 +21,16 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "instructions",
+        "label": "附加项目约定",
+        "type": "text",
+        "default": "",
+        "placeholder": "例如：本仓库使用 TypeScript strict，提交前跑 npm run verify",
+        "description": "追加在基础系统段后的项目约定；留空表示不追加。"
+      }
+    ]
   }
 }

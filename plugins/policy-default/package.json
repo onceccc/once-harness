@@ -20,6 +20,20 @@
     "apiVersion": 1,
     "main": "./dist/index.js",
     "platforms": ["darwin", "win32"],
-    "requires": { "harness": ">=0.0.0 <1.0.0" }
+    "requires": { "harness": ">=0.0.0 <1.0.0" },
+    "config": [
+      {
+        "key": "mode",
+        "label": "审批模式",
+        "type": "select",
+        "default": "ask",
+        "options": [
+          { "value": "ask", "label": "询问（默认）" },
+          { "value": "allow", "label": "放行非高危写入" },
+          { "value": "deny", "label": "除只读外全部拒绝" }
+        ],
+        "description": "ask 交互审批；allow 非高危写操作直接放行；deny 除只读外全部拒绝。高危规则始终拒绝。"
+      }
+    ]
   }
 }
