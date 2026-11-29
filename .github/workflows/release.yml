@@ -41,7 +41,7 @@ jobs:
         if: env.CSC_LINK != ''
         run: npm run report:signature -- --require-signed
       - name: Write signature summary
-        run: npm run report:signature > signature-mac.txt
+        run: npm run report:signature -- --output signature-mac.txt
       - uses: actions/upload-artifact@v4
         with:
           name: mac-artifacts
@@ -76,7 +76,7 @@ jobs:
         if: env.CSC_LINK != ''
         run: npm run report:signature -- --require-signed
       - name: Write signature summary
-        run: npm run report:signature > signature-win.txt
+        run: npm run report:signature -- --output signature-win.txt
       - uses: actions/upload-artifact@v4
         with:
           name: win-artifacts

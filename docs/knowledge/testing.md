@@ -92,6 +92,7 @@ apps/desktop/test/host-process.test.ts               M3-01 真实宿主子进程
 apps/desktop/test/security.test.ts                   M3-01 窗口选项/CSP/preload 最小面
 apps/desktop/test/client-state.test.ts               M3-02 事件折叠/seq 去重/工具卡/审批快照
 apps/desktop/test/client-protocol.test.ts            M3-02 渲染层 JSON-RPC 客户端
+apps/desktop/test/release-scripts.test.ts            M3-06 release notes / SHA256SUMS 脚本
 ```
 
 ---
@@ -295,8 +296,8 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | --- | --- |
 | `v*` tag 触发双平台打包与安装冒烟 | `.github/workflows/release.yml`、静态门禁 |
 | tag 版本注入产物与应用版本 | `ONCE_DESKTOP_VERSION=v0.3.0` + staging/electron-builder |
-| SHA256SUMS 稳定生成 | `node scripts/checksums.mjs <dir>` |
-| release notes 含安装、签名状态、变更、校验 | `node scripts/release-notes.mjs v0.3.0 <out> <dir>` |
+| SHA256SUMS 稳定生成 | `apps/desktop/test/release-scripts.test.ts`、`node scripts/checksums.mjs <dir>` |
+| release notes 含安装、签名状态、变更、校验 | `release-scripts.test.ts`、`node scripts/release-notes.mjs v0.3.0 <out> <dir>` |
 | draft release 上传 dmg/exe/checksums | `gh release create --draft`（首次真实 tag 运行时验证） |
 
 ### M3-04 签名与公证

@@ -6,13 +6,16 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const desktopDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const outDir = join(desktopDir, '.stage', 'out');
 const requireSigned = process.argv.includes('--require-signed');
+const outputIndex = process.argv.indexOf('--output');
+const outputPath = outputIndex >= 0 ? process.argv[outputIndex + 1] : undefined;
+const reportLines = [];
 
 let ok = true;
 let found = false;
@@ -32,11 +35,11 @@ if (process.platform === 'darwin') {
   const stapled = capture('xcrun', ['stapler', 'validate', app]).status === 0;
   const gatekeeper = capture('spctl', ['--assess', '--type', 'execute', '-vv', app]).status === 0;
 
-  console.log(`signature: ${signed ? 'signed' : 'unsigned'}`);
-  if (authorities.length > 0) console.log(`signature.authority: ${authorities.join(' -> ')}`);
-  console.log(`signature.verify: ${verified ? 'pass' : 'fail'}`);
-  console.log(`notarization.stapled: ${stapled ? 'yes' : 'no'}`);
-  console.log(`gatekeeper: ${gatekeeper ? 'accepted' : 'rejected'}`);
+  report(`signature: ${signed ? 'signed' : 'unsigned'}`);
+  if (authorities.length > 0) report(`signature.authority: ${authorities.join(' -> ')}`);
+  report(`signature.verify: ${verified ? 'pass' : 'fail'}`);
+  report(`notarization.stapled: ${stapled ? 'yes' : 'no'}`);
+  report(`gatekeeper: ${gatekeeper ? 'accepted' : 'rejected'}`);
 
   if (!signed || !verified || !stapled || !gatekeeper) ok = false;
 } else if (process.platform === 'win32') {
@@ -48,8 +51,8 @@ if (process.platform === 'darwin') {
   found = true;
   for (const target of targets) {
     const result = signerOf(target);
-    console.log(`signature: ${result.status}  ${target}`);
-    if (result.subject) console.log(`signature.subject: ${result.subject}`);
+    report(`signature: ${result.status}  ${target}`);
+    if (result.subject) report(`signature.subject: ${result.subject}`);
     if (result.status !== 'Valid') ok = false;
   }
 } else {
@@ -59,12 +62,21 @@ if (process.platform === 'darwin') {
 
 if (!found) ok = false;
 if (!ok) {
-  console.log(
+  report(
     `signature: ${requireSigned ? '缺少有效签名/公证' : 'unsigned（降级构建，签名与公证需要证书 secrets）'}`,
   );
-  if (requireSigned) process.exit(1);
 } else {
-  console.log('signature: 全部产物签名/公证有效');
+  report('signature: 全部产物签名/公证有效');
+}
+
+if (outputPath) {
+  await writeFile(outputPath, `${reportLines.join('\n')}\n`);
+}
+if (!ok && requireSigned) process.exit(1);
+
+function report(line) {
+  console.log(line);
+  reportLines.push(line);
 }
 
 function capture(command, args) {
@@ -80,7 +92,7 @@ function signerOf(path) {
     encoding: 'utf8',
   });
   try {
-    const parsed = JSON.parse(result.stdout.trim());
+    const parsed = JSON.parse(result.stdout.replace(/^\uFEFF/, '').trim());
     return { status: parsed.Status ?? 'Unknown', subject: parsed.Subject ?? '' };
   } catch {
     return { status: 'Unknown', subject: '' };
