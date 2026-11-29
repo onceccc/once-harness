@@ -169,6 +169,47 @@ test('非法安装说明符/内置插件删除报错，config.set 更新模型�
   }
 });
 
+test('config.get 对疑似凭据字段脱敏', async () => {
+  const host = await createHost({
+    config: {
+      model: 'scripted/model',
+      cwd: '/work',
+      dataDir: '/tmp/once-protocol-redact',
+      pluginsConfig: {
+        tools: {
+          apiKey: 'sk-secret-value',
+          token: 'tok-value',
+          baseUrl: 'https://example.test',
+          nested: { password: 'pw-value', ok: 1, maxInputTokens: 60000 },
+        },
+      },
+    },
+    configFiles: false,
+    plugins: [toolsPlugin],
+  });
+  const server = createProtocolServer(host, { serverVersion: 'test' });
+  const connection = server.createConnection();
+  try {
+    await initializeAdmin(connection);
+    const got = resultOf<{ config: { pluginsConfig: Record<string, Record<string, unknown>> } }>(
+      await connection.handle(request('config.get', 2, {})),
+    );
+    const tools = got.config.pluginsConfig['tools'] ?? {};
+    assert.equal(tools['apiKey'], '[redacted]');
+    assert.equal(tools['token'], '[redacted]');
+    assert.equal(tools['baseUrl'], 'https://example.test');
+    const nested = tools['nested'] as Record<string, unknown>;
+    assert.equal(nested['password'], '[redacted]');
+    assert.equal(nested['ok'], 1);
+    assert.equal(nested['maxInputTokens'], 60000);
+    assert.ok(!JSON.stringify(got).includes('sk-secret-value'));
+    assert.ok(!JSON.stringify(got).includes('pw-value'));
+  } finally {
+    server.close();
+    await host.close();
+  }
+});
+
 test('plugin.install / remove 经协议安装并删除用户插件', async () => {
   const root = await mkdtemp(join(tmpdir(), 'once-protocol-install-'));
   const calls: string[][] = [];

@@ -30,10 +30,11 @@ import {
 } from '@once/host/demo';
 import { createTerminalApprover, type Prompter } from './approval.js';
 import { HELP_TEXT, UsageError, parseArgs, type CliCommand, type CommonOptions } from './args.js';
+import { runKeychain } from './keychain.js';
 import { createRenderer } from './renderer.js';
 
 const DEFAULT_MODEL = `${MOCK_PROVIDER_ID}/${MOCK_MODEL_ID}`;
-const VERSION = '0.0.0 (M2)';
+const VERSION = '0.0.0 (M4)';
 const POLICY_PLUGIN = '@once/plugin-policy-default';
 const STORE_PLUGIN = '@once/plugin-store-jsonl';
 const DEFAULT_PLUGINS = [
@@ -65,6 +66,10 @@ async function main(): Promise<void> {
   }
   if (command.kind === 'version') {
     process.stdout.write(`once ${VERSION}\n`);
+    return;
+  }
+  if (command.kind === 'keychain') {
+    await runKeychain(command);
     return;
   }
 

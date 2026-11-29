@@ -74,7 +74,7 @@ const response = await connection.handle({
 | `plugin.reload` | `{ id, force?, timeoutMs? }` | 同上；需要 admin |
 | `plugin.install` | `{ spec }` | `{ id, version, state, plugin, capabilities }`；需要 admin |
 | `plugin.remove` | `{ id }` | `{ plugins, capabilities }`；需要 admin |
-| `config.get` | `{}` | `{ config }`；需要 admin（配置可能含已插值的机密） |
+| `config.get` | `{}` | `{ config }`；需要 admin；`apiKey` / `token` / `secret` / `password` / `credential` 等字段返回 `[redacted]` |
 | `config.set` | `{ key, value }` | `{ requiresReload }`；需要 admin |
 | `session.create` | `{ cwd? }` | `{ sessionId }` |
 | `session.resume` | `{ sessionId }` | `{ sessionId, messages, seq, model }` |
@@ -90,7 +90,7 @@ const response = await connection.handle({
 
 - `plugin.*` 直接调用宿主 `enablePlugin` / `disablePlugin` / `reloadPlugin`，因此完整继承 drain、活跃 turn 拒绝、store 特例与 `plugins.changed` 行为。
 - 会话只登记通过协议 `session.create` / `session.resume` 创建的句柄；未知会话返回 `invalid_params`，`data.code = unknown_session`。
-- `config.get` 比 architecture 更保守：当前也要求 admin，避免把插件配置中的机密暴露给只读客户端。
+- `config.get` 要求 admin，并对疑似凭据字段递归脱敏（M4-01）；admin 客户端也拿不到 `${env:...}` / `${keychain:...}` 解析后的值。
 - 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010）；宿主安装/存储/配置错误 → `host_error`（-32013），`data.code` 为 `install_error` / `plugin_builtin` / `store_unavailable` 等。
 
 ### 安装与配置更新（M2-06）
@@ -234,6 +234,7 @@ await client.close();
 | `plugin.disable` / `enable` / `reload` 与未知插件错误 |
 | 非法安装说明符、内置插件删除错误 |
 | config.set 更新 model / pluginsConfig 与 `requiresReload` |
+| `config.get` 对 apiKey / token / password 等字段脱敏，普通字段不变 |
 | 经协议安装/删除用户插件并刷新 plugin.list |
 | `plugins.changed` 通知内容 |
 | 非法信封、未知方法、客户端通知不产生响应 |

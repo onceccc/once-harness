@@ -310,6 +310,18 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
 | 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
+### M4-01 钥匙串
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| macOS 写入走 `security -i` stdin，密钥不进 argv | `packages/platform/test/keychain.test.ts` |
+| Windows 用 `PasswordVault`，base64 走 stdin 脚本 | 同上（注入 `CommandRunner`） |
+| 写入后回读校验；非法名/空值/换行/非 ASCII 结构化报错 | 同上 |
+| 真实系统钥匙串往返（macOS / Windows CI） | 同上（`currentPlatform()` 为 darwin/win32 时执行） |
+| `${keychain:NAME}` 命中、缺失回退 env 并告警、不可用降级、缓存 | `packages/host/test/config.test.ts` |
+| `once keychain set/get/delete` 参数与非法输入 | `apps/cli/test/args.test.ts` |
+| `config.get` 凭据字段脱敏 | `packages/protocol/test/protocol.test.ts` |
+
 ### M2-08 MCP Bridge
 
 | 验收点 | 测试 |

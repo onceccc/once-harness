@@ -33,6 +33,9 @@
 | endpoint 文件 | `<dataDir>/run/host.json` 权限 0600（Windows 尝试收紧）；只删除 token 匹配的文件 | `packages/protocol/src/endpoint.ts`、`test/transport.test.ts` |
 | token 可见范围 | 只存在于宿主内存、启动输出、0600 endpoint 与 preload 提供给本地渲染层的快照；不写入会话日志 | `packages/protocol`、`apps/desktop/src/host-main.ts` |
 | 凭据不落日志 | Provider 错误信息不回显 API key；API key 只放请求头，不写入事件/日志 | `plugins/provider-anthropic/test/anthropic.test.ts`、`provider-openai/test/openai.test.ts`（错误不泄露 key） |
+| 系统钥匙串 | `${keychain:NAME}` 由宿主经 `@once/platform` 读取 macOS Keychain / Windows Credential Manager；缺失回退 env 并告警，从不打印值 | `packages/platform/test/keychain.test.ts`、`packages/host/test/config.test.ts` |
+| 密钥不进 argv | macOS 写入走 `security -i` 的 stdin；Windows 把 base64 放进 PowerShell stdin 脚本；写入后回读校验 | `packages/platform/test/keychain.test.ts`（断言 argv 不含密钥） |
+| 协议不泄露配置密钥 | `config.get` 对 `apiKey`/`token`/`secret`/`password`/`credential` 递归返回 `[redacted]`，admin 客户端也拿不到解析后的值 | `packages/protocol/test/protocol.test.ts` |
 
 ## 4. 桌面渲染层（M3-01）
 
@@ -52,5 +55,6 @@
 - **插件代码与宿主同权限**：插件是可执行代码，没有沙箱；安装第三方插件等于信任其作者。插件进程隔离属于 M4-03。
 - **项目配置仍可能影响运行时**：项目配置只能收紧，但配置内容本身可能影响工具行为；clone 后运行前应检查 `.once/config.json`。
 - **MCP Server 不是安全沙箱**：MCP Bridge 复用审批路径，但 Server 自身的网络与文件访问不受限制。
+- **钥匙串不是万能的**：条目只接受可打印 ASCII；macOS 通过 `/usr/bin/security` 读写，Windows 依赖当前用户的 `PasswordVault`（服务账户/无会话环境可能不可用，此时回退 env 并告警）；解析后的密钥仍在宿主内存与插件配置对象中，插件不得转存或打印。
 - **崩溃窗口**：工具已产生副作用但 `tool.completed` 未落盘时，恢复后视为未执行；写工具应尽量幂等（architecture §7.3）。
 - **当前发布产物未签名/公证**：签名流水线与验证已实现（M3-04），但证书 secrets 尚未配置；常规 CI 产物是 unsigned 降级构建，用户需自行放行。配置证书后 `release-sign.yml` 会强制签名与公证。

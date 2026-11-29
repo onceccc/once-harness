@@ -6,3 +6,4 @@ export * from './kill.js';
 export * from './path.js';
 export * from './eol.js';
 export * from './encoding.js';
+export * from './keychain.js';

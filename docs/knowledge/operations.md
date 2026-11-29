@@ -44,6 +44,19 @@ node apps/cli/dist/main.js --help
 
 `chat` 的每次输入都会提交一个 turn；Ctrl+C 取消当前 turn，空闲时退出。
 
+### 2.1 钥匙串凭据（M4-01）
+
+```bash
+once keychain set ANTHROPIC_API_KEY     # 隐藏输入；也可 echo -n KEY | once keychain set NAME
+once keychain get ANTHROPIC_API_KEY     # 输出到 stdout，未找到退出码 1
+once keychain delete ANTHROPIC_API_KEY
+```
+
+- 存储位置：macOS Keychain / Windows Credential Manager，服务名固定 `once-harness`。
+- 配置里只写 `"apiKey": "${keychain:ANTHROPIC_API_KEY}"`；条目不存在时回退同名环境变量并在启动日志告警，两者都没有则启动失败（只报名字）。
+- 只接受可打印 ASCII，长度 ≤ 8192；密钥不进 argv、shell 历史或日志。
+- 拿到真实 key 后可用 `npm run smoke:real` 验收（见 §9）。
+
 ---
 
 ## 3. 守护进程与 attach
@@ -161,6 +174,9 @@ npm run release:checksums -- apps/desktop/.stage/out
 | `npm run typecheck` 找不到模块 | 未 `npm install` 或未构建 | `npm install && npm run build` |
 | 桌面宿主反复 `restarting` 后 `failed` | 数据目录被其他宿主占用、插件 setup 失败或 Node ABI 不匹配 | 看渲染页 `lastError` 与宿主日志；关闭占用进程或调整插件 |
 | `smoke:desktop` 提示找不到 Electron | 依赖未安装或二进制下载失败 | `npm install`；CI 中检查网络与 npm 缓存 |
+| 启动告警「钥匙串未提供 NAME，已回退到环境变量」 | `${keychain:NAME}` 缺失，env 有同名变量 | `once keychain set NAME` 写入钥匙串 |
+| `引用了未设置的钥匙串条目` | 钥匙串与 env 都没有 | 按提示写入钥匙串；配置只写占位符 |
+| `当前平台不支持系统钥匙串` | 在非 macOS / Windows 上使用 `${keychain:...}` | 改用 `${env:NAME}` |
 
 ---
 
@@ -229,7 +245,8 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - 文件/Shell 工具已可用；`demo_write` 仍是不落盘的演示工具。
 - 宿主支持 drain / enable / disable / reload 与转 JSON-RPC；CLI 提供 `once plugin ...`。
 - WS 传输、会话订阅、远程提交与审批路由已可用。
-- 桌面客户端已可用（M3-01/02）：窗口 + 宿主监管 + 会话/流式消息/工具卡/审批/插件状态；安装包尚未实现。
+- 桌面客户端已可用（M3-01..05）：窗口 + 宿主监管 + 会话/流式消息/工具卡/审批/插件状态；dmg / NSIS 安装包与发布流水线已实现。
+- 钥匙串凭据已可用（M4-01）：`${keychain:NAME}` + `once keychain set/get/delete`，缺失回退 env 并告警。
 
 面向最终用户的安装、模型配置、插件管理与排障见 [user-guide.md](../user-guide.md)。
 

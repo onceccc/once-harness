@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@once/host": "0.0.0",
+    "@once/platform": "0.0.0",
     "@once/protocol": "0.0.0",
     "@once/plugin-context-budget": "0.0.0",
     "@once/plugin-policy-default": "0.0.0",

@@ -187,13 +187,15 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M3-01**：`@once/desktop` —— Electron main + `utilityProcess` 宿主监管、内部启动 IPC、崩溃重启/退避、渲染层沙箱与 CSP、最小 preload；真实 Electron 冒烟覆盖崩溃重启与重连。
 - **M3-02**：桌面对话客户端 —— `app://once` 安全加载、会话列表/新建/恢复、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、按 seq 去重与断线快照恢复。详见 [modules/desktop.md](modules/desktop.md)。
 - **M3-03**：桌面打包 —— workspace 依赖物化 staging、electron-builder、asar + unpack、图标、dmg 与 NSIS；CI 在双平台运行安装冒烟（挂载 dmg / 静默安装 NSIS）。
+- **M3-04..07**：签名/公证流水线与验证脚本、桌面端到端、tag 发布流水线（draft release + checksum）、用户文档。真实签名/公证证据待证书 secrets。
+- **M4-01**：系统钥匙串 —— `@once/platform` 的 `keychainGet/Set/Delete`（macOS `security` / Windows `PasswordVault`），宿主 `${keychain:NAME}` 插值（缺失回退 env 并告警），CLI `once keychain set/get/delete`，`config.get` 凭据脱敏。
 
 尚未实现（不要当成可用能力）：
 
-- 安装包签名、公证与发布流水线（M3-04、M3-06）。
+- 真实签名/公证证据（证书 secrets 未配置；流水线与降级报告已实现）。
 - 桌面 Markdown 渲染、工作目录选择器、插件启停按钮与设置界面。
 - stdio 宿主传输（CLI/Electron 以外的协议传输）尚未实现。
 - 项目级 `pluginsConfig` 仍整体忽略（安全默认）。
-- 插件沙箱、钥匙串、自动更新（M4）。
+- 插件沙箱、自动更新（M4）。
 
 下一步任务与依赖见 [roadmap.md](../roadmap.md) 与 [progress.md](../progress.md)。

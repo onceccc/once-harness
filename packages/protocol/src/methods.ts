@@ -99,7 +99,7 @@ export async function dispatchMethod(
     }
     case 'config.get':
       requireAdmin(method, ctx);
-      return { config: host.config };
+      return { config: redactSecrets(host.config) };
     case 'config.set': {
       requireAdmin(method, ctx);
       const value = paramsObject(params);
@@ -247,6 +247,41 @@ function optionalNonNegative(value: unknown, name: string): number | undefined {
     throw new ProtocolError(JsonRpcErrorCode.invalidParams, `${name} 必须是非负有限数字`);
   }
   return Math.floor(value);
+}
+
+/** 按归一化后的完整字段名判断，避免把 maxInputTokens 之类的普通配置误伤。 */
+function isSecretKey(key: string): boolean {
+  const name = key.toLowerCase().replace(/[-_]/g, '');
+  return (
+    name === 'token' ||
+    name.endsWith('token') ||
+    name === 'secret' ||
+    name.endsWith('secret') ||
+    name === 'password' ||
+    name.endsWith('password') ||
+    name === 'credential' ||
+    name === 'credentials' ||
+    name === 'authorization' ||
+    name === 'apikey' ||
+    name.endsWith('apikey') ||
+    name === 'accesskey' ||
+    name.endsWith('accesskey') ||
+    name === 'privatekey' ||
+    name.endsWith('privatekey')
+  );
+}
+
+/** `config.get` 只返回配置形状：疑似凭据的字段一律替换为 [redacted]。 */
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (value !== null && typeof value === 'object') {
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      result[key] = isSecretKey(key) ? '[redacted]' : redactSecrets(item);
+    }
+    return result;
+  }
+  return value;
 }
 
 export function mapHostError(error: unknown): ProtocolError {

@@ -114,6 +114,16 @@ test('plugin 子命令与 --force', () => {
   }
 });
 
+test('keychain set/get/delete', () => {
+  assert.deepEqual(parseArgs(['keychain', 'set', 'ANTHROPIC_API_KEY']), {
+    kind: 'keychain',
+    action: 'set',
+    name: 'ANTHROPIC_API_KEY',
+  });
+  assert.equal(parseArgs(['keychain', 'get', 'OPENAI_API_KEY']).kind, 'keychain');
+  assert.equal(parseArgs(['keychain', 'delete', 'OPENAI_API_KEY']).kind, 'keychain');
+});
+
 test('帮助与版本', () => {
   assert.equal(parseArgs(['--help']).kind, 'help');
   assert.equal(parseArgs(['-v']).kind, 'version');
@@ -142,4 +152,8 @@ test('非法输入抛 UsageError', () => {
   assert.throws(() => parseArgs(['plugin', 'list', 'extra']), UsageError);
   assert.throws(() => parseArgs(['plugin', 'enable', 'a', 'b']), UsageError);
   assert.throws(() => parseArgs(['plugin', 'enable', 'a', '--port', '1']), UsageError);
+  assert.throws(() => parseArgs(['keychain']), UsageError);
+  assert.throws(() => parseArgs(['keychain', 'wat', 'K']), UsageError);
+  assert.throws(() => parseArgs(['keychain', 'set']), UsageError);
+  assert.throws(() => parseArgs(['keychain', 'set', 'K', 'extra']), UsageError);
 });

@@ -4,7 +4,7 @@
 
 - 源码：`packages/host/src`
 - 公开入口：`@once/host`；内存发行版：`@once/host/demo`
-- 体量预算：≤ 2000 行（当前 1959 行）
+- 体量预算：≤ 2100 行（当前 2034 行）
 - 状态：**M0 + M1 + M2-01/02/06 已实现**；JSON-RPC 方法层与传输在 `@once/protocol`（M2-03..05），CLI 插件命令在 M2-09
 
 ---
@@ -13,7 +13,7 @@
 
 | 宿主负责 | 宿主不负责 |
 | --- | --- |
-| 配置分层、信任边界、env 插值 | 权限判定（策略插件） |
+| 配置分层、信任边界、env / keychain 插值 | 权限判定（策略插件） |
 | 插件解析、manifest 校验、装载、生命周期与 drain | 工具执行语义 |
 | store 选择、durable 事件落盘、resume | 事件折叠（内核） |
 | 审批桥、日志、ID/时间注入 | 提示词与压缩（插件） |
@@ -70,13 +70,18 @@ const host = await createHost({
 - **M1 保守策略**：项目配置的 `pluginsConfig` 整体忽略并告警。原因：没有插件级“收紧 schema”时，项目可以通过配置放宽策略（例如把审批模式改为 allow）；等 M2-06 引入插件配置约束后再放开。
 - CLI 覆盖（`config`、`pluginSpecs`）受信任；`--plugin` 本地路径每次启动都需重新声明。
 
-### env 插值
+### env 与 keychain 插值（M4-01）
 
-字符串中支持 `${env:NAME}`，递归应用于整份配置：
+字符串中支持 `${env:NAME}` 与 `${keychain:NAME}`，递归应用于整份配置：
 
-- 在宿主解析，不进入日志或事件。
-- 变量缺失时抛 `ConfigError`，消息只包含变量名，不包含其它值。
-- 解析后的配置通过 `PluginContext.config` 只读地传给插件；插件不得把它写入日志/事件。
+- 两者都在宿主解析，不进入日志或事件；解析后的配置通过 `PluginContext.config` 只读地传给插件，插件不得把它写入日志/事件。
+- `${env:NAME}` 缺失时抛 `ConfigError`，消息只包含变量名。
+- `${keychain:NAME}` 调用 `@once/platform` 的 `keychainGet`；同一名字在单次加载内只查一次。
+  - 命中：直接使用；
+  - 缺失或钥匙串不可用：回退同名环境变量，`warnings` 里各告警一次（含「回退到环境变量」字样）；
+  - 两者都没有：`ConfigError`，消息只包含名字。
+- 测试通过 `LoadHostConfigOptions.keychain` 注入替身（`{ get(name) }`），不触碰真实钥匙串。
+- `config.get` 在协议层对 `apiKey` / `token` / `secret` / `password` / `credential` 等字段脱敏，避免解析后的值外泄。
 
 ### 失败处理
 
@@ -312,7 +317,7 @@ type DrainPluginOptions = {
 | `lifecycle.test.ts` | drain wait/abort、在途工具、dispose 超时/抛错、迟到注册、store force、plugins.changed |
 | `hotplug.test.ts` | disable/enable、reload、活跃 turn 拒绝/force、ESM mtime 刷新、store reload、setConfig、reload 失败隔离 |
 | `install.test.ts` | npm 参数数组、lockfile、安装/删除、builtin 保护、非法说明符 |
-| `config.test.ts` | 分层优先级、项目收紧、env 插值、错误类型、默认值 |
+| `config.test.ts` | 分层优先级、项目收紧、env 插值、keychain 命中/回退/不可用与缓存、错误类型、默认值 |
 | `version.test.ts` | semver 比较器、caret/tilde、OR |
 | `plugin-loader.test.ts` | 本地/裸包加载、manifest 各失败分支、平台跳过、默认导出 |
 | `host-store.test.ts` | durable 落盘、flush、resume、继续对话、双写者拒绝、store 不一致、配置动态加载 |
