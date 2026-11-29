@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPluginConformanceTests, type Plugin } from '@once/plugin-sdk';
 import anthropicPlugin from '@once/plugin-provider-anthropic';
+import auditPlugin from '@once/plugin-audit-export';
 import openaiPlugin from '@once/plugin-provider-openai';
 import budgetPlugin, { createContextBudgetPlugin } from '@once/plugin-context-budget';
 import policyPlugin from '@once/plugin-policy-default';
@@ -20,6 +21,7 @@ const plugins: Array<{ name: string; plugin: Plugin }> = [
   { name: 'store-jsonl', plugin: storePlugin },
   { name: 'tools-fs', plugin: fsPlugin },
   { name: 'tools-shell', plugin: shellPlugin },
+  { name: 'audit-export', plugin: auditPlugin },
 ];
 
 test('官方插件全部通过 SDK 一致性测试', async () => {

@@ -1,0 +1,25 @@
+{
+  "name": "@once/plugin-audit-export",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "审计导出：事件写入本地 JSONL，字段脱敏；默认关闭，可切 metadata 模式",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@once/plugin-sdk": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "harness": {
+    "apiVersion": 1,
+    "main": "./dist/index.js",
+    "platforms": ["darwin", "win32"],
+    "requires": { "harness": ">=0.0.0 <1.0.0" }
+  }
+}

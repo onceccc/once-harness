@@ -55,6 +55,7 @@
 | [modules/provider-openai.md](modules/provider-openai.md) | OpenAI 兼容 Provider：SSE chunk、工具调用、本地网关 | `plugins/provider-openai` |
 | [modules/context-budget.md](modules/context-budget.md) | 上下文预算：估算、裁剪点、摘要视图、按 seq 缓存 | `plugins/context-budget` |
 | [modules/mcp-bridge.md](modules/mcp-bridge.md) | MCP Bridge：stdio JSON-RPC、工具发现/调用、注解映射、子进程清理 | `plugins/mcp-bridge` |
+| [modules/audit-export.md](modules/audit-export.md) | 审计导出：本地 JSONL、redacted/metadata 模式、字段与形态脱敏、默认关闭 | `plugins/audit-export` |
 | [plugin-development.md](plugin-development.md) | 插件开发手册：形态、工具、Provider、钩子、命令、存储、测试、打包、信任模型 | `packages/plugin-sdk`、`plugins/*`（M1 起） |
 | [plugin-api-reference.md](plugin-api-reference.md) | 契约速查：Harness、PluginContext、钩子、事件、Tool/Provider/Command/SessionStore、限制与错误码 | `packages/kernel` 导出 |
 | [testing.md](testing.md) | `verify` 流水线、测试替身、静态门禁、双平台验证、验收映射 | `*/test`、`scripts/` |
@@ -81,6 +82,7 @@
 - `@once/plugin-provider-openai` → [modules/provider-openai.md](modules/provider-openai.md)
 - `@once/plugin-context-budget` → [modules/context-budget.md](modules/context-budget.md)
 - `@once/plugin-mcp-bridge` → [modules/mcp-bridge.md](modules/mcp-bridge.md)
+- `@once/plugin-audit-export` → [modules/audit-export.md](modules/audit-export.md)
 
 ---
 
@@ -110,6 +112,7 @@
 | 打包、签名、公证、发布凭据 | architecture.md §6.3 → `modules/desktop.md` → `signing.md` → progress.md |
 | 发布流水线、版本注入、checksum、draft release | `release.md` → `scripts/release-notes.mjs`、`scripts/checksums.mjs` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |
+| 审计导出、事件脱敏、遥测开关 | `modules/audit-export.md` → `security.md` → progress.md |
 | 脚本、CI、门禁 | `testing.md` → progress.md |
 | 新增 package / plugin / app | 本文档地图 → 对应模块文档 → progress.md（`npm run check` 会拦截遗漏） |
 

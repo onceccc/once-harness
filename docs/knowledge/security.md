@@ -36,6 +36,7 @@
 | 系统钥匙串 | `${keychain:NAME}` 由宿主经 `@once/platform` 读取 macOS Keychain / Windows Credential Manager；缺失回退 env 并告警，从不打印值 | `packages/platform/test/keychain.test.ts`、`packages/host/test/config.test.ts` |
 | 密钥不进 argv | macOS 写入走 `security -i` 的 stdin；Windows 把 base64 放进 PowerShell stdin 脚本；写入后回读校验 | `packages/platform/test/keychain.test.ts`（断言 argv 不含密钥） |
 | 协议不泄露配置密钥 | `config.get` 对 `apiKey`/`token`/`secret`/`password`/`credential` 递归返回 `[redacted]`，admin 客户端也拿不到解析后的值 | `packages/protocol/test/protocol.test.ts` |
+| 审计导出 | 默认关闭；目录 0700、文件 0600；字段名与常见凭据形态脱敏；只写本地、不发网络；审计文件仍按敏感数据管理 | `plugins/audit-export/test/audit.test.ts`、`knowledge/modules/audit-export.md` |
 
 ## 4. 桌面渲染层（M3-01）
 

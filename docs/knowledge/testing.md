@@ -310,6 +310,17 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | macOS hardened runtime / notarize 配置 | `electron-builder.yml`、`scripts/check-kernel.mjs` |
 | 真实签名/公证证据 | **待证书 secrets**；当前只有 unsigned 构建证据 |
 
+### M4-05 审计导出
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 默认关闭时不创建目录 | `plugins/audit-export/test/audit.test.ts` |
+| redacted 模式导出 durable 事件、默认排除 transient | 同上 |
+| metadata 模式不含输入/输出内容 | 同上 |
+| 字段名与 Bearer / sk- / 私钥 / GitHub / AKIA 形态脱敏 | 同上 |
+| 写入失败只告警一次、dispose 等待队列 | 同上 |
+| 官方插件一致性测试 | `packages/plugin-sdk/test/official-plugins.test.ts` |
+
 ### M4-06 性能与边界加固
 
 | 验收点 | 测试 / 验证 |
