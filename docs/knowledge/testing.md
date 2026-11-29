@@ -87,6 +87,8 @@ packages/host/test/m2-acceptance.test.ts             M2-10 architecture §14 十
 apps/desktop/test/supervisor.test.ts                 M3-01 握手/崩溃重启/退避/stop
 apps/desktop/test/host-process.test.ts               M3-01 真实宿主子进程、SIGKILL 恢复
 apps/desktop/test/security.test.ts                   M3-01 窗口选项/CSP/preload 最小面
+apps/desktop/test/client-state.test.ts               M3-02 事件折叠/seq 去重/工具卡/审批快照
+apps/desktop/test/client-protocol.test.ts            M3-02 渲染层 JSON-RPC 客户端
 ```
 
 ---
@@ -136,7 +138,8 @@ eventsOfType(events, 'tool.completed');
 4. 体量预算（非空非注释）：kernel ≤ 2500、plugin-sdk ≤ 400、platform ≤ 500、host ≤ 2000、protocol ≤ 1800、cli ≤ 800、desktop ≤ 1000、每个默认插件 ≤ 800。
 5. 除 `packages/platform` 外，任何 `src` 出现 `process.platform` 即失败。
 6. protocol 只依赖 `@once/host` 与 `ws`，且只有 cli / desktop 可以依赖 protocol（host / kernel 不得反向 import）。
-7. 桌面：`webPreferences` 必须无 Node/沙箱/上下文隔离；渲染页必须有严格 CSP 且不出现 `require`、`node:`、`process.`；preload 必须走 `contextBridge` 且不直接暴露 `ipcRenderer`。
+7. 桌面：`webPreferences` 必须无 Node/沙箱/上下文隔离；渲染页必须有严格 CSP 且不出现 `require`、`node:`、`process.`；preload 必须走 `contextBridge` 且不直接暴露 `ipcRenderer`；`app://once` 页面必须加载 `/client/app.js`。
+8. 渲染层客户端（`apps/desktop/src/client`）禁止导入 `node:`/`electron`、使用 `process.`、`innerHTML`、`insertAdjacentHTML` 或动态代码执行；渲染层总预算 1700 行，main/监管 1300 行。
 
 `scripts/check-knowledge.mjs`：
 
@@ -243,6 +246,20 @@ X-03 协议契约测试由 `protocol.test.ts` / `transport.test.ts` / `sessions.
 | 真实宿主：会话提交、JSONL 落盘、`session.resume` | `host-process.test.ts` |
 | SIGKILL 宿主后重启、重连、会话恢复 | `host-process.test.ts` |
 | 真实 Electron：utilityProcess、渲染层 WS initialize、崩溃重启与重连、退出清理 endpoint | `npm run smoke:desktop` |
+
+### M3-02 对话客户端
+
+| 验收点 | 测试 / 验证 |
+| --- | --- |
+| 事件折叠与内核一致（user/tool 消息、流式文本、工具结果） | `apps/desktop/test/client-state.test.ts` |
+| 按 `seq` 去重；快照覆盖历史与 pendingApproval | 同上 |
+| 工具结果按 callId 回填工具卡；实时工具卡追加 | 同上 |
+| diff 分色、JSON 格式化、会话标题 | 同上 |
+| 渲染层 JSON-RPC：token query、initialize、请求/通知/服务端请求、超时/关闭 | `apps/desktop/test/client-protocol.test.ts` |
+| 新建会话 → echo 工具轮次 → 工具卡与最终文本 | `npm run smoke:desktop` |
+| 写入触发审批、diff 渲染、允许一次后继续 | 同上 |
+| 杀死宿主后重启，会话列表/消息/插件从快照恢复 | 同上 |
+| `app://once` 下渲染层无 Node、ES 模块加载正常 | `security.test.ts`、Electron smoke |
 
 ### M2-08 MCP Bridge
 

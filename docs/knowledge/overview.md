@@ -15,7 +15,7 @@
 | 宿主 | `@once/host` | 配置、插件装载、生命周期/drain、审批桥、日志、ID/时间注入 | 可整体替换 |
 | 协议 | `@once/protocol` | JSON-RPC、initialize/admin、插件管理、后续会话订阅与审批路由 | 可换传输/客户端 |
 | 发行版 | 当前为 `@once/host/demo` 的内存发行版；M1 起是 `plugins/*` 组合 | 一组默认插件 + 默认配置 | 可定制 |
-| 客户端 | `@once/cli`；`@once/desktop`（M3-01 薄壳，对话 UI 待 M3-02） | 提交输入、展示事件、响应审批 | 任意多个 |
+| 客户端 | `@once/cli`；`@once/desktop`（M3-01 薄壳 + M3-02 对话客户端） | 提交输入、展示事件、响应审批 | 任意多个 |
 
 平台层 `@once/platform` 是宿主与插件共用的差异收敛层；它既不是内核也不是客户端。
 
@@ -184,12 +184,13 @@ drain：suspend → 等待/中止在途（tool/provider/command/hook）
 - **M2-08**：MCP Bridge —— stdio JSON-RPC、initialize/tools.list/tools.call、注解映射、审批复用、reload 重新 spawn 与 `killTree` 清理。
 - **M2-09**：CLI 插件命令 —— `once plugin list/add/remove/enable/disable/reload`，优先连接运行中的宿主，否则一次性嵌入式宿主。
 - **M2-10**：热插拔验收套件 —— architecture §14 十条在 `m2-acceptance.test.ts` 全自动化；官方插件通过 SDK 一致性测试。
-- **M3-01**：`@once/desktop` —— Electron main + `utilityProcess` 宿主监管、内部启动 IPC、崩溃重启/退避、渲染层沙箱与 CSP、最小 preload；真实 Electron 冒烟覆盖崩溃重启与重连。详见 [modules/desktop.md](modules/desktop.md)。
+- **M3-01**：`@once/desktop` —— Electron main + `utilityProcess` 宿主监管、内部启动 IPC、崩溃重启/退避、渲染层沙箱与 CSP、最小 preload；真实 Electron 冒烟覆盖崩溃重启与重连。
+- **M3-02**：桌面对话客户端 —— `app://once` 安全加载、会话列表/新建/恢复、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、按 seq 去重与断线快照恢复。详见 [modules/desktop.md](modules/desktop.md)。
 
 尚未实现（不要当成可用能力）：
 
-- 桌面对话界面、会话列表、工具卡与审批 diff（M3-02）；当前桌面渲染层只是宿主/连接状态页。
 - 桌面安装包、签名、公证、发布流水线（M3-03..M3-06）。
+- 桌面 Markdown 渲染、工作目录选择器、插件启停按钮与设置界面。
 - stdio 宿主传输（CLI/Electron 以外的协议传输）尚未实现。
 - 项目级 `pluginsConfig` 仍整体忽略（安全默认）。
 - 插件沙箱、钥匙串、自动更新（M4）。

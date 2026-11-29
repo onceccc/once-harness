@@ -7,10 +7,13 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { PROTOCOL_VERSION } from '@once/protocol';
+import { installAppProtocol, registerAppScheme } from './app-protocol.js';
 import { createElectronHostChildFactory } from './electron-child.js';
 import { guardWebContents } from './security.js';
 import { HostSupervisor, type HostSupervisorSnapshot } from './supervisor.js';
 import { createMainWindow } from './window.js';
+
+registerAppScheme();
 
 const SMOKE = process.env['ONCE_DESKTOP_SMOKE'] === '1' || process.argv.includes('--smoke');
 const DATA_DIR = process.env['ONCE_DESKTOP_DATA_DIR'] ?? join(homedir(), '.once');
@@ -62,6 +65,7 @@ async function start(): Promise<void> {
   });
 
   ipcMain.handle('once:bootstrap', () => bootstrap());
+  installAppProtocol(app.getAppPath());
   openWindow();
   startHost();
 
@@ -70,6 +74,11 @@ async function start(): Promise<void> {
 
 function openWindow(): BrowserWindow {
   const window = createMainWindow(app.getAppPath(), !SMOKE);
+  if (SMOKE) {
+    window.webContents.on('console-message', (details) => {
+      logger.info(`[renderer] ${details.message}`);
+    });
+  }
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = undefined;
   });
@@ -137,47 +146,120 @@ async function runSmoke(): Promise<void> {
   }, 120_000);
   try {
     const window = await waitForWindow();
+    logger.info('smoke: 等待宿主就绪');
     const first = await waitForReady(30_000);
+    logger.info('smoke: 等待渲染层连接');
     await waitForRenderer(window, (status) => status.connected === true, 20_000);
 
-    const isolation = (await window.webContents.executeJavaScript(
+    const isolation = await evaluate<{
+      requireType: string;
+      moduleType: string;
+      protocol: string;
+      bridge: string[];
+    }>(
+      window,
       `({
         requireType: typeof require,
         moduleType: typeof module,
         protocol: location.protocol,
         bridge: Object.keys(window.once ?? {}).sort(),
       })`,
-    )) as { requireType: string; moduleType: string; protocol: string; bridge: string[] };
+    );
     if (isolation.requireType !== 'undefined' || isolation.moduleType !== 'undefined') {
       throw new Error(`渲染层仍可访问 Node：${JSON.stringify(isolation)}`);
     }
-    if (isolation.protocol !== 'file:') {
-      throw new Error(`渲染层未从本地文件加载：${isolation.protocol}`);
+    if (isolation.protocol !== 'app:') {
+      throw new Error(`渲染层未从 app://once 加载：${isolation.protocol}`);
     }
     if (isolation.bridge.join(',') !== 'bootstrap,onHostState') {
       throw new Error(`preload 暴露了意外的 API：${isolation.bridge.join(',')}`);
     }
 
-    if (first.pid === undefined) throw new Error('宿主没有 pid，无法模拟崩溃');
-    process.kill(first.pid, 'SIGKILL');
-    const second = await waitForReady(30_000, (endpoint) => endpoint.pid !== first.pid);
-    await waitForRenderer(
+    // 新建会话并跑一轮工具调用（mock Provider → echo）。
+    logger.info('smoke: 新建会话');
+    await evaluate(window, `document.getElementById('new-session').click(); true`);
+    const created = await waitForRenderer(window, (status) => status.sessionId !== '', 20_000);
+    logger.info('smoke: 提交工具调用');
+    await sendMessage(window, 'hello');
+    const afterHello = await waitForRenderer(
       window,
-      (status) => status.connected === true && status.hostPid === second.pid,
-      20_000,
+      (status) =>
+        !status.running &&
+        status.messageCount >= 4 &&
+        status.toolCards >= 1 &&
+        status.assistantText.includes('已完成工具调用'),
+      30_000,
+    );
+    if (afterHello.sessionCount < 1) throw new Error('会话列表没有新会话');
+
+    // 写入工具触发审批；断言 diff 渲染后选择「允许一次」。
+    logger.info('smoke: 触发审批');
+    await sendMessage(window, 'write: smoke');
+    const pending = await waitForRenderer(
+      window,
+      (status) => status.approvalOpen && status.approvalTool === 'demo_write',
+      30_000,
+    );
+    if (!pending.diffText.includes('+smoke')) {
+      throw new Error(`审批未渲染预期 diff：${pending.diffText}`);
+    }
+    await evaluate(window, `document.getElementById('approve-once').click(); true`);
+    const afterApproval = await waitForRenderer(
+      window,
+      (status) =>
+        !status.running &&
+        !status.approvalOpen &&
+        status.messageCount > pending.messageCount,
+      30_000,
     );
 
-    const status = await readStatus(window);
+    const before = afterApproval;
+    if (first.pid === undefined) throw new Error('宿主没有 pid，无法模拟崩溃');
+    logger.info('smoke: 杀死宿主并等待重启');
+    process.kill(first.pid, 'SIGKILL');
+    const second = await waitForReady(30_000, (endpoint) => endpoint.pid !== first.pid);
+    const restored = await waitForRenderer(
+      window,
+      (status) =>
+        status.connected &&
+        status.hostPid === second.pid &&
+        status.sessionId === before.sessionId &&
+        status.messageCount >= before.messageCount,
+      30_000,
+    );
+
+    const dom = await evaluate<{
+      sessions: number;
+      plugins: number;
+      messages: number;
+      current: boolean;
+    }>(
+      window,
+      `({
+        sessions: document.querySelectorAll('#session-list [data-session-id]').length,
+        plugins: document.querySelectorAll('#plugin-list .plugin').length,
+        messages: document.querySelectorAll('#messages .message, #messages .tool-card').length,
+        current: !!document.querySelector('#session-list [data-session-id=${JSON.stringify(restored.sessionId)}]'),
+      })`,
+    );
+    if (dom.sessions < 1) throw new Error('重启后会话列表为空');
+    if (dom.plugins !== restored.pluginCount) {
+      throw new Error(`插件列表数量不一致：${dom.plugins} vs ${restored.pluginCount}`);
+    }
+    if (dom.messages < 2) throw new Error('重启后消息未从快照恢复');
+    if (!dom.current) throw new Error('重启后当前会话不在列表中');
+
     const snapshot = supervisor?.snapshot();
     if (snapshot?.state !== 'ready' || snapshot.restarts < 1) {
       throw new Error(`重启计数异常：${JSON.stringify(snapshot)}`);
     }
-    if (!status || status.protocolVersion !== PROTOCOL_VERSION) {
-      throw new Error(`渲染层协议版本异常：${JSON.stringify(status)}`);
+    if (restored.protocolVersion !== PROTOCOL_VERSION) {
+      throw new Error(`渲染层协议版本异常：${JSON.stringify(restored)}`);
     }
     clearTimeout(timer);
     logger.info(
-      `desktop smoke: PASS（host pid ${first.pid} → ${second.pid}，重启 ${snapshot.restarts} 次，插件 ${status.pluginCount}）`,
+      `desktop smoke: PASS（会话 ${created.sessionId}，${restored.messageCount} 条消息，` +
+        `host pid ${first.pid} → ${second.pid}，重启 ${snapshot.restarts} 次，插件 ${restored.pluginCount}）`,
     );
     await finishSmoke(0);
   } catch (err) {
@@ -217,9 +299,21 @@ async function waitForReady(
 
 interface RendererStatus {
   connected: boolean;
+  connecting: boolean;
+  hostState: string;
   hostPid: number;
   protocolVersion: number;
   pluginCount: number;
+  sessionId: string;
+  sessionCount: number;
+  messageCount: number;
+  toolCards: number;
+  approvalOpen: boolean;
+  approvalTool: string;
+  running: boolean;
+  assistantText: string;
+  diffText: string;
+  lastError: string;
 }
 
 async function waitForRenderer(
@@ -227,22 +321,46 @@ async function waitForRenderer(
   predicate: (status: RendererStatus) => boolean,
   timeoutMs: number,
 ): Promise<RendererStatus> {
-  return waitFor(
-    async () => {
-      const status = await readStatus(window);
-      return status && predicate(status) ? status : undefined;
-    },
-    timeoutMs,
-    '渲染层未连接宿主',
-  );
+  let last: RendererStatus | undefined;
+  try {
+    return await waitFor(
+      async () => {
+        const status = await readStatus(window);
+        if (status) last = status;
+        return status && predicate(status) ? status : undefined;
+      },
+      timeoutMs,
+      '渲染层等待超时',
+    );
+  } catch (err) {
+    throw new Error(`${errorMessage(err)}；最后状态 ${JSON.stringify(last ?? (await readStatus(window)))}`);
+  }
 }
 
 async function readStatus(window: BrowserWindow): Promise<RendererStatus | undefined> {
   if (window.isDestroyed()) return undefined;
-  const value = (await window.webContents.executeJavaScript(
+  const value = await evaluate<RendererStatus | null>(
+    window,
     'window.__onceStatus ? JSON.parse(JSON.stringify(window.__onceStatus)) : null',
-  )) as RendererStatus | null;
+  );
   return value ?? undefined;
+}
+
+async function evaluate<T>(window: BrowserWindow, script: string): Promise<T> {
+  return (await window.webContents.executeJavaScript(script)) as T;
+}
+
+async function sendMessage(window: BrowserWindow, text: string): Promise<void> {
+  await evaluate(
+    window,
+    `(() => {
+      const input = document.getElementById('input');
+      input.value = ${JSON.stringify(text)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('composer').requestSubmit();
+      return true;
+    })()`,
+  );
 }
 
 async function waitFor<T>(

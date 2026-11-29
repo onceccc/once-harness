@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3-01 Electron 薄壳与宿主监管完成并双平台验证；下一步 M3-02 |
-| 下一阶段 | M3-02 对话客户端 |
+| 当前阶段 | M3-02 对话客户端完成并双平台验证；下一步 M3-03 |
+| 下一阶段 | M3-03 桌面打包 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -22,7 +22,7 @@
 | X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、全包 LOC 预算、`process.platform` 收敛 |
 | X-03 | 协议契约测试 | ✅ | `protocol.test.ts` / `transport.test.ts` / `sessions.test.ts`：initialize、版本校验、快照、审批首响、断线/后订阅 |
 | X-04 | 插件一致性测试 | ✅ | SDK `runPluginConformanceTests`；官方插件 `official-plugins.test.ts` 全部通过 |
-| X-05 | 安全清单 | ✅ | [knowledge/security.md](knowledge/security.md)：信任边界、admin、审批、网络/凭据、渲染层隔离与残留风险；M3-01 安全测试与双平台 CI 通过 |
+| X-05 | 安全清单 | ✅ | [knowledge/security.md](knowledge/security.md)：信任边界、admin、审批、网络/凭据、渲染层隔离与残留风险；M3-01 安全测试与双平台 CI 通过；M3-02 补充 `app://once`、textContent 与客户端扫描 |
 | X-06 | 文档与决策记录 | ✅ | 新增 `docs/knowledge/`；architecture.md 已同步 3 处 M0 契约补充 |
 
 ### M0：内核闭环
@@ -113,6 +113,7 @@
 | ID | 任务 | 状态 | 证据 / 说明 |
 | --- | --- | --- | --- |
 | M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
+| M3-02 | 对话客户端 | ✅ | `app://once` 安全加载；会话列表/新建/resume、流式文本与推理、工具卡、审批 diff（once/session/拒绝）、插件状态、seq 去重与断线快照恢复；新增 15 个客户端测试；Electron UI 冒烟覆盖 echo 轮次、审批与崩溃恢复；[CI run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) 双平台通过 |
 
 ---
 
@@ -125,10 +126,10 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop 918/1000、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面安全门禁通过；知识库覆盖 16 个包 |
-| `npm test` | ✅ 239 / 239 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 13） |
+| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop-client 1578/1700、desktop-main 1121/1300、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面渲染层安全扫描通过；知识库覆盖 16 个包 |
+| `npm test` | ✅ 254 / 254 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
-| `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0：utilityProcess 宿主就绪、渲染层 WS initialize（10 个插件）、SIGKILL 后自动重启（pid 81985 → 81986）并重连、退出后 endpoint 删除 |
+| `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0 + `app://once`：新建会话、echo 工具轮次（4 条消息）、写入审批 diff 与允许、SIGKILL 后自动重启并恢复 8 条消息、会话/插件 DOM 校验、退出后 endpoint 删除 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -145,6 +146,7 @@
 | GitHub Actions [run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) | ✅ M2-09 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) | ✅ M2-10 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) | ✅ M3-01 双平台 `npm run verify` 通过（macOS 35s、Windows 1m29s；含真实 Electron 冒烟） |
+| GitHub Actions [run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479) | ✅ M3-02 双平台 `npm run verify` 通过（macOS 26s、Windows 1m21s；含完整 UI 冒烟） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -159,6 +161,9 @@
 | M3-01 监管测试 | ✅ 8 / 8：握手、非本机 endpoint 拒绝、崩溃重启与退避、error/超时、连续失败 failed、stop/强制终止、等待重启时 stop |
 | M3-01 宿主集成测试 | ✅ 1 / 1：真实宿主子进程 initialize、turn 提交、JSONL 落盘、SIGKILL 后重启、session.list/resume、endpoint 删除 |
 | M3-01 安全测试 | ✅ 4 / 4：窗口无 Node/沙箱/上下文隔离、导航与新窗口拒绝、严格 CSP、preload 最小面 |
+| M3-02 客户端状态测试 | ✅ 8 / 8：事件折叠（user/tool 消息）、seq 去重、工具卡回填、拒绝/中断、审批快照、diff/JSON/标题 |
+| M3-02 客户端协议测试 | ✅ 7 / 7：token query、initialize、请求/通知/服务端请求、超时、关闭、错误响应、未知方法 |
+| M3-02 UI 冒烟 | ✅ 真实 Electron：新建会话、echo 工具卡、审批 diff、允许后继续、杀宿主重启后 8 条消息与会话列表恢复 |
 | X-04 官方插件一致性 | ✅ 9 个官方插件（含默认/自定义预算）全部通过 `runPluginConformanceTests` |
 | MCP 审批路径 | ✅ MCP echo 经 Host dispatch，触发审批并回灌 `echo:hi` |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
@@ -357,9 +362,27 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - 冒烟：`npm run smoke:desktop` 启动真实 Electron（隐藏窗口、禁用 GPU），断言渲染层无 `require`/`module`、preload 仅两个键、SIGKILL 宿主后 pid 变化并自动重连，退出后 endpoint 已删除。
 - 静态门禁新增 desktop 体量预算与渲染层安全扫描（CSP、无 Node、preload 最小面）。
 
+### M3-02 对话客户端（2026-11-29）
+
+- 渲染层改为 `app://once` 自定义协议加载：main 在 ready 后 `protocol.handle`，只服务 `renderer/` 与 `dist/client/`，路径穿越 403、其余 404；页面拥有稳定 Origin，可以使用 ES 模块，不需要放开通用的 `file://` 访问开关。
+- 新增渲染层客户端（`src/client`，1578 行）：
+  - `protocol.ts`：浏览器 WebSocket JSON-RPC 客户端，token 走 query；支持请求/响应、通知、服务端请求、超时、关闭与错误映射。
+  - `state.ts`：与内核一致的会话折叠——`turn.started` 生成 user 消息、`tool.completed` 生成 tool 消息、流式文本/推理与工具参数累积、按 `seq` 去重。
+  - `timeline.ts`：消息摊平为用户气泡、助手气泡与工具卡；工具结果按 `callId` 回填，实时工具卡追加。
+  - `format.ts`：时间、标题、JSON、diff 分色等纯展示函数。
+  - `app.ts`：会话列表/新建/resume、流式渲染、工具卡、审批弹窗（once/session/拒绝、Esc）、插件状态、断线重连与快照恢复；所有内容走 `textContent`。
+- 交互细节：
+  - 启动先订阅宿主状态再取 bootstrap，避免错过连接窗口。
+  - 宿主重启期间清空 endpoint 并关闭审批；新 endpoint 到达后重新 initialize、恢复当前会话并重新 subscribe。
+  - 审批请求与快照 `pendingApproval` 按 `requestId` 去重；审批取消、切换会话、turn 结束、宿主断开都会清理挂起响应。
+  - 运行中禁用输入并显示取消按钮；turn 结束后刷新会话列表。
+- 安全门禁扩展：`app://once` 页面必须加载 `/client/app.js`；客户端源码禁止 `node:`、`electron`、`process.`、`innerHTML`、`insertAdjacentHTML`、`eval`/`new Function`；桌面预算拆为 main 1300 / 客户端 1700。
+- 测试：新增 8 个状态折叠测试与 7 个客户端协议测试；Electron UI 冒烟覆盖新建会话、echo 工具轮次、审批 diff 与允许、SIGKILL 后 8 条消息与会话列表恢复。
+- 根 `tsconfig` 增加 DOM lib 以类型检查渲染层；kernel 的静态门禁仍禁止 `node:*`/`process`。
+
 ### 测试覆盖
 
-共 239 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 13。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全。
+共 254 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 28。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全与事件折叠/seq 去重。
 
 ---
 
@@ -391,11 +414,12 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - M1 真实模型门已用 DeepSeek（OpenAI 兼容）关闭；Anthropic 真实 API 未实跑，但协议由录制夹具覆盖；CLI 与桌面默认 model 仍是 mock。
 - 进程崩溃恢复既有截断 JSONL 模拟，也有 M3-01 的宿主 SIGKILL 集成测试；断电零丢失、工具副作用恰好一次仍不承诺（architecture §7.3）。
 - M2 插件 API 与协议已冻结，后续只增不改。
-- stdio 宿主传输（非 CLI/Electron 场景）尚未实现；CLI `attach` 仍只观察插件状态，交互式远程会话与审批 UI 属于 M3-02。
+- stdio 宿主传输（非 CLI/Electron 场景）尚未实现；CLI `attach` 仍只观察插件状态，交互式远程会话与审批 UI 由桌面客户端提供。
 - MCP 不是安全沙箱；不可信 Server 仍需审批与隔离评估。
 - CLI 一次性嵌入式宿主中的 enable/disable 不跨进程保留；运行中宿主或配置文件才是持久状态。
 - 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
-- 桌面渲染层目前只是宿主/连接状态页；会话列表、流式消息、工具卡与审批 diff 在 M3-02。
+- 桌面消息按纯文本展示，不做 Markdown 渲染；长输出在 UI 中截断，完整内容仍可从事件恢复。
+- 桌面没有工作目录选择器、设置界面与插件启停按钮（插件面板只读）；真实模型需通过 `~/.once/config.json` 配置。
 - 桌面未打包、未签名/公证、无自动更新与钥匙串；dmg/NSIS 在 M3-03..M3-04。
 - 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
 - 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
@@ -405,9 +429,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M3-02 对话客户端**：会话列表、流式消息、工具卡、审批 diff、插件状态、重连快照；renderer 无 Node 权限。
-2. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
-3. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
+1. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
+2. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
 
 ---
 
@@ -449,6 +472,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M2 阶段门关闭（M2-01..M2-10 CI） | `progress.md`、`README.md`（契约无变化） |
 | 2026-11-29 | M3-01 Electron 薄壳与宿主监管 | 新增 `knowledge/modules/desktop.md`、`knowledge/security.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-01 双平台 CI 通过 | `progress.md`（契约无变化） |
+| 2026-11-29 | M3-02 对话客户端 | `knowledge/modules/desktop.md`、`overview.md`、`testing.md`、`operations.md`、`security.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M3-02 双平台 CI 通过 | `progress.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -491,3 +516,5 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：创建并推送阶段 tag `v0.2.0`。
 - **2026-11-29**：完成 M3-01 Electron 薄壳与宿主监管（utilityProcess 宿主、CJS→ESM 引导、崩溃重启/退避、沙箱渲染层、最小 preload），新增 13 个测试与真实 Electron 冒烟；本机 `npm run verify` 通过。
 - **2026-11-29**：M3-01 双平台 CI 通过（[run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618)，macOS 35s、Windows 1m29s），X-05 安全清单关闭。
+- **2026-11-29**：完成 M3-02 对话客户端（`app://once`、会话/流式/工具卡/审批 diff/插件状态/seq 去重/重连快照），新增 15 个客户端测试与完整 UI 冒烟；本机 `npm run verify` 通过。
+- **2026-11-29**：M3-02 双平台 CI 通过（[run 46221924479](https://github.com/onceccc/once-harness/actions/runs/46221924479)，macOS 26s、Windows 1m21s）。

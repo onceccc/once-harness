@@ -2,17 +2,17 @@
 
 内核极小的可插拔编码 Agent。内核只负责循环、调度、事件与插件机制；模型、工具、权限、提示词、存储都是插件。
 
-**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已实现并通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启，渲染层沙箱且只走 WebSocket；对话 UI 与安装包分别属于 M3-02 / M3-03。
+**当前状态：M3（桌面与分发）进行中** — M0、M1、M2 阶段门均已关闭（M2 tag `v0.2.0`），插件 API 与协议已冻结。CLI 支持配置、默认发行版、会话恢复、真实 Provider、`serve`/`attach` 与 `plugin` 管理。M3-01 已通过双平台 CI：main 通过 `utilityProcess` 拉起宿主，宿主崩溃自动重启。M3-02 已实现并通过双平台 CI：桌面对话客户端支持会话列表、流式消息、工具卡、审批 diff、插件状态与断线快照恢复，渲染层沙箱且只走本机 WebSocket；安装包属于 M3-03。
 
 ## 快速开始
 
 ```bash
 npm install
-npm run verify                       # typecheck + 门禁 + 239 个测试 + CLI / Electron 冒烟
+npm run verify                       # typecheck + 门禁 + 254 个测试 + CLI / Electron 冒烟
 
 node apps/cli/dist/main.js run "hello" --yes
 node apps/cli/dist/main.js chat --yes
-npx electron apps/desktop            # 桌面薄壳（状态页）
+npx electron apps/desktop            # 桌面对话客户端
 # 真实模型验收（可选，需要 API key）：
 ANTHROPIC_API_KEY=... npm run smoke:real
 DEEPSEEK_API_KEY=... npm run smoke:real -- --provider deepseek
@@ -44,7 +44,7 @@ plugins/provider-anthropic Anthropic Provider
 plugins/provider-openai  OpenAI 兼容 Provider
 plugins/context-budget   上下文预算
 apps/cli              once chat / once run
-apps/desktop          Electron 薄壳：utilityProcess 宿主监管、沙箱渲染层
+apps/desktop          Electron 薄壳 + 对话客户端：utilityProcess 宿主监管、沙箱渲染层
 scripts               测试收集、静态门禁、知识库门禁、CLI / Electron 冒烟
 ```
 

@@ -849,7 +849,9 @@ Kernel            Host                     Client
 - **桌面监管**（M3-01）：Electron main 用 `utilityProcess.fork` 启动一个 CommonJS 引导脚本，再动态 `import` ESM 宿主入口；宿主在子进程内创建 Host 与 WebSocket。main 与宿主之间只有一组内部启动 IPC（不对外、不承载业务协议）：宿主上报 `ready { endpoint, plugins, capabilities, protocolVersion }` 或 `error`，main 下发 `shutdown`；渲染层不接触该通道。
 - main 对宿主非预期退出做指数退避重启：默认 500ms 起、8s 封顶；连续失败超过 5 次进入 `failed` 并暴露 `lastError`；稳定运行 30s 后清零失败计数。每次重启生成新的端口与 token。
 - 渲染层从 preload 取得 `{ url, token }` 并直连 WebSocket；main 在宿主状态变化时推送新的 endpoint 快照，渲染层重新 `initialize` 并 `session.subscribe` 取快照。会话从 store 恢复，main 不保存业务状态。
+- 渲染层通过自定义 `app://once` 协议加载，而不是 `file://`：该协议只服务 `renderer/` 与编译后的客户端资源，给页面稳定 Origin 并允许 ES 模块；不放开通用的文件访问开关。
 - 渲染层安全基线：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，禁用 webview、导航与新窗口；CSP 为 `default-src 'none'`，只放行本机 WebSocket；preload 只暴露启动快照与宿主状态订阅。
+- 对话客户端只消费协议快照与 `event` / `plugins.changed` / `approval.*` 消息，按 `seq` 去重；断线后重新 `session.resume`（重建句柄）再 `session.subscribe` 取快照。审批弹窗只展示 `approval.request` 的 `tool`、`input`、`preview`，回包 `scope` 为 `once` 或 `session`。
 - CLI 只暴露最小命令面，插件管理走同一协议，避免出现两套状态：
 
 ```text
