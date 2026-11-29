@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M3 阶段门条件已满足：tag `v0.3.0` 与 draft release 已产出；M3-04 待证书、M3-06 自动 release job 受 Actions 额度阻塞 |
-| 下一阶段 | M4（可选增强）；恢复 Actions 额度与证书后补齐 M3-06/M3-04 自动证据 |
+| 当前阶段 | M3 阶段门已关闭：tag `v0.3.0` 与 draft release 均由 release 流水线端到端自动产出；仅 M3-04 真实签名/公证待证书 secrets |
+| 下一阶段 | M4（可选增强）；配置证书后补齐 M3-04 证据 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -117,7 +117,7 @@
 | M3-03 | 桌面打包 | ✅ | workspace 依赖物化 staging、electron-builder + asar/unpack、图标、dmg/NSIS、`app.asar.unpacked` 宿主路径；本机 packaged 与 DMG 安装冒烟通过；[CI run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) 双平台打包 + 安装冒烟通过 |
 | M3-04 | 签名与公证 | 🟡 | `hardenedRuntime`/`notarize: true`、release-sign 工作流、`check-signing-env`、`report-signature`（codesign/stapler/spctl/Authenticode，`--require-signed`）；常规 CI 明确报告 unsigned；**待证书 secrets 才能产生真实签名/公证证据** |
 | M3-05 | 桌面端到端 | ✅ | 开发态与安装包共用 `--smoke` 全流程：启动、新建会话、echo 工具、审批允许、审批拒绝后继续、第二会话与切换、SIGKILL 重启、两会话恢复；本机 DMG 安装冒烟通过；[CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 双平台安装包端到端通过 |
-| M3-06 | 发布流水线 | 🟡 | `v0.3.0` tag 运行：双平台 verify/打包/安装冒烟、artifacts 上传成功；最终 draft release job 因私有仓库 Actions 额度未启动。已用同一 run 的 artifacts 本地生成 notes/checksum 并创建 [draft release](https://github.com/onceccc/once-harness/releases/tag/v0.3.0)（3 个资产）；随后修复产物目录扁平化与空签名变量问题，自动 job 待额度恢复后复跑 |
+| M3-06 | 发布流水线 | ✅ | `v0.3.0` tag 复跑（[run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580)）：双平台 verify/打包/安装冒烟与最后的 `draft release` job 全部成功，[draft release](https://github.com/onceccc/once-harness/releases/tag/v0.3.0) 由流水线自动创建，含 dmg/NSIS setup/`SHA256SUMS.txt`（3 个资产）；此前修复的产物扁平化与空签名变量问题在生产路径上验证通过。此前三次 tag 运行的阻塞与修复过程见 §3 M3-06 |
 | M3-07 | 用户文档 | ✅ | 新增 `docs/user-guide.md`：安装/校验、首次使用、真实模型配置（Anthropic/OpenAI/DeepSeek）、工作目录、插件安装/启停、数据与隐私、排障、已知限制；同时修复用户级 `cwd` 被忽略的问题并新增测试；[CI run 46226004996](https://github.com/onceccc/once-harness/actions/runs/46226004996) 双平台通过 |
 
 ### M3 退出清单
@@ -127,10 +127,10 @@
 | dmg 与 NSIS 安装后可直接启动，首次配置可完成 | ✅ | [CI run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) 安装包端到端；[user-guide.md](user-guide.md) 首次配置 |
 | 界面所有业务动作都通过协议完成，renderer 无 Node 能力 | ✅ | `client-protocol.test.ts`、`security.test.ts`、Electron smoke（`require`/`module` 为 undefined、`app://once`） |
 | 宿主崩溃后 main 能重启，客户端重连拿到快照，会话可恢复 | ✅ | `host-process.test.ts`、M3-05 两会话 SIGKILL 重启恢复 |
-| 安装包与 release 产物可复现，签名状态明确 | ✅ | tag `v0.3.0` 双平台 package + 安装冒烟通过；[draft release](https://github.com/onceccc/once-harness/releases/tag/v0.3.0) 含 dmg/setup/`SHA256SUMS.txt`；release notes 明确标注 unsigned。自动 draft job 受 Actions 额度阻塞，使用同 run artifacts 按文档回退 |
+| 安装包与 release 产物可复现，签名状态明确 | ✅ | tag `v0.3.0` 双平台 package + 安装冒烟通过；[draft release](https://github.com/onceccc/once-harness/releases/tag/v0.3.0) 含 dmg/setup/`SHA256SUMS.txt`，由 release 流水线自动创建（[run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580)）；release notes 明确标注 unsigned |
 | 用户文档覆盖安装、插件管理、排障 | ✅ | [user-guide.md](user-guide.md) 第 1/4/6 节 |
 
-**阶段结论**：M3 退出条件已满足——tag `v0.3.0`、draft release、安装端到端、用户文档与安全清单均有证据。M3-04（真实签名/公证）受证书 secrets 阻塞，M3-06 的自动 draft release job 受 GitHub Actions 额度阻塞；两者的流水线、验证脚本与降级路径均已完成，待外部资源恢复后补跑。
+**阶段结论**：M3 阶段门已关闭——tag `v0.3.0`、draft release、安装端到端、用户文档与安全清单均有证据，且发布流水线已端到端跑通（含自动 draft release）。唯一未关闭的是 M3-04 真实签名/公证，受证书 secrets 阻塞；其流水线、验证脚本与降级路径均已完成。
 
 ---
 
@@ -177,6 +177,7 @@
 | GitHub Actions [run 46222712065](https://github.com/onceccc/once-harness/actions/runs/46222712065) | ✅ M3-03 双平台 verify + 打包 + 安装冒烟通过（macOS 1m21s、Windows 3m14s） |
 | GitHub Actions [run 46224712802](https://github.com/onceccc/once-harness/actions/runs/46224712802) | ✅ M3-05 双平台 verify + 打包 + 安装包端到端通过（macOS 1m18s、Windows 3m29s） |
 | GitHub Actions [run 46226004996](https://github.com/onceccc/once-harness/actions/runs/46226004996) | ✅ M3-07 双平台 verify + 打包 + 安装冒烟通过（含用户级 cwd） |
+| GitHub Actions [run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580) | ✅ `v0.3.0` release 流水线端到端：双平台 verify + 打包 + 安装冒烟 + `draft release` job 成功，draft 含 dmg/setup/`SHA256SUMS.txt` |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -467,7 +468,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **待验证**：首次真实 tag 运行（计划在 M3 阶段收尾推送 `v0.3.0`）。
 - 首次 `v0.3.0` tag 运行发现并修复 UI 竞态：新建会话后 `session.list` 可能早于 JSONL 落盘，导致侧栏缺少当前会话、安装包端到端超时。现在 `mergeSessionSummaries` 会保留当前会话摘要；新增客户端测试并连续 3 次 smoke 通过。
 - 第二次 tag 运行发现：release job 将未配置 secret 以空字符串注入，electron-builder 把 `CSC_LINK=""` 当成证书路径（`apps/desktop not a file`），且 tag 触发隐式发布。新增 `scripts/pack.mjs`：过滤空签名变量并显式 `--publish never`；本地以 `ONCE_DESKTOP_VERSION=v0.3.0` + 空签名变量复现并验证通过。
-- 第三次 tag 运行：macOS 与 Windows 打包 + 安装冒烟均成功并上传 artifacts；最后的 `draft release` job 因私有仓库 Actions 分钟/花费额度 **未启动**（GitHub 侧 billing 提示，非代码失败）。计划用同一 run 的 artifacts 本地生成 notes/checksum 并创建 draft release，同时在 [release.md](knowledge/release.md#6-故障回退release-job-未启动) 记录回退步骤。
+- 第三次 tag 运行：macOS 与 Windows 打包 + 安装冒烟均成功并上传 artifacts；最后的 `draft release` job 因私有仓库 Actions 分钟/花费额度 **未启动**（GitHub 侧 billing 提示，非代码失败）。当时用同一 run 的 artifacts 本地生成 notes/checksum 并创建 draft release，同时在 [release.md](knowledge/release.md#6-故障回退release-job-未启动) 记录回退步骤。
+- 第四次 tag 运行（2026-11-29，仓库转公开后）：删除旧 tag 与手工 draft，按当前 `main` 重新打 `v0.3.0` 并推送（[run 46233658580](https://github.com/onceccc/once-harness/actions/runs/46233658580)）。`package (macOS)`、`package (Windows)`、`draft release` 三个 job 全部成功，draft 由流水线自动创建并含 dmg、NSIS setup 与 `SHA256SUMS.txt`；产物扁平化与空签名变量修复在生产路径上得到验证，回退路径不再需要。已知遗留：`actions/download-artifact@v4` 的 Node 20 弃用提示（非阻塞）。
 
 ### M3-07 用户文档与工作目录修复（2026-11-29）
 
@@ -532,8 +534,8 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 
 ## 6. 下一步（按依赖顺序）
 
-1. **恢复 Actions 额度**：重新触发 `release.yml`，确认 artifact 扁平化修复后自动创建 draft release（M3-06 转 ✅）。
-2. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS。
+1. **M3-04 收尾**：配置证书 secrets 后运行 `release-sign`，产出并验证已签名/公证的 dmg 与 NSIS；之后 `release.yml` 会在下次 tag 自动启用签名校验。
+2. **发布 draft**：检查 `v0.3.0` draft release 的 notes 与 checksum 后人工点击发布。
 3. **M4（可选增强）**：钥匙串、自动更新、插件隔离等，按需选择。
 
 ---
@@ -587,6 +589,7 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 | 2026-11-29 | M3-07 用户文档与用户级 cwd | 新增 `docs/user-guide.md`；`README.md`、`modules/host.md`、`architecture.md`、`progress.md` |
 | 2026-11-29 | M3-07 双平台 CI 通过 | `progress.md`（契约无变化） |
 | 2026-11-29 | M3 阶段 tag `v0.3.0` 与 draft release | `progress.md`、`release.md`、`release.yml`、`collect-artifacts.mjs`（发布产物与回退） |
+| 2026-11-29 | M3-06 复跑通过，release 流水线自动产出 draft | `progress.md`、`release.md`、`README.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -642,3 +645,4 @@ scripts               测试收集、静态门禁、知识库门禁、CLI / Elec
 - **2026-11-29**：首次 `v0.3.0` tag 运行在 macOS 上暴露会话列表落盘竞态；修复 `mergeSessionSummaries` 并新增测试，准备重新打 tag。
 - **2026-11-29**：第三次 tag 运行双平台打包与安装冒烟成功；draft release job 因 Actions 额度未启动，用同 run artifacts 创建 draft release（dmg/setup/checksums，unsigned 明确）。修复 artifact 目录扁平化与空签名变量后需额度恢复复跑。
 - **2026-11-29**：M3 阶段门条件满足，tag `v0.3.0`；M3-04 与 M3-06 的自动化补跑待证书/Actions 额度。
+- **2026-11-29**：仓库转为公开并改用 GitHub Ruleset 保护 `main`（必需 PR、必需双平台 `verify`、禁止强推与删除）；ci 改为只在 main 与 PR 触发、PR 只跑 verify、打包移到合并后与 tag；`v0.3.0` 复跑通过，release 流水线自动创建 draft release，M3-06 关闭；启用 secret scanning、Dependabot 与 CodeQL。
