@@ -94,11 +94,11 @@
 | --- | ---: | --- |
 | `packages/kernel` | ≤ 2500 行 | 零运行时依赖，禁止 `node:*` |
 | `packages/plugin-sdk` | ≤ 400 行 | 只 re-export 内核契约与测试工具 |
-| `packages/host` | ≤ 2000 行 | 最多 1 个第三方依赖（`ws`） |
+| `packages/host` | ≤ 2100 行 | 最多 1 个第三方依赖（`ws`） |
 | `packages/protocol` | ≤ 1800 行 | 只依赖 `@once/host` 与 `ws`；不得被 host / kernel import |
-| `packages/platform` | ≤ 500 行 | 只用 `node:*` |
+| `packages/platform` | ≤ 650 行 | 只用 `node:*` |
 | 每个默认插件 | 200–800 行 | 按需，但默认插件优先纯 JS |
-| `apps/cli` | ≤ 800 行 | 只用 `node:*` |
+| `apps/cli` | ≤ 900 行 | 只用 `node:*` |
 
 预算不是装饰：它是「极简」唯一可度量的验收标准。超预算的改动必须先修改本文档。宿主超预算时先拆成 `host-core` / `host-plugins` / `host-transport`，不得把逻辑挤回内核。
 
@@ -716,7 +716,8 @@ v1 的插件**在宿主进程内运行，拥有完整 Node 权限**。
 - v1 项目级 `pluginsConfig` 继续整体忽略：插件尚未声明配置 schema，无法判断某个字段是否只是收紧；忽略是安全默认。用户级 `pluginsConfig` 正常生效；运行期 `config.set` 仅对 admin 客户端开放。
 - 本地路径插件只允许写在用户级配置，或通过显式 CLI 参数 `--plugin <path>` 传入，且每次启动都需要重新声明。
 - 用户级 `cwd` 是会话的默认工作目录（桌面端没有工作目录选择器时依赖它）；显式 CLI/宿主覆盖优先，项目级 `cwd` 始终忽略。
-- 机密不写进配置文件：支持 `${env:ANTHROPIC_API_KEY}` 插值，解析在宿主，且不得出现在日志、事件、导出中。工具参数与工具结果会进入 durable 事件，涉及机密的插件必须自行脱敏，不要把长期密钥作为工具参数传递。
+- 机密不写进配置文件：支持 `${env:ANTHROPIC_API_KEY}` 与 `${keychain:ANTHROPIC_API_KEY}` 两种插值，解析在宿主，且不得出现在日志、事件、导出中。`${keychain:NAME}` 读取系统钥匙串（服务名固定 `once-harness`，见 §8）；条目不存在时回退同名环境变量并告警（每次启动每个名字最多一次）；两者都没有时报错，错误信息只出现名字，不出现值。工具参数与工具结果会进入 durable 事件，涉及机密的插件必须自行脱敏，不要把长期密钥作为工具参数传递。
+- 钥匙串条目由 `once keychain set|get|delete <NAME>` 管理。写入走 stdin 或隐藏输入，密钥不出现在进程参数与命令行历史中；`config.get` 对疑似凭据字段（`apiKey`、`token`、`secret`、`password`、`credential` 等）返回 `[redacted]`。
 - 启停状态以用户配置为声明，项目配置只能收紧（禁用），不能放宽；`plugin.list` 返回 effective 状态与来源，避免 UI 显示「已启用」但实际未生效。
 - 网络安装只发生在用户显式执行 `plugin add` 时；启动过程不自动联网。
 - 修改插件配置不会自动重启插件：宿主标记 `reloadRequired`，由 `plugin.reload` 显式生效，避免半途改变正在运行的 turn 策略。
@@ -809,6 +810,7 @@ JSON-RPC 2.0，两种传输：
 - 同一会话同时只允许一个活跃 turn；重复 `turn.submit` 返回 `session_busy`，不会静默排队。
 - `plugin.install` / `plugin.remove` 只允许修改用户级安装目录，且必须由用户显式触发；项目级配置不能调用它们。这些方法以及 `plugin.enable/disable/reload`、`config.set` 要求客户端在 `initialize` 中声明 `admin` 能力，普通只读客户端无法远程装卸代码。
 - 本机 CLI 与桌面客户端默认声明 `admin`；第三方客户端不声明即只能观察与提交对话。
+- `config.get` 返回的配置对疑似凭据字段脱敏（`apiKey` / `token` / `secret` / `password` / `credential`，大小写不敏感，递归处理 `pluginsConfig`），避免 `${env:...}` 或 `${keychain:...}` 解析后的密钥经协议外泄；`config.set` 仍可写，但返回值不含原值。
 - `plugin.remove` 只删除用户安装目录中的插件；随发行版分发的内置插件只能停用，不能删除，避免把开箱即用的能力拆坏后无法恢复。
 
 ### 6.2 审批时序
@@ -944,7 +946,7 @@ export interface SessionStore {
 | 换行 | LF | CRLF | 编辑保留原文件 EOL |
 | 编码 | UTF-8 | 控制台可能是 GBK/CP936 | 子进程强制 UTF-8，必要时 `chcp 65001` |
 | 文件监听 | FSEvents | ReadDirectoryChangesW | `chokidar`（插件可选依赖） |
-| 凭据 | Keychain | Credential Manager | v1 用环境变量；钥匙串插件后续提供 |
+| 凭据 | Keychain（`security`） | Credential Manager（PowerShell `PasswordVault`） | `@once/platform` 的 `keychainGet/Set/Delete`；宿主 `${keychain:NAME}` 插值，缺失时回退 env 并告警 |
 | 打包 | dmg / zip | NSIS | `electron-builder` |
 | CI | `macos-latest` | `windows-latest` | 同一套 `verify` 命令矩阵执行 |
 
@@ -1070,6 +1072,7 @@ once-harness/
 | D-11 | 项目配置不能引入新代码 | 项目级 `trust` 开关 | clone 仓库不应等于执行代码；项目只能调整已安装插件 | 用户明确要求项目自带插件且接受风险时，再增加显式信任 |
 | D-12 | 插件之间不建立硬依赖，只提供能力快照 | 声明式 depends + 拓扑序 | 任何插件都能被单独拔掉；依赖解析会阻止宿主启动，违背可插拔 | 出现必须成对安装的插件时，再加可选 `requires`，默认不强制 |
 | D-13 | 重连用快照对齐，不补发 delta | 事件环形缓冲 / 全量重放 | 宿主不需要为每个客户端保留流；最终状态一致即可 | 需要精确回放审计时，再加可选事件缓冲 |
+| D-14 | 钥匙串是宿主插值开关（`${keychain:NAME}`），不是内核插件 | 内核 `PluginContext` 增加密钥服务，Provider 显式查询 | 密钥解析本来就在宿主（§5.6）；插值对所有插件配置通用（含第三方 Provider、MCP env），不必逐个改 Provider；内核与 M2 冻结的插件 API 不动。代价是密钥在启动时解析一次，轮换需重启或重载配置 | 需要运行期轮换、按请求动态取密钥时，再评估宿主服务或内核可选接口 |
 
 ---
 

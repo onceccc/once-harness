@@ -4,8 +4,8 @@ CLI 是宿主入口与协议客户端：加载配置、装配默认发行版、�
 
 - 源码：`apps/cli/src`
 - 入口：`dist/main.js`（`once` bin）
-- 体量预算：≤ 800 行（当前 797 行）
-- 状态：**M1-11 + M2-04 + M2-09 已实现**；`serve` / `attach` / `plugin` 命令均可用
+- 体量预算：≤ 900 行（当前 868 行）
+- 状态：M1-11 + M2-04 + M2-09 + M4-01 已实现；`serve` / `attach` / `plugin` / `keychain` 命令均可用
 
 ---
 
@@ -24,6 +24,7 @@ once plugin remove <id>
 once plugin enable <id>
 once plugin disable <id> [--force]
 once plugin reload <id> [--force]
+once keychain set|get|delete <NAME>
 once --help | -h
 once --version | -v
 ```
@@ -52,6 +53,14 @@ once --version | -v
 - 同一数据目录已有存活宿主时，`serve` 因 endpoint 锁或 store 写锁拒绝启动。
 - `serve` 的审批由协议 Hub 路由给订阅会话且声明 `approval` 的客户端；没有客户端时按拒绝处理。
 - 会话订阅、远程 turn 与审批路由已在协议层可用（M2-05）；CLI 的交互式远程会话/审批界面留到桌面客户端（M3）。
+
+### keychain 命令（M4-01）
+
+- `once keychain set <NAME>`：TTY 下隐藏输入，管道下读整个 stdin（`echo -n KEY | once keychain set NAME`）；写入 macOS Keychain / Windows Credential Manager（服务名 `once-harness`）。
+- `once keychain get <NAME>`：密钥输出到 stdout，未找到时退出码 1。
+- `once keychain delete <NAME>`：条目不存在时输出提示，不视为失败。
+- 密钥不会出现在进程参数、shell 历史或日志里；条目只接受可打印 ASCII。
+- 配置中用 `${keychain:NAME}` 引用；宿主缺失时回退同名 env 并告警。实现见 `apps/cli/src/keychain.ts` 与 `@once/platform` 的 `keychain.ts`。
 
 ### plugin 命令（M2-09）
 
@@ -140,7 +149,7 @@ sess-1          2026-11-29T...Z             mock/scripted      /work
 
 ## 6. 测试
 
-- `apps/cli/test/args.test.ts`（7 个）：命令、选项、插件重复、session 子命令、非法输入。
+- `apps/cli/test/args.test.ts`：命令、选项、插件重复、session / keychain 子命令、非法输入。
 - `scripts/smoke-cli.mjs`（真实子进程 + 临时数据目录）：
   1. `run hello` 闭环；
   2. `--yes` 写入放行；

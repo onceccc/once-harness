@@ -175,6 +175,89 @@ test('${env:VAR} 插值在宿主解析，缺失时报错且不泄露其它值', 
   });
 });
 
+test('${keychain:NAME} 优先读钥匙串，缺失时回退 env 并告警；重复引用只查一次', async () => {
+  await withTemp(async (root) => {
+    const user = join(root, 'user.json');
+    await writeConfig(user, {
+      model: 'm',
+      plugins: ['p'],
+      pluginsConfig: { p: { apiKey: '${keychain:TOKEN}', backup: '${keychain:TOKEN}' } },
+    });
+    let lookups = 0;
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: { TOKEN: 'env-value' },
+      files: { user, project: join(root, 'none.json') },
+      keychain: {
+        get: async (name) => {
+          lookups += 1;
+          assert.equal(name, 'TOKEN');
+          return 'keychain-value';
+        },
+      },
+    });
+    assert.equal(loaded.config.pluginsConfig['p']?.['apiKey'], 'keychain-value');
+    assert.equal(loaded.config.pluginsConfig['p']?.['backup'], 'keychain-value');
+    assert.equal(lookups, 1);
+    assert.ok(!loaded.warnings.some((item) => item.includes('回退')));
+  });
+
+  await withTemp(async (root) => {
+    const user = join(root, 'user.json');
+    await writeConfig(user, {
+      model: 'm',
+      plugins: ['p'],
+      pluginsConfig: { p: { apiKey: '${keychain:MISSING}' } },
+    });
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: { MISSING: 'env-value' },
+      files: { user, project: join(root, 'none.json') },
+      keychain: { get: async () => undefined },
+    });
+    assert.equal(loaded.config.pluginsConfig['p']?.['apiKey'], 'env-value');
+    assert.ok(loaded.warnings.some((item) => item.includes('回退到环境变量')));
+
+    await assert.rejects(
+      loadHostConfig({
+        cwd: root,
+        homeDir: root,
+        env: {},
+        files: { user, project: join(root, 'none.json') },
+        keychain: { get: async () => undefined },
+      }),
+      (err: unknown) =>
+        err instanceof ConfigError &&
+        err.message.includes('MISSING') &&
+        !err.message.includes('env-value'),
+    );
+  });
+
+  await withTemp(async (root) => {
+    const user = join(root, 'user.json');
+    await writeConfig(user, {
+      model: 'm',
+      plugins: ['p'],
+      pluginsConfig: { p: { apiKey: '${keychain:UNAVAILABLE}' } },
+    });
+    const loaded = await loadHostConfig({
+      cwd: root,
+      homeDir: root,
+      env: { UNAVAILABLE: 'env-value' },
+      files: { user, project: join(root, 'none.json') },
+      keychain: {
+        get: async () => {
+          throw new Error('钥匙串锁定');
+        },
+      },
+    });
+    assert.equal(loaded.config.pluginsConfig['p']?.['apiKey'], 'env-value');
+    assert.ok(loaded.warnings.some((item) => item.includes('钥匙串读取失败')));
+  });
+});
+
 test('缺少 model、非法 JSON 与错误类型都被拒绝', async () => {
   await withTemp(async (root) => {
     await assert.rejects(

@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Limits } from '@once/kernel';
+import { keychainGet } from '@once/platform';
 
 export interface ConfigLayer {
   model?: string;
@@ -38,6 +39,11 @@ export interface ConfigFilePaths {
   project?: string;
 }
 
+export interface KeychainAccess {
+  /** 返回 undefined 表示条目不存在；抛错表示钥匙串不可用。 */
+  get(name: string): Promise<string | undefined>;
+}
+
 export interface LoadHostConfigOptions {
   cwd?: string;
   /** 内置默认层（低于用户配置），用于发行版默认插件集。 */
@@ -46,6 +52,8 @@ export interface LoadHostConfigOptions {
   files?: false | ConfigFilePaths;
   homeDir?: string;
   env?: NodeJS.ProcessEnv;
+  /** 测试注入；默认读取系统钥匙串。 */
+  keychain?: KeychainAccess;
 }
 
 export interface LoadedHostConfig {
@@ -80,24 +88,31 @@ export async function loadHostConfig(options: LoadHostConfigOptions = {}): Promi
   const cwd = resolve(options.cwd ?? process.cwd());
   const warnings: string[] = [];
   const sources: LoadedHostConfig['sources'] = {};
+  const interpolateCtx: InterpolateContext = {
+    env,
+    warnings,
+    warned: new Set(),
+    cache: new Map(),
+    keychain: options.keychain ?? { get: (name) => keychainGet(name) },
+  };
 
   const userPath =
     options.files === false ? undefined : (options.files?.user ?? join(homeDir, '.once', 'config.json'));
   const projectPath =
     options.files === false ? undefined : (options.files?.project ?? join(cwd, '.once', 'config.json'));
 
-  const userRaw = await readLayer(userPath, env);
-  const projectRaw = await readLayer(projectPath, env);
+  const userRaw = await readLayer(userPath, interpolateCtx);
+  const projectRaw = await readLayer(projectPath, interpolateCtx);
   if (userRaw) sources.user = userRaw.path;
   if (projectRaw) sources.project = projectRaw.path;
 
   const user = userRaw?.layer;
   const project = projectRaw?.layer;
   const defaults = options.defaults
-    ? validateLayer(interpolate(options.defaults, env, '<defaults>'), '<defaults>')
+    ? validateLayer(await interpolate(options.defaults, interpolateCtx, '<defaults>'), '<defaults>')
     : undefined;
   const overrides = options.overrides
-    ? validateLayer(interpolate(options.overrides, env, '<overrides>'), '<overrides>')
+    ? validateLayer(await interpolate(options.overrides, interpolateCtx, '<overrides>'), '<overrides>')
     : undefined;
 
   const declaredPlugins = dedupe(user?.plugins ?? defaults?.plugins ?? []);
@@ -196,7 +211,7 @@ interface ReadLayer {
 
 async function readLayer(
   path: string | undefined,
-  env: NodeJS.ProcessEnv,
+  ctx: InterpolateContext,
 ): Promise<ReadLayer | undefined> {
   if (!path) return undefined;
   let text: string;
@@ -212,7 +227,7 @@ async function readLayer(
   } catch {
     throw new ConfigError(`配置不是合法 JSON: ${path}`);
   }
-  return { path, layer: validateLayer(interpolate(parsed, env, path), path) };
+  return { path, layer: validateLayer(await interpolate(parsed, ctx, path), path) };
 }
 
 function validateLayer(value: unknown, source: string): ConfigLayer {
@@ -265,25 +280,96 @@ function validateLayer(value: unknown, source: string): ConfigLayer {
   return layer;
 }
 
-function interpolate(value: unknown, env: NodeJS.ProcessEnv, source: string): unknown {
-  if (typeof value === 'string') {
-    return value.replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name: string) => {
-      const resolved = env[name];
-      if (resolved === undefined) {
-        throw new ConfigError(`${source} 引用了未设置的环境变量: ${name}`);
-      }
-      return resolved;
-    });
+interface InterpolateContext {
+  env: NodeJS.ProcessEnv;
+  warnings: string[];
+  warned: Set<string>;
+  /** 每个条目只查一次钥匙串，避免重复启动子进程。 */
+  cache: Map<string, string | undefined>;
+  keychain: KeychainAccess;
+}
+
+const TEMPLATE_PATTERN = /\$\{(env|keychain):([A-Za-z_][A-Za-z0-9._-]*)\}/g;
+
+async function interpolate(
+  value: unknown,
+  ctx: InterpolateContext,
+  source: string,
+): Promise<unknown> {
+  if (typeof value === 'string') return interpolateString(value, ctx, source);
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    for (const item of value) items.push(await interpolate(item, ctx, source));
+    return items;
   }
-  if (Array.isArray(value)) return value.map((item) => interpolate(item, env, source));
   if (isRecord(value)) {
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      result[key] = interpolate(item, env, `${source}.${key}`);
+      result[key] = await interpolate(item, ctx, `${source}.${key}`);
     }
     return result;
   }
   return value;
+}
+
+async function interpolateString(
+  value: string,
+  ctx: InterpolateContext,
+  source: string,
+): Promise<string> {
+  let result = '';
+  let last = 0;
+  for (const match of value.matchAll(TEMPLATE_PATTERN)) {
+    const index = match.index ?? 0;
+    result += value.slice(last, index);
+    const kind = match[1];
+    const name = match[2] ?? '';
+    result +=
+      kind === 'env' ? envValue(name, ctx, source) : await keychainValue(name, ctx, source);
+    last = index + match[0].length;
+  }
+  return result + value.slice(last);
+}
+
+function envValue(name: string, ctx: InterpolateContext, source: string): string {
+  const resolved = ctx.env[name];
+  if (resolved === undefined) {
+    throw new ConfigError(`${source} 引用了未设置的环境变量: ${name}`);
+  }
+  return resolved;
+}
+
+/** 钥匙串优先；缺失或不可用时回退同名环境变量，并只告警一次。 */
+async function keychainValue(
+  name: string,
+  ctx: InterpolateContext,
+  source: string,
+): Promise<string> {
+  if (!ctx.cache.has(name)) {
+    try {
+      ctx.cache.set(name, await ctx.keychain.get(name));
+    } catch (err) {
+      ctx.cache.set(name, undefined);
+      if (!ctx.warned.has(`keychain-error:${name}`)) {
+        ctx.warned.add(`keychain-error:${name}`);
+        ctx.warnings.push(`钥匙串读取失败（${name}）：${errorMessage(err)}`);
+      }
+    }
+  }
+  const value = ctx.cache.get(name);
+  if (value !== undefined) return value;
+
+  const fallback = ctx.env[name];
+  if (fallback === undefined) {
+    throw new ConfigError(
+      `${source} 引用了未设置的钥匙串条目: ${name}（环境变量 ${name} 也未设置）`,
+    );
+  }
+  if (!ctx.warned.has(`keychain-env:${name}`)) {
+    ctx.warned.add(`keychain-env:${name}`);
+    ctx.warnings.push(`钥匙串未提供 ${name}，已回退到环境变量；建议用 once keychain set ${name} 保存`);
+  }
+  return fallback;
 }
 
 function mergePluginsConfig(

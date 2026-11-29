@@ -3,8 +3,8 @@
 所有 macOS / Windows 差异必须收敛在这里。其它包（包括插件）禁止读取 `process.platform`，禁止硬编码 `bash`、`/bin/sh`、`cmd.exe`。
 
 - 源码：`packages/platform/src`
-- 预算：≤ 500 行（当前 296 行），只使用 `node:*`
-- 状态：**M1-01 已实现**；后续由 M1-04 / M1-05 的工具消费
+- 预算：≤ 650 行（当前 554 行），只使用 `node:*`
+- 状态：M1-01 已实现；M4-01 增加系统钥匙串
 - 门禁：`scripts/check-kernel.mjs` 扫描除本包外的所有 `src`，出现 `process.platform` 即失败；`process.platform` 仅允许出现在 [platform.ts](../../../packages/platform/src/platform.ts)
 
 ---
@@ -19,6 +19,7 @@
 | `path.ts` | `resolveWithin`（词法逃逸防护）、`toLongPath`（Windows `\\?\`） |
 | `eol.ts` | `detectEol` / `normalizeToEol` / `preserveEol` |
 | `encoding.ts` | 严格/宽容 UTF-8 解码、`encodeUtf8`、`utf8Env` |
+| `keychain.ts` | `keychainGet/Set/Delete`、`KeychainError`、`CommandRunner` 注入点；macOS `security` / Windows `PasswordVault` |
 
 ---
 
@@ -154,7 +155,26 @@ utf8Env({ base: process.env });
 
 ---
 
-## 7. 硬规则
+## 7. 系统钥匙串（M4-01）
+
+`keychain.ts` 提供 `keychainGet(name)` / `keychainSet(name, value)` / `keychainDelete(name)`，服务名固定 `once-harness`（`DEFAULT_KEYCHAIN_SERVICE`），条目名限制 `[A-Za-z0-9._-]{1,128}`。
+
+| 平台 | 读取 | 写入 | 删除 |
+| --- | --- | --- | --- |
+| macOS | `security find-generic-password -s once-harness -a NAME -w`（退出码 44 = 不存在） | `security -i` 经 **stdin** 执行 `add-generic-password`，随后回读校验 | `security delete-generic-password` |
+| Windows | `powershell -NoProfile -NonInteractive -Command -`，WinRT `PasswordVault.Retrieve` | 同一通道；密钥以 base64 嵌入脚本，`PasswordCredential` 写入，随后回读校验 | `PasswordVault.Remove`（退出码 3 = 不存在） |
+
+安全约束：
+
+- 密钥不进入进程 argv：macOS 写入走 `security -i` 的 stdin，Windows 写入把 base64 放进 stdin 脚本；读取只传条目名。
+- `security -i` 失败时也可能返回 0，因此写入后必须回读比对，不一致即 `KeychainError('failed')`。
+- 值限制为可打印 ASCII（`\x20-\x7e`，≤ 8192）：macOS `security` 对非 ASCII 数据以十六进制回显，无法与普通值区分；API key / token 均为 ASCII。
+- 不支持平台（非 darwin/win32）返回 `KeychainError('unavailable')`；宿主的 `${keychain:NAME}` 会回退 env 并告警。
+- 测试通过 `KeychainError` 是否抛出来断言；`CommandRunner` 可注入，单测不触碰真实钥匙串；另有一个真实往返测试在 macOS / Windows CI 执行。
+
+---
+
+## 8. 硬规则
 
 1. 平台判断只在本包；其它包用 `currentPlatform()` / `isWindows()`。
 2. 不硬编码 `bash`、`/bin/sh`、`cmd.exe`；一律 `detectShell()` + `buildShellInvocation()`。
@@ -165,7 +185,7 @@ utf8Env({ base: process.env });
 
 ---
 
-## 8. 测试
+## 9. 测试
 
 `packages/platform/test`：
 
@@ -175,6 +195,7 @@ utf8Env({ base: process.env });
 | `kill.test.ts` | 无效 pid、已退出进程、真实父+孙进程树终止（fixture） |
 | `path.test.ts` | 根内路径、词法逃逸、长路径/UNC/已前缀/相对路径 |
 | `eol-encoding.test.ts` | EOL 检测/规范化/保留、严格与宽容解码、`utf8Env` |
+| `keychain.test.ts` | macOS `security -i` 与 Windows PasswordVault 命令构造、密钥不进 argv、回读校验、非法输入、真实钥匙串往返（CI 双平台） |
 
 跨宿主测试原则：
 
@@ -184,7 +205,7 @@ utf8Env({ base: process.env });
 
 ---
 
-## 9. M1 后续集成清单
+## 10. M1 后续集成清单
 
 - M1-04 文件工具：`resolveWithin` + `realpath`；`detectEol` / `preserveEol`；大小上限；`toLongPath`。
 - M1-05 Shell 工具：`detectShell` + `buildShellInvocation` + `utf8Env`；Unix detached、Windows taskkill；超时后 `killTree`；输出截断。

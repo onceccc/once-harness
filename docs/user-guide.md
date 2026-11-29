@@ -141,17 +141,46 @@ Windows 示例：`"cwd": "C:\\Users\\me\\projects\\my-app"`。
 }
 ```
 
-### API key 与环境变量
+### API key：系统钥匙串（推荐）或环境变量
 
-- `${env:VAR}` 在宿主启动时插值；缺失时错误信息只包含变量名。
-- **从 Finder / 开始菜单启动的应用不会继承只在终端里 export 的变量**。此时可以在配置中直接写 `"apiKey": "..."`，并限制文件权限：
+宿主支持两种插值，均在启动时解析：
+
+| 写法 | 来源 | 说明 |
+| --- | --- | --- |
+| `${keychain:NAME}` | macOS Keychain / Windows Credential Manager（服务名 `once-harness`） | 推荐；桌面从 Finder / 开始菜单启动也能用 |
+| `${env:NAME}` | 进程环境变量 | 适合 CI 与终端启动 |
+
+先用 CLI 把密钥写入系统钥匙串（服务名固定 `once-harness`）：
+
+```bash
+once keychain set ANTHROPIC_API_KEY   # 隐藏输入；也可 echo -n KEY | once keychain set NAME
+once keychain get ANTHROPIC_API_KEY   # 需要时读取（输出到 stdout）
+once keychain delete ANTHROPIC_API_KEY
+```
+
+然后把配置里的 `${env:ANTHROPIC_API_KEY}` 换成：
+
+```json
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "pluginsConfig": {
+    "@once/plugin-provider-anthropic": {
+      "apiKey": "${keychain:ANTHROPIC_API_KEY}"
+    }
+  }
+}
+```
+
+- `${keychain:NAME}` 找不到条目时回退同名环境变量，并在启动日志里告警（每个名字一次）；两者都没有时报错，错误信息只包含名字，不包含值。
+- 钥匙串条目限制为可打印 ASCII（API key / token 通常满足）。写入不会把密钥放进进程参数或 shell 历史。
+- `~/.once/config.json` 里只放 `${keychain:...}` 或 `${env:...}` 占位符，不要写明文。
+- **从 Finder / 开始菜单启动的应用不会继承只在终端里 export 的变量**，这是优先用钥匙串的原因。若确实要写明文，请限制文件权限：
 
   ```bash
   chmod 600 ~/.once/config.json
   ```
 
-- 更安全的做法是从终端启动应用（会继承环境变量），或使用系统级用户环境变量。
-- 密钥不会写入会话事件或日志；Provider 错误信息只报告缺失，不回显 key。
+- 密钥不会写入会话事件或日志；Provider 错误信息只报告缺失，不回显 key；`config.get` 对 `apiKey` / `token` / `secret` 等字段返回 `[redacted]`。
 
 ### 常用配置项
 
@@ -256,7 +285,7 @@ node apps/cli/dist/main.js plugin remove some-plugin
 
 | 路径 | 内容 |
 | --- | --- |
-| `~/.once/config.json` | 用户配置（可能含 API key） |
+| `~/.once/config.json` | 用户配置（推荐只放 `${keychain:...}` / `${env:...}` 占位符） |
 | `~/.once/sessions/<id>/events.jsonl` | 会话事件（durable 日志） |
 | `~/.once/plugins/` | 用户安装的插件与 lockfile |
 | `~/.once/run/host.json` | 运行中宿主的本机地址与 token（权限 0600，退出删除） |
@@ -264,7 +293,7 @@ node apps/cli/dist/main.js plugin remove some-plugin
 - 宿主只监听 `127.0.0.1`，WebSocket 需要随机 token；桌面渲染层无 Node 权限。
 - 会话内容会发送给你选择的模型厂商；请阅读其数据政策。
 - 工具输出与会话事件会落盘；涉及机密的插件应自行脱敏。
-- 删除全部数据：退出应用后删除 `~/.once`（Windows 为 `%USERPROFILE%\.once`）。
+- 删除全部数据：退出应用后删除 `~/.once`（Windows 为 `%USERPROFILE%\.once`）。系统钥匙串中的条目不在该目录下，需 `once keychain delete <NAME>` 单独清理。
 - 同一数据目录同一时间只允许一个宿主写入；`once serve` 与桌面同时运行会冲突。
 
 ---
@@ -278,6 +307,9 @@ node apps/cli/dist/main.js plugin remove some-plugin
 | 宿主状态 `failed`，重复重启后停止 | 配置错误、插件 setup 失败或数据目录被占用 | 看界面错误与终端日志；修复配置或关闭占用进程 |
 | `数据目录已被 pid ... 的宿主占用` | 已有桌面/`once serve` 在使用同一数据目录 | 关闭另一个宿主，或设置 `ONCE_DESKTOP_DATA_DIR` 使用独立目录 |
 | `缺少 API Key` / `no_provider` | 模型前缀无对应 Provider，或 key 未配置 | 检查 `model` 的 `<provider>/<model>` 前缀与 `pluginsConfig` 的 `apiKey` |
+| 启动告警「钥匙串未提供 NAME，已回退到环境变量」 | `${keychain:NAME}` 条目不存在，env 有同名变量 | `once keychain set NAME` 写入钥匙串，或去掉该告警改用 `${env:NAME}` |
+| `引用了未设置的钥匙串条目` | 钥匙串与环境变量都没有该名字 | 按提示执行 `once keychain set <NAME>`（配置里只写占位符） |
+| `密钥只能包含可打印 ASCII 字符` | 钥匙串值含换行或非 ASCII | 钥匙串只用于 API key / token；其他文本不要放进去 |
 | 工具不出现 | 插件 failed，或工具被上下文插件过滤 | 看插件面板 `lastError`；检查插件配置 |
 | 写入/命令没有弹审批，直接失败 | 没有声明审批能力的客户端，或审批超时 | 使用桌面客户端；检查 `approvalTimeoutMs` |
 | 会话列表为空但磁盘有数据 | store 插件未启用或数据目录不同 | 确认 `@once/plugin-store-jsonl` 与 `dataDir` |

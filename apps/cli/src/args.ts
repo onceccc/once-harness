@@ -24,7 +24,8 @@ export type CliCommand =
       action: 'list' | 'add' | 'remove' | 'enable' | 'disable' | 'reload';
       target?: string;
       force: boolean;
-    } & CommonOptions);
+    } & CommonOptions)
+  | { kind: 'keychain'; action: 'set' | 'get' | 'delete'; name: string };
 
 export class UsageError extends Error {}
 
@@ -163,6 +164,16 @@ export function parseArgs(argv: readonly string[]): CliCommand {
     if (positionals.length > 3) throw new UsageError(`plugin ${action} 只接受一个目标`);
     return { kind: 'plugin', action, target, force, ...options };
   }
+  if (command === 'keychain') {
+    const action = positionals[1];
+    if (action !== 'set' && action !== 'get' && action !== 'delete') {
+      throw new UsageError('keychain 子命令只能是 set / get / delete');
+    }
+    const name = positionals[2];
+    if (!name) throw new UsageError(`keychain ${action} 需要一个条目名，例如 ANTHROPIC_API_KEY`);
+    if (positionals.length > 3) throw new UsageError(`keychain ${action} 只接受一个条目名`);
+    return { kind: 'keychain', action, name };
+  }
   if (command === 'session') {
     const sub = positionals[1];
     if (sub === 'list') {
@@ -206,7 +217,7 @@ function requireInline(arg: string, flag: string): string {
   return value;
 }
 
-export const HELP_TEXT = `once-harness CLI（M2）
+export const HELP_TEXT = `once-harness CLI（M4）
 
 用法:
   once chat [options]
@@ -216,6 +227,7 @@ export const HELP_TEXT = `once-harness CLI（M2）
   once serve [--port <n>] [options]
   once attach <url> [--token <token>] [options]
   once plugin list|add <spec>|remove <id>|enable <id>|disable <id>|reload <id> [--force]
+  once keychain set|get|delete <NAME>
 
 选项:
   --yes                非交互模式：默认策略切到 allow（内核无旁路，高危仍拒绝）
