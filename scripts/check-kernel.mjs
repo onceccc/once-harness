@@ -128,12 +128,15 @@ function checkProtocolDependencies() {
 }
 
 function checkPluginBudgets() {
+  // XL 可选插件按 architecture §2.4 单独列预算；默认仍是 800。
+  const budgets = { sidecar: 1200 };
   const pluginsDir = join(root, 'plugins');
   if (!isDirectory(pluginsDir)) return;
   for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const srcDir = join(pluginsDir, entry.name, 'src');
-    if (isDirectory(srcDir)) checkLineBudget(`plugins/${entry.name}/src`, 800, `plugin-${entry.name}`);
+    const budget = budgets[entry.name] ?? 800;
+    if (isDirectory(srcDir)) checkLineBudget(`plugins/${entry.name}/src`, budget, `plugin-${entry.name}`);
   }
 }
 

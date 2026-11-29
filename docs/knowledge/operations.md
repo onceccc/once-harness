@@ -74,6 +74,25 @@ once keychain delete ANTHROPIC_API_KEY
 - 默认不包含 `text.delta` 等 transient 事件；需要流式增量时设 `includeTransient: true`。
 - 审计文件是敏感数据，长期使用需自行清理或归档；不做轮转与加密。
 
+### 2.3 进程隔离（M4-03）
+
+```json
+{
+  "plugins": ["@once/plugin-sidecar"],
+  "pluginsConfig": {
+    "@once/plugin-sidecar": {
+      "module": "/abs/path/plugin.mjs",
+      "capabilities": ["tools", "hooks"]
+    }
+  }
+}
+```
+
+- 子进程加载 `module`，父进程按 `ready.manifest` 注册代理；工具/Provider/命令/钩子/事件都走既有内核路径。
+- 子进程只拿到能力子集（无 store、无 resolveProvider），环境变量按白名单过滤。
+- 崩溃/超时/非法消息只让该插件调用失败；`plugin reload` 才会重启子进程。
+- 排障：`ONCE_DEBUG=1` 时子进程 stderr 会以 `[sidecar:@once/plugin-sidecar]` 前缀出现在宿主日志。
+
 ---
 
 ## 3. 守护进程与 attach

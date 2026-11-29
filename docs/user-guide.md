@@ -300,6 +300,28 @@ once keychain delete ANTHROPIC_API_KEY
 - `mode: "metadata"`：只记录事件类型、工具名、决策与计数，不写消息和工具输出。
 - 审计文件是敏感数据（权限 0600），长期开启需要自行清理；插件不做轮转、加密或上传。
 
+### 进程隔离插件（可选）
+
+需要把不受完全信任的本地插件与宿主隔离开（崩溃、事件循环阻塞不影响宿主）时，用 sidecar 桥：
+
+```json
+{
+  "plugins": ["@once/plugin-sidecar"],
+  "pluginsConfig": {
+    "@once/plugin-sidecar": {
+      "module": "/Users/me/plugins/my-plugin.mjs",
+      "capabilities": ["tools", "hooks", "events"]
+    }
+  }
+}
+```
+
+- `module` 必须是**绝对路径或包说明符**；相对路径会被拒绝，项目配置也不能引入插件。
+- 子进程只继承过滤后的环境变量（PATH / HOME / TEMP 等 + 你显式传入的 `env`），密钥不会自动带过去。
+- 能力开关：`tools` / `providers` / `commands` / `hooks` / `events`；未授予的注册在启动时直接失败。
+- 子进程崩溃时该插件的调用返回 `[sidecar_unavailable]`，宿主与其他插件继续运行；不会自动重启，需要 `plugin reload`。
+- **这不是安全沙箱**：子进程仍有完整文件/网络权限，只运行你信任的代码。
+
 ### 安装/启停插件（需要 Node 与 npm）
 
 桌面安装包不捆绑 CLI 与 npm。安装第三方插件或运行时启停，需要从源码仓库使用 CLI（Node ≥ 24），并让它连接正在运行的桌面宿主（二者默认共用 `~/.once`）：
