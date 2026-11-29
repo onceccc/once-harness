@@ -13,12 +13,13 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @once/kernel && npm run build -w @once/platform && npm run build -w @once/plugin-sdk && npm run build -w @once/plugin-store-jsonl && npm run build -w @once/plugin-tools-fs && npm run build -w @once/plugin-tools-shell && npm run build -w @once/plugin-policy-default && npm run build -w @once/plugin-prompt-default && npm run build -w @once/plugin-provider-anthropic && npm run build -w @once/plugin-provider-openai && npm run build -w @once/plugin-context-budget && npm run build -w @once/plugin-mcp-bridge && npm run build -w @once/host && npm run build -w @once/protocol && npm run build -w @once/cli",
+    "build": "npm run build -w @once/kernel && npm run build -w @once/platform && npm run build -w @once/plugin-sdk && npm run build -w @once/plugin-store-jsonl && npm run build -w @once/plugin-tools-fs && npm run build -w @once/plugin-tools-shell && npm run build -w @once/plugin-policy-default && npm run build -w @once/plugin-prompt-default && npm run build -w @once/plugin-provider-anthropic && npm run build -w @once/plugin-provider-openai && npm run build -w @once/plugin-context-budget && npm run build -w @once/plugin-mcp-bridge && npm run build -w @once/host && npm run build -w @once/protocol && npm run build -w @once/desktop && npm run build -w @once/cli",
     "typecheck": "tsc -p tsconfig.json",
     "check": "node scripts/check-kernel.mjs && node scripts/check-knowledge.mjs",
     "test": "npm run build && node scripts/run-tests.mjs",
     "smoke": "node scripts/smoke-cli.mjs",
-    "verify": "npm run typecheck && npm run check && npm run test && npm run smoke",
+    "smoke:desktop": "node apps/desktop/scripts/smoke.mjs",
+    "verify": "npm run typecheck && npm run check && npm run test && npm run smoke && npm run smoke:desktop",
     "smoke:real": "node scripts/smoke-real.mjs"
   },
   "devDependencies": {

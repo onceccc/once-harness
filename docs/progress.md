@@ -4,8 +4,8 @@
 | --- | --- |
 | 依据 | [architecture.md](architecture.md) v1.1、[roadmap.md](roadmap.md) |
 | 最近更新 | 2026-11-29 |
-| 当前阶段 | M2 阶段门已关闭（tag `v0.2.0`，M2-01..M2-10 双平台 CI）；下一步 M3-01 |
-| 下一阶段 | M3-01 Electron 薄壳与宿主监管 |
+| 当前阶段 | M3-01 Electron 薄壳与宿主监管完成并双平台验证；下一步 M3-02 |
+| 下一阶段 | M3-02 对话客户端 |
 
 > 规则：每完成一个任务、每次契约或行为变化，都必须同步更新本文件与 [知识库](knowledge/README.md)。
 > 状态图例：✅ 已完成并验证 / 🟡 已实现或已配置，尚未完成阶段门 / ⬜ 未开始。
@@ -22,7 +22,7 @@
 | X-02 | 不变量静态门禁 | ✅ | `scripts/check-kernel.mjs`：内核 `node:*` / `process` / 越界 import、零运行时依赖、仅 host/plugin-sdk 可依赖内核、全包 LOC 预算、`process.platform` 收敛 |
 | X-03 | 协议契约测试 | ✅ | `protocol.test.ts` / `transport.test.ts` / `sessions.test.ts`：initialize、版本校验、快照、审批首响、断线/后订阅 |
 | X-04 | 插件一致性测试 | ✅ | SDK `runPluginConformanceTests`；官方插件 `official-plugins.test.ts` 全部通过 |
-| X-05 | 安全清单 | ⬜ | 随 M1-10 / M2-03 / M3-01 推进 |
+| X-05 | 安全清单 | ✅ | [knowledge/security.md](knowledge/security.md)：信任边界、admin、审批、网络/凭据、渲染层隔离与残留风险；M3-01 安全测试与双平台 CI 通过 |
 | X-06 | 文档与决策记录 | ✅ | 新增 `docs/knowledge/`；architecture.md 已同步 3 处 M0 契约补充 |
 
 ### M0：内核闭环
@@ -108,6 +108,12 @@
 | M2-09 | CLI 插件命令 | ✅ | `once plugin list/add/remove/enable/disable/reload`；优先连运行中宿主，否则一次嵌入式宿主；`--force`；args 测试 + smoke + 本地真实子进程验证；[CI run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) 双平台通过 |
 | M2-10 | 热插拔验收套件 | ✅ | `m2-acceptance.test.ts` 覆盖 architecture §14 十条；官方插件通过 SDK 一致性测试；[CI run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) 双平台通过 |
 
+### M3：桌面与分发
+
+| ID | 任务 | 状态 | 证据 / 说明 |
+| --- | --- | --- | --- |
+| M3-01 | Electron 薄壳与宿主监管 | ✅ | 新增 `@once/desktop`：Electron main + `utilityProcess` 宿主、CJS→ESM 引导、就绪握手、崩溃重启/退避/failed、渲染层沙箱与 CSP、最小 preload；13 个桌面测试；真实 Electron 冒烟（pid 切换、重连、endpoint 清理）；[CI run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) 双平台通过 |
+
 ---
 
 ## 2. 验证记录
@@ -119,9 +125,10 @@
 | `npm install` | ✅ 8 个包（TypeScript / @types/node） |
 | `npm run typecheck` | ✅ 无错误 |
 | `npm run build` | ✅ 13 个 workspace 产物 |
-| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；知识库覆盖 15 个包 |
-| `npm test` | ✅ 226 / 226 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5） |
+| `npm run check` | ✅ kernel 2481/2500、host 1959/2000、protocol 1601/1800、plugin-sdk 346/400、cli 797/800、desktop 918/1000、platform 296/500；插件：store 286、tools-fs 733、tools-shell 279、policy 85、prompt 33、anthropic 382、openai 386、context-budget 227、mcp-bridge 371（均 ≤800）；无违规 import；protocol 仅依赖 host/ws 且仅 cli/desktop 可依赖；桌面安全门禁通过；知识库覆盖 16 个包 |
+| `npm test` | ✅ 239 / 239 通过（kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 13） |
 | `npm run smoke` | ✅ echo 闭环、`--yes` 审批放行路径、session list/resume |
+| `npm run smoke:desktop` | ✅ 本机 Electron 45.5.0：utilityProcess 宿主就绪、渲染层 WS initialize（10 个插件）、SIGKILL 后自动重启（pid 81985 → 81986）并重连、退出后 endpoint 删除 |
 | `npm run smoke:real` | ✅ DeepSeek `openai/deepseek-chat`：读→改→`node test.mjs`；退出 0、文件更新、turn stop、9 条消息 |
 | 平台单测 | ✅ 16 / 16：shell 探测/回退、进程树终止、路径、EOL、UTF-8 |
 | 存储测试 | ✅ 9 / 9：往返、锁、stale 接管、半行容错、并发、插件卸载、重放 |
@@ -137,6 +144,7 @@
 | GitHub Actions [run 46183684708](https://github.com/onceccc/once-harness/actions/runs/46183684708) | ✅ M2-08 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46184162030](https://github.com/onceccc/once-harness/actions/runs/46184162030) | ✅ M2-09 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
 | GitHub Actions [run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274) | ✅ M2-10 双平台 `npm run verify` 通过（macOS 与 Windows 均通过） |
+| GitHub Actions [run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618) | ✅ M3-01 双平台 `npm run verify` 通过（macOS 35s、Windows 1m29s；含真实 Electron 冒烟） |
 | M2-01 生命周期测试 | ✅ 13 / 13：在途操作计数/wait/abort、Provider/工具/命令中止、drain wait/abort、dispose 超时/抛错、迟到注册、store force、`plugins.changed` |
 | M2-02 热启停测试 | ✅ 7 / 7：disable/enable、reload 重新 setup、活跃 turn 拒绝与 force 中止、ESM mtime 刷新、store reload、reload 失败隔离、未知插件 |
 | M2-03 协议测试 | ✅ 7 / 7：initialize/版本/重复初始化、未初始化拦截、admin 门禁、plugin.*、install/remove/config.set 未支持、`plugins.changed`、非法信封 |
@@ -148,6 +156,9 @@
 | M2-08 MCP 测试 | ✅ 4 / 4：tools 发现/调用、注解映射、结果映射、卸载/reload 子进程清理、缺 command |
 | M2-09 CLI 插件命令 | ✅ 参数/--force 测试；smoke `plugin list`；本地 serve + disable/list/enable 真实子进程验证 |
 | M2-10 验收套件 | ✅ 10 / 10：热禁用/启用/重载、策略替换、压缩插拔、崩溃隔离、无硬依赖、存储切换、中断恢复、单写者 |
+| M3-01 监管测试 | ✅ 8 / 8：握手、非本机 endpoint 拒绝、崩溃重启与退避、error/超时、连续失败 failed、stop/强制终止、等待重启时 stop |
+| M3-01 宿主集成测试 | ✅ 1 / 1：真实宿主子进程 initialize、turn 提交、JSONL 落盘、SIGKILL 后重启、session.list/resume、endpoint 删除 |
+| M3-01 安全测试 | ✅ 4 / 4：窗口无 Node/沙箱/上下文隔离、导航与新窗口拒绝、严格 CSP、preload 最小面 |
 | X-04 官方插件一致性 | ✅ 9 个官方插件（含默认/自定义预算）全部通过 `runPluginConformanceTests` |
 | MCP 审批路径 | ✅ MCP echo 经 Host dispatch，触发审批并回灌 `echo:hi` |
 | 文件工具测试 | ✅ 7 / 7：读写改、路径防护、EOL/BOM、glob/grep |
@@ -175,7 +186,8 @@ packages/host         createHost、配置/日志、插件生命周期与 drain�
 packages/protocol     JSON-RPC 2.0、initialize/admin、插件管理、WS、会话订阅与审批路由
 packages/platform     shell / killTree / 路径 / EOL / UTF-8（M1-01 完成）
 apps/cli              once chat / once run、终端审批、事件渲染
-scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
+apps/desktop          Electron 薄壳、utilityProcess 宿主监管、沙箱渲染层（M3-01）
+scripts               测试收集、静态门禁、知识库门禁、CLI / Electron 冒烟
 ```
 
 - 依赖方向：`cli → host → kernel`，`host/demo → kernel`，`plugin-sdk → kernel`；内核不 import 任何上层包。
@@ -328,9 +340,26 @@ scripts               测试收集、静态门禁、知识库门禁、CLI 冒烟
 - 新增 `official-plugins.test.ts`：9 个官方插件全部通过 SDK 一致性测试。
 - MCP echo 工具经 Host dispatch 验证审批与审计路径。
 
+### M3-01 Electron 薄壳与宿主监管（2026-11-29）
+
+- 新增 workspace 包 `@once/desktop`（918 行源码），依赖 `@once/host`、`@once/protocol` 与官方插件；Electron 45 作为 devDependency。
+- 进程形态：main 创建窗口后由 `HostSupervisor` 用 `utilityProcess.fork` 拉起宿主；`utilityProcess` 入口是 CJS 引导 `runtime/host-entry.cjs`，动态 import ESM 的 `dist/host-main.js`，规避 Electron 对 ESM 入口的限制。
+- 宿主子进程：`createHost`（默认 mock Provider + demo 工具 + 官方插件、JSONL store、policy ask）→ `createWsServer` → 内部 IPC 上报 `ready { endpoint, plugins, capabilities, protocolVersion }`；支持 `shutdown` 优雅关闭，Node fork 下额外监听 `disconnect`。
+- `HostSupervisor`（纯 Node，可测试）：
+  - 状态机 `stopped → starting → ready → restarting → … → failed`，显式 `stop` 进入 `stopping → stopped`；
+  - 就绪超时、error 消息、非预期退出都触发重启；指数退避 500ms→8s，连续失败超过 5 次进入 failed；
+  - 稳定运行 30s 清零失败计数；等待重启期间 stop 会取消计时器；
+  - stop 发送 `shutdown`，超时 kill，再超时放弃；只接受本机回环 endpoint。
+- 内部 IPC（`HOST_IPC_VERSION=1`）只承载启动/监管信息，不承载业务协议；main 与 utilityProcess、Node fork 共用同一份信封校验。
+- 渲染层安全：`nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`、禁用 webview/导航/新窗口；CSP `default-src 'none'` 且 `connect-src` 仅本机 WS；preload 只暴露 `bootstrap()` 与 `onHostState()`；主会话权限请求一律拒绝。
+- 渲染状态页：先订阅状态再取快照；收到 endpoint 后用 `?token=` 连 WS 并 `initialize`，展示宿主状态、pid、协议版本与插件数；宿主重启后自动重连。
+- 崩溃恢复：宿主崩溃后 endpoint 清空、渲染层断开；新宿主读到同一数据目录，store stale 锁接管；渲染层拿到新 token 重连。
+- 冒烟：`npm run smoke:desktop` 启动真实 Electron（隐藏窗口、禁用 GPU），断言渲染层无 `require`/`module`、preload 仅两个键、SIGKILL 宿主后 pid 变化并自动重连，退出后 endpoint 已删除。
+- 静态门禁新增 desktop 体量预算与渲染层安全扫描（CSP、无 Node、preload 最小面）。
+
 ### 测试覆盖
 
-kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖：闭环、工具异常、非法 JSON、schema 失败、白名单、deny、审批拒绝/超时/会话级授权、工具超时、截断、步数上限、Provider 异常、取消、并发提交、只读并行/写串行、重放一致性、半截 turn、未知事件、插件暂存/冲突/撤销/暂停、事件 seq、订阅生命周期。
+共 239 个：kernel 56、host 60、protocol 20、plugin-sdk 7、cli 10、platform 16、store 9、tools-fs 7、tools-shell 7、policy 6、prompt 3、anthropic 8、openai 8、context-budget 4、mcp-bridge 5、desktop 13。覆盖闭环、工具异常/超时/截断、白名单、审批与拒绝、重放、半截 turn、插件生命周期与热插拔、协议与 WS、安装边界、MCP、桌面监管与崩溃恢复、渲染层安全。
 
 ---
 
@@ -359,27 +388,26 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 
 ## 5. 已知限制
 
-- M1 真实模型门已用 DeepSeek（OpenAI 兼容）关闭；Anthropic 真实 API 未实跑，但协议由录制夹具覆盖。
-- M1-12 端到端既有脚本化 Provider 测试，也有 DeepSeek 真实模型实跑；CLI 默认 model 仍是 mock。
-- 进程崩溃恢复通过截断 JSONL 模拟；未用真实 SIGKILL 演练（内核/存储语义已覆盖）。
-- 项目级 `pluginsConfig` 在 M1 被整体忽略，待 M2-06 引入收紧 schema。
-- M2-01..M2-10 已实现：drain、enable/disable/reload、JSON-RPC、WS、会话订阅/审批、npm 安装/删除、`config.set`、SDK、MCP Bridge、CLI 插件命令与验收套件；M2 后只增不改。
-- stdio 宿主传输（非 CLI/Electron 场景）尚未实现；CLI attach 目前只观察插件状态，交互式远程会话在 M3。
+- M1 真实模型门已用 DeepSeek（OpenAI 兼容）关闭；Anthropic 真实 API 未实跑，但协议由录制夹具覆盖；CLI 与桌面默认 model 仍是 mock。
+- 进程崩溃恢复既有截断 JSONL 模拟，也有 M3-01 的宿主 SIGKILL 集成测试；断电零丢失、工具副作用恰好一次仍不承诺（architecture §7.3）。
+- M2 插件 API 与协议已冻结，后续只增不改。
+- stdio 宿主传输（非 CLI/Electron 场景）尚未实现；CLI `attach` 仍只观察插件状态，交互式远程会话与审批 UI 属于 M3-02。
 - MCP 不是安全沙箱；不可信 Server 仍需审批与隔离评估。
 - CLI 一次性嵌入式宿主中的 enable/disable 不跨进程保留；运行中宿主或配置文件才是持久状态。
-- 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）。
-- 项目级 `pluginsConfig` 仍整体忽略（插件未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
-- CLI `attach` 目前只观察插件状态；交互式远程会话与审批界面在 M3 桌面客户端。
-- 无 npm 安装/lockfile、MCP、JSON-RPC、桌面端（M2 / M3）。
-- CLI 无 `serve` / `attach` / `plugin` 命令（M2）。
-- 无签名/公证、无自动更新、无钥匙串。
+- 项目级 `pluginsConfig` 仍整体忽略（插件尚未声明配置 schema）；运行期 `config.set` 只对 admin 客户端开放。
+- 桌面渲染层目前只是宿主/连接状态页；会话列表、流式消息、工具卡与审批 diff 在 M3-02。
+- 桌面未打包、未签名/公证、无自动更新与钥匙串；dmg/NSIS 在 M3-03..M3-04。
+- 桌面默认 mock Provider，尚无设置界面；真实模型需通过 `~/.once/config.json` 配置。
+- 桌面宿主与 CLI 共用数据目录时遵守单写者：第二个宿主的启动会失败并进入重启/失败状态，`lastError` 显示占用方。
+- Electron 下插件原生模块 ABI 未验证；默认插件均为纯 JS，原生依赖应走按 ABI 构建或 sidecar。
 
 ---
 
 ## 6. 下一步（按依赖顺序）
 
-1. **M2 阶段收尾**：双平台 CI 后更新退出清单、打阶段 tag；插件 API/协议冻结。
-2. **M3-01 Electron 薄壳与宿主监管**：main + utilityProcess、窗口、宿主重启、endpoint/WS、安全设置、崩溃恢复。
+1. **M3-02 对话客户端**：会话列表、流式消息、工具卡、审批 diff、插件状态、重连快照；renderer 无 Node 权限。
+2. **M3-03 桌面打包**：electron-builder、appId、图标、dmg / NSIS、asar/unpack、插件路径与安装冒烟。
+3. **M3-04 签名与公证**：macOS 公证、Windows 签名、CI secrets；未签名构建的降级说明。
 
 ---
 
@@ -419,6 +447,8 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 | 2026-11-29 | M2-09 双平台 CI 通过 | `progress.md`、`README.md`（契约无变化） |
 | 2026-11-29 | M2-10 验收套件与官方插件一致性 | `knowledge/testing.md`、`overview.md`、`mcp-bridge.md`、`progress.md` |
 | 2026-11-29 | M2 阶段门关闭（M2-01..M2-10 CI） | `progress.md`、`README.md`（契约无变化） |
+| 2026-11-29 | M3-01 Electron 薄壳与宿主监管 | 新增 `knowledge/modules/desktop.md`、`knowledge/security.md`；`README.md`、`overview.md`、`testing.md`、`operations.md`、`architecture.md`、`progress.md` |
+| 2026-11-29 | M3-01 双平台 CI 通过 | `progress.md`（契约无变化） |
 
 同步规则与影响矩阵见 [knowledge/README.md](knowledge/README.md)。`npm run check` 会验证每个 workspace 包至少被知识库覆盖。
 
@@ -459,3 +489,5 @@ kernel 56 个、host 40 个、cli 7 个、platform 16 个、store 9 个，覆盖
 - **2026-11-29**：完成 M2-10 验收套件（§14 十条）与官方插件一致性测试，新增 11 个测试；本地 226 个测试全绿。
 - **2026-11-29**：M2-10 双平台 CI 通过（[run 46184844274](https://github.com/onceccc/once-harness/actions/runs/46184844274)）；M2 阶段门关闭，插件 API 与协议冻结，进入 M3。
 - **2026-11-29**：创建并推送阶段 tag `v0.2.0`。
+- **2026-11-29**：完成 M3-01 Electron 薄壳与宿主监管（utilityProcess 宿主、CJS→ESM 引导、崩溃重启/退避、沙箱渲染层、最小 preload），新增 13 个测试与真实 Electron 冒烟；本机 `npm run verify` 通过。
+- **2026-11-29**：M3-01 双平台 CI 通过（[run 46220762618](https://github.com/onceccc/once-harness/actions/runs/46220762618)，macOS 35s、Windows 1m29s），X-05 安全清单关闭。

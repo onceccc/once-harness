@@ -1,0 +1,32 @@
+{
+  "name": "@once/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "once 桌面薄壳：Electron main + utilityProcess 宿主监管",
+  "main": "dist/main.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@once/host": "0.0.0",
+    "@once/plugin-context-budget": "0.0.0",
+    "@once/plugin-policy-default": "0.0.0",
+    "@once/plugin-prompt-default": "0.0.0",
+    "@once/plugin-provider-anthropic": "0.0.0",
+    "@once/plugin-provider-openai": "0.0.0",
+    "@once/plugin-store-jsonl": "0.0.0",
+    "@once/plugin-tools-fs": "0.0.0",
+    "@once/plugin-tools-shell": "0.0.0",
+    "@once/protocol": "0.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}

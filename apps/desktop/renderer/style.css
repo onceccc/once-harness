@@ -1,0 +1,102 @@
+:root {
+  color-scheme: dark;
+  --bg: #0f1216;
+  --card: #171c23;
+  --line: #2a323d;
+  --text: #e6ebf2;
+  --muted: #93a0b1;
+  --ok: #5dd39e;
+  --warn: #f2c14e;
+  --bad: #ef6b73;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 20% -10%, #22303d 0%, var(--bg) 55%);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 56px 24px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: 0.04em;
+}
+
+.subtitle {
+  margin: 4px 0 24px;
+  color: var(--muted);
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  padding: 8px 20px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:last-of-type {
+  border-bottom: none;
+}
+
+.label {
+  color: var(--muted);
+}
+
+.value {
+  font-weight: 600;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+body[data-ws='connected'] #ws-state {
+  color: var(--ok);
+}
+
+body[data-host='restarting'] #host-state,
+body[data-host='starting'] #host-state {
+  color: var(--warn);
+}
+
+body[data-host='failed'] #host-state {
+  color: var(--bad);
+}
+
+.detail {
+  min-height: 20px;
+  margin: 12px 0 4px;
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.note {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 12px;
+}
