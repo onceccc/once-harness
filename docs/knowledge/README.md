@@ -45,7 +45,7 @@
 | [modules/protocol.md](modules/protocol.md) | `@once/protocol`：JSON-RPC 信封、initialize/admin、插件管理方法、通知与错误码 | `packages/protocol` |
 | [modules/platform.md](modules/platform.md) | `@once/platform`：shell 探测、killTree、路径、EOL、UTF-8 与平台硬规则 | `packages/platform` |
 | [modules/cli.md](modules/cli.md) | `@once/cli` 命令、审批、渲染、退出码、冒烟 | `apps/cli` |
-| [modules/desktop.md](modules/desktop.md) | `@once/desktop`：Electron main、utilityProcess 宿主监管、内部 IPC、渲染层安全、崩溃恢复 | `apps/desktop` |
+| [modules/desktop.md](modules/desktop.md) | `@once/desktop`：Electron main、utilityProcess 宿主监管、内部 IPC、`app://once`、对话客户端、渲染层安全与崩溃恢复 | `apps/desktop` |
 | [modules/store-jsonl.md](modules/store-jsonl.md) | JSONL 会话存储：布局、单写者锁、stale 接管、崩溃容忍、恢复接入 | `plugins/store-jsonl` |
 | [modules/tools-fs.md](modules/tools-fs.md) | 文件工具：read/write/edit/glob/grep、路径防护、EOL/BOM、diff preview | `plugins/tools-fs` |
 | [modules/tools-shell.md](modules/tools-shell.md) | Shell 工具：探测、UTF-8、退出码、超时与进程树终止 | `plugins/tools-shell` |
@@ -104,7 +104,7 @@
 | 协议方法、错误码、admin/initialize | architecture.md §6 / §11 → `modules/protocol.md` → progress.md |
 | 宿主装载流程、配置优先级、失败隔离 | architecture.md §5.6 / §6.3 → `modules/host.md` → progress.md |
 | CLI 命令、审批交互、退出码 | architecture.md §6.3 → `modules/cli.md` → `operations.md` → progress.md |
-| 桌面 main / 宿主监管 / 渲染层安全 | architecture.md §6.3 → `modules/desktop.md` → `security.md` → progress.md |
+| 桌面 main / 宿主监管 / 对话客户端 / 渲染层安全 | architecture.md §6.3 → `modules/desktop.md` → `security.md` → progress.md |
 | 平台能力与跨平台行为 | architecture.md §8 → `modules/platform.md` → `testing.md` → progress.md |
 | 脚本、CI、门禁 | `testing.md` → progress.md |
 | 新增 package / plugin / app | 本文档地图 → 对应模块文档 → progress.md（`npm run check` 会拦截遗漏） |

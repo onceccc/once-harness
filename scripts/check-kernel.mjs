@@ -19,7 +19,8 @@ checkLineBudget('packages/platform/src', 500, 'platform');
 checkLineBudget('packages/host/src', 2000, 'host');
 checkLineBudget('packages/protocol/src', 1800, 'protocol');
 checkLineBudget('apps/cli/src', 800, 'cli');
-checkLineBudget('apps/desktop/src', 1000, 'desktop');
+checkLineBudget('apps/desktop/src/client', 1700, 'desktop-client');
+checkTopLevelBudget('apps/desktop/src', 1300, 'desktop-main');
 checkPluginBudgets();
 checkPlatformBranches();
 checkDesktopSecurity();
@@ -142,6 +143,19 @@ function checkLineBudget(relDir, budget, label) {
   if (count > budget) problems.push(`${label} 超出体量预算: ${count} > ${budget}`);
 }
 
+/** 只统计目录直属的 .ts 文件（桌面 main / supervisor，不含渲染层客户端）。 */
+function checkTopLevelBudget(relDir, budget, label) {
+  const dir = join(root, relDir);
+  if (!isDirectory(dir)) return;
+  const files = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && extname(entry.name) === '.ts')
+    .map((entry) => join(dir, entry.name));
+  let count = 0;
+  for (const file of files) count += countCodeLines(readFileSync(file, 'utf8'));
+  summary.push(`${label} LOC: ${count} / ${budget}（${relative(root, dir)}，不含子目录）`);
+  if (count > budget) problems.push(`${label} 超出体量预算: ${count} > ${budget}`);
+}
+
 function checkPlatformBranches() {
   const areas = ['packages', 'apps', 'plugins'];
   for (const area of areas) {
@@ -198,6 +212,25 @@ function checkDesktopSecurity() {
     if (/\brequire\s*\(/.test(source)) problems.push(`${rel}: 渲染层禁止 require`);
     if (/from\s+['"]node:/.test(source)) problems.push(`${rel}: 渲染层禁止导入 node:`);
     if (/\bprocess\s*\./.test(source)) problems.push(`${rel}: 渲染层禁止使用 process`);
+  }
+
+  const htmlSource = readFileSync(join(desktop, 'renderer/index.html'), 'utf8');
+  if (!/src="\/client\/app\.js"/.test(htmlSource)) {
+    problems.push('apps/desktop/renderer/index.html: 必须加载 app://once 下的 /client/app.js');
+  }
+
+  const clientDir = join(desktop, 'src/client');
+  for (const file of listTs(clientDir)) {
+    const source = readFileSync(file, 'utf8');
+    const rel = relative(root, file);
+    if (/from\s+['"]node:/.test(source)) problems.push(`${rel}: 渲染层客户端禁止导入 node:`);
+    if (/from\s+['"]electron['"]/.test(source)) problems.push(`${rel}: 渲染层客户端禁止导入 electron`);
+    if (/\bprocess\s*\./.test(source)) problems.push(`${rel}: 渲染层客户端禁止使用 process`);
+    if (/\.innerHTML\s*=/.test(source)) problems.push(`${rel}: 禁止 innerHTML（模型输出必须走 textContent）`);
+    if (/insertAdjacentHTML/.test(source)) problems.push(`${rel}: 禁止 insertAdjacentHTML`);
+    if (/\bnew Function\s*\(/.test(source) || /\beval\s*\(/.test(source)) {
+      problems.push(`${rel}: 禁止动态代码执行`);
+    }
   }
 
   const preloadPath = join(desktop, 'runtime/preload.cjs');

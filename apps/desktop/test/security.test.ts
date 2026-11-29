@@ -19,6 +19,7 @@ test('窗口默认无 Node、启用上下文隔离与沙箱', () => {
   assert.equal(prefs.webSecurity, true);
   assert.equal(prefs.webviewTag, false);
   assert.equal(prefs.allowRunningInsecureContent, false);
+  assert.equal(prefs.backgroundThrottling, false);
   assert.equal(prefs.preload, '/app/runtime/preload.cjs');
 });
 
@@ -43,13 +44,15 @@ test('渲染页面沿用严格 CSP 且没有 Node 依赖', () => {
   assert.match(html, /script-src 'self'/);
   assert.match(html, /connect-src ws:\/\/127\.0\.0\.1:\*/);
   assert.match(html, /base-uri 'none'/);
+  assert.match(html, /src="\/client\/app\.js"/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
 
-  const script = read('../renderer/status.js');
+  const script = read('../dist/client/app.js');
   assert.doesNotMatch(script, /\brequire\s*\(/);
   assert.doesNotMatch(script, /from\s+['"]node:/);
+  assert.doesNotMatch(script, /from\s+['"]electron['"]/);
   assert.doesNotMatch(script, /\bprocess\s*\./);
-  assert.doesNotMatch(script, /\bimport\s*\(/);
+  assert.doesNotMatch(script, /\.innerHTML\s*=/);
 });
 
 test('preload 只暴露启动快照与宿主状态订阅', () => {

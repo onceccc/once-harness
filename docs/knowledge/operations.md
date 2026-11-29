@@ -74,19 +74,21 @@ node apps/cli/dist/main.js plugin remove @once/plugin-mcp-bridge --data-dir /tmp
 - 优先连接运行中的宿主；没有宿主时使用一次性嵌入式宿主，改动不跨进程保留（安装包本身会留在 `<data-dir>/plugins`）。
 - 退出 `serve` 后 endpoint 会被删除；若进程崩溃遗留文件，下一次启动会检测 pid 是否存活并自动接管。
 
-### 3.1 桌面薄壳（M3-01）
+### 3.1 桌面客户端（M3-01 / M3-02）
 
 ```bash
 npm run build
-npx electron apps/desktop            # 打开状态窗口
-npm run smoke:desktop                # 真实 Electron 冒烟（隐藏窗口）
+npx electron apps/desktop            # 打开对话窗口
+npm run smoke:desktop                # 真实 Electron 冒烟（隐藏窗口，走完整 UI 流程）
 ```
 
 - 桌面宿主与 CLI 共用 `~/.once`；可用 `ONCE_DESKTOP_DATA_DIR=/tmp/once-demo` 隔离。
 - 宿主运行在 Electron `utilityProcess` 中，崩溃后 main 自动重启（500ms 起指数退避，连续 5 次失败进入 failed）。
-- 渲染层是沙箱页面，只通过本机 WebSocket 连宿主；当前展示宿主/连接状态与插件数，对话 UI 在 M3-02。
+- 渲染层通过 `app://once` 加载，沙箱 + 严格 CSP，只走本机 WebSocket；会话、流式消息、工具卡、审批 diff 与插件状态都在同一页面。
+- 新建会话后直接输入任务；写入类工具会弹出审批，可「允许一次 / 本会话允许 / 拒绝」。
 - 退出后 `<dataDir>/run/host.json` 会被删除；崩溃遗留的文件由下一次启动接管。
 - 若同一数据目录已有 CLI `serve` 或另一个桌面宿主，桌面宿主启动会失败并显示占用方 pid。
+- 桌面默认模型仍是 `mock/scripted`，真实模型请配置 `~/.once/config.json` 的 `model` 与 Provider 密钥。
 
 ---
 
@@ -202,6 +204,6 @@ npm run smoke:real -- --model anthropic/claude-opus-5-5
 - 文件/Shell 工具已可用；`demo_write` 仍是不落盘的演示工具。
 - 宿主支持 drain / enable / disable / reload 与转 JSON-RPC；CLI 提供 `once plugin ...`。
 - WS 传输、会话订阅、远程提交与审批路由已可用。
-- 桌面薄壳已可用（M3-01）：窗口 + 宿主监管 + 状态页；对话 UI 与安装包尚未实现。
+- 桌面客户端已可用（M3-01/02）：窗口 + 宿主监管 + 会话/流式消息/工具卡/审批/插件状态；安装包尚未实现。
 
 规划见 [roadmap.md](../roadmap.md)；当前状态见 [progress.md](../progress.md)。

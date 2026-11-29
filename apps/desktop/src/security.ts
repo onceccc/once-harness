@@ -28,6 +28,8 @@ export function windowWebPreferences(preloadPath: string): WebPreferences {
     webviewTag: false,
     navigateOnDragDrop: false,
     spellcheck: false,
+    // 最小化/隐藏窗口时仍继续接收流式事件，避免后台节流让 UI 状态落后。
+    backgroundThrottling: false,
   };
 }
 

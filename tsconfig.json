@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "lib": ["ES2023", "DOM"],
     "allowImportingTsExtensions": true,
     "baseUrl": ".",
     "paths": {
@@ -20,7 +21,8 @@
       "@once/host/demo": ["packages/host/src/demo/index.ts"],
       "@once/protocol": ["packages/protocol/src/index.ts"],
       "@once/platform": ["packages/platform/src/index.ts"],
-      "@once/desktop": ["apps/desktop/src/index.ts"]
+      "@once/desktop": ["apps/desktop/src/index.ts"],
+      "@once/desktop/client": ["apps/desktop/src/client/index.ts"]
     }
   },
   "include": [
