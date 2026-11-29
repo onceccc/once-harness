@@ -24,7 +24,8 @@ for (const name of (await readdir(artifactDir).catch(() => [])).filter((name) =>
   signatures.push({ name, text });
 }
 
-const signed = signatures.length > 0 && signatures.every((entry) => !/signature:\s*unsigned/.test(entry.text));
+const UNSIGNED = /signature:\s*(unsigned|notsigned|unknown|invalid|mismatch|nottrusted|hashmismatch)/i;
+const signed = signatures.length > 0 && signatures.every((entry) => !UNSIGNED.test(entry.text));
 const previous = previousTag(tag);
 const changes = previous ? git(['log', '--no-merges', '--pretty=- %s', `${previous}..${tag}`]) : '';
 const commits = changes.trim() === '' ? '（没有可用的变更列表）' : changes.trim();
