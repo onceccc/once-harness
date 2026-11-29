@@ -44,6 +44,12 @@ export function foldSessionEvents(events: readonly StoredEvent[]): FoldState {
         }
         break;
       }
+      case 'session.model.changed': {
+        const changed = extractEvent(event, 'session.model.changed');
+        if (!changed) break;
+        state.model = changed.model;
+        break;
+      }
       case 'turn.started': {
         const started = extractEvent(event, 'turn.started');
         if (!started) break;
@@ -142,7 +148,7 @@ function repairHalfTurn(state: FoldState): void {
 export class Session {
   readonly id: string;
   readonly cwd: string;
-  readonly model: string;
+  model: string;
   private messages: Message[] = [];
   private status: SessionStatus = 'idle';
   private seq = 0;
@@ -175,6 +181,12 @@ export class Session {
     switch (event.type) {
       case 'session.created':
         break;
+      case 'session.model.changed': {
+        const changed = extractEvent(event, 'session.model.changed');
+        if (!changed) break;
+        this.model = changed.model;
+        break;
+      }
       case 'turn.started': {
         const started = extractEvent(event, 'turn.started');
         if (!started) break;

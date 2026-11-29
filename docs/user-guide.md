@@ -88,7 +88,25 @@ Windows 示例：`"cwd": "C:\\Users\\me\\projects\\my-app"`。
 
 ## 3. 配置真实模型
 
-配置文件位置：
+### 应用内引导（推荐）
+
+第一次启动且没有可用 Provider 时，桌面会自动弹出「配置模型」：
+
+1. 选择 Anthropic、OpenAI / ChatGPT 或「OpenAI 兼容网关（DeepSeek 等）」。
+2. 输入 API Key；兼容网关还需要 Base URL 与模型名（例如 `https://api.deepseek.com`、`deepseek-chat`）。
+3. 点击「保存并重启宿主」。Key 写入系统钥匙串，`~/.once/config.json` 只保存 `${keychain:…}` 占位符；宿主自动重启并出现在模型下拉框中。
+
+说明：
+
+- 「OpenAI / ChatGPT」使用 OpenAI API Key（`sk-…`，在 platform.openai.com 创建），ChatGPT Plus 订阅本身不能直接当 API Key 使用。默认模型为 `gpt-4.1` / `gpt-4o`。
+- 默认发行版只有**一个** OpenAI 兼容 Provider 实例：OpenAI、DeepSeek 与兼容网关三选一。后配置的会替换前一个的 `baseUrl` / `models`，并覆盖同名钥匙串条目 `OPENAI_API_KEY`；需要同时保留多个端点时，得用独立的 Provider 插件（当前引导不支持多 profile）。
+- 切换 Provider 时，若当前模型不属于新 Provider，会自动切到新 Provider 的默认模型；同一 Provider 下会保留你已选的模型。
+
+点击输入框左侧的齿轮可以随时重新打开引导；下拉框用于切换当前会话模型，运行中的 turn 结束后才能切换。若暂时不想配置，关闭引导后仍可使用离线的 `mock/scripted` 演示模型。
+
+### 配置文件
+
+应用内引导写入的就是下面这份配置。也可以手动编辑，配置文件位置：
 
 | 平台 | 路径 |
 | --- | --- |
@@ -140,6 +158,8 @@ Windows 示例：`"cwd": "C:\\Users\\me\\projects\\my-app"`。
   }
 }
 ```
+
+DeepSeek 的 `https://api.deepseek.com/anthropic` 是 **Anthropic 兼容**端点，不能配在 `@once/plugin-provider-openai` 下（会追加 `/chat/completions` 并返回 404）；OpenAI 兼容端点用 `https://api.deepseek.com`。模型 id 以 `GET /models` 为准，例如 `deepseek-flash`。
 
 ### API key：系统钥匙串（推荐）或环境变量
 

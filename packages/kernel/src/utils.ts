@@ -76,6 +76,7 @@ function integerAtLeast(value: number, fallback: number, min: number): number {
 
 export type ErrorCode =
   | 'session_busy'
+  | 'invalid_model'
   | 'no_provider'
   | 'provider_error'
   | 'aborted'

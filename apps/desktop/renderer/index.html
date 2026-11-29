@@ -122,6 +122,22 @@
         </div>
 
         <form id="composer" class="composer">
+          <div class="model-picker">
+            <select id="model-select" class="model-select" aria-label="切换模型"></select>
+            <button
+              id="model-config"
+              class="model-config"
+              type="button"
+              title="配置 API Key"
+              aria-label="配置 API Key"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 13a7.7 7.7 0 0 0 0-2l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.7 7.7 0 0 0-1.7 1l-2.3-.9-2 3.4L6.6 11a7.7 7.7 0 0 0 0 2l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.7 7.7 0 0 0 1.7-1l2.3.9 2-3.4z"
+                />
+              </svg>
+            </button>
+          </div>
           <textarea
             id="input"
             rows="1"
@@ -141,6 +157,66 @@
           <article id="docs-body" class="docs-body"></article>
         </section>
       </main>
+
+      <div id="setup-backdrop" class="backdrop" hidden>
+        <section
+          id="setup"
+          class="setup"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="setup-title"
+        >
+          <header class="setup-head">
+            <h2 id="setup-title">配置模型</h2>
+            <p class="meta">
+              API Key 只保存在系统钥匙串；配置文件只写 <code>${keychain:…}</code> 占位符。
+            </p>
+          </header>
+          <label class="setup-field">
+            <span>提供方</span>
+            <select id="setup-provider">
+              <option value="anthropic">Anthropic</option>
+              <option value="openai">OpenAI / ChatGPT（API Key）</option>
+              <option value="custom">OpenAI 兼容网关（DeepSeek 等）</option>
+            </select>
+          </label>
+          <label class="setup-field">
+            <span>API Key</span>
+            <input
+              id="setup-key"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="sk-…"
+            />
+          </label>
+          <label id="setup-base-row" class="setup-field" hidden>
+            <span>Base URL</span>
+            <input
+              id="setup-base"
+              type="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="https://api.deepseek.com"
+            />
+          </label>
+          <label id="setup-model-row" class="setup-field" hidden>
+            <span>模型名称</span>
+            <input
+              id="setup-model"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="deepseek-chat"
+            />
+          </label>
+          <p id="setup-error" class="setup-error" hidden></p>
+          <footer class="setup-actions">
+            <button id="setup-save" class="button primary" type="button">保存并重启宿主</button>
+            <button id="setup-later" class="button ghost" type="button">稍后配置</button>
+          </footer>
+        </section>
+      </div>
 
       <div id="approval-backdrop" class="backdrop" hidden>
         <section

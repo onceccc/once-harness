@@ -15,7 +15,8 @@ node apps/cli/dist/main.js chat --yes
 npx electron apps/desktop            # 桌面对话客户端
 npm run package:desktop:mac          # 生成 dmg（Windows 用 package:desktop:win）
 npm run smoke:installer              # 安装/挂载后跑完整冒烟
-# 推荐把 API key 放进系统钥匙串（配置写 "${keychain:ANTHROPIC_API_KEY}"）
+# 桌面首次启动会弹出 API Key 引导；也可手动把 key 放进系统钥匙串
+# （配置写 "${keychain:ANTHROPIC_API_KEY}"）
 node apps/cli/dist/main.js keychain set ANTHROPIC_API_KEY
 # 真实模型验收（可选；需要对应环境变量）：
 ANTHROPIC_API_KEY=... npm run smoke:real

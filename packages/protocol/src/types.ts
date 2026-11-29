@@ -17,6 +17,27 @@ export interface CapabilitySnapshot {
   commands: string[];
 }
 
+export interface ModelInfo {
+  id: string;
+  contextWindow: number;
+  maxOutputTokens?: number;
+  supportsTools: boolean;
+  supportsReasoning?: boolean;
+}
+
+export interface ProviderModels {
+  provider: string;
+  /** false 表示 Provider 插件已装载但缺少凭据。 */
+  configured: boolean;
+  models: ModelInfo[];
+}
+
+/** `models.list` 结果；客户端据此渲染模型选择器。 */
+export interface ModelsListResult {
+  providers: ProviderModels[];
+  defaultModel: string;
+}
+
 export interface InitializeResult {
   protocolVersion: number;
   server: { name: string; version: string };

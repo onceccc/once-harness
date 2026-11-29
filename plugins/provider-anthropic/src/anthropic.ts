@@ -70,6 +70,7 @@ export function createAnthropicProvider(options: AnthropicProviderOptions = {}):
   return {
     id: ANTHROPIC_PROVIDER_ID,
     listModels: () => models,
+    isConfigured: () => Boolean(options.apiKey || process.env['ANTHROPIC_API_KEY']),
     async *stream(req, signal): AsyncIterable<ProviderEvent> {
       const apiKey = options.apiKey ?? process.env.ANTHROPIC_API_KEY;
       if (!apiKey) {

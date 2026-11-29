@@ -46,6 +46,30 @@ test('持久化事件重放能还原完全一致的消息历史，并可继续�
   assert.equal(replayed.view().messages.length, session.view().messages.length + 2);
 });
 
+test('session.model.changed 持久化并在重放中还原模型', async () => {
+  const first = createTestKernel();
+  const session = await first.harness.createSession({
+    id: 'sess-model',
+    cwd: '/work',
+    model: 'prov/a',
+  });
+  assert.equal(first.harness.setSessionModel('sess-model', 'prov/b'), 'prov/b');
+  assert.equal(session.view().model, 'prov/b');
+  const durable = durableEvents(first.events);
+  assert.ok(
+    durable.some(
+      (event) => event.type === 'session.model.changed' && event.model === 'prov/b',
+    ),
+  );
+
+  const second = createTestKernel();
+  const replayed = await second.harness.replaySession(durable, {});
+  assert.equal(replayed.view().model, 'prov/b');
+
+  assert.throws(() => second.harness.setSessionModel('sess-model', ''), /模型不能为空/);
+  assert.throws(() => second.harness.setSessionModel('missing', 'prov/c'), /未知会话/);
+});
+
 test('半截 turn 在重放时被修复为错误结果，未知事件被忽略', async () => {
   const { harness } = createTestKernel();
   const events: StoredEvent[] = [

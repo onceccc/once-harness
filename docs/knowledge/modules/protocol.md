@@ -4,7 +4,7 @@
 
 - 源码：`packages/protocol/src`
 - 公开入口：`@once/protocol`
-- 体量预算：≤ 1800 行（当前 1590 行）
+- 体量预算：≤ 1800 行（当前 1680 行）
 - 依赖：只依赖 `@once/host` 与 `ws`；**host / kernel 不得 import protocol**
 - 状态：**M2-03 / M2-04 / M2-05 已实现**：方法层、通知、WS 守护进程/客户端、会话订阅与审批路由
 
@@ -76,7 +76,9 @@ const response = await connection.handle({
 | `plugin.remove` | `{ id }` | `{ plugins, capabilities }`；需要 admin |
 | `config.get` | `{}` | `{ config }`；需要 admin；`apiKey` / `token` / `secret` / `password` / `credential` 等字段返回 `[redacted]` |
 | `config.set` | `{ key, value }` | `{ requiresReload }`；需要 admin |
-| `session.create` | `{ cwd? }` | `{ sessionId }` |
+| `session.create` | `{ cwd?, model? }` | `{ sessionId }` |
+| `session.setModel` | `{ sessionId, model }` | `{ model }`；空闲会话才可切换 |
+| `models.list` | `{}` | `{ providers: [{ provider, configured, models }], defaultModel }`；不需要 admin，不含凭据 |
 | `session.resume` | `{ sessionId }` | `{ sessionId, messages, seq, model }` |
 | `session.list` | `{}` | `{ sessions }` |
 | `session.subscribe` | `{ sessionId }` | `{ snapshot, tools, model }`；快照含 `pendingApproval?` |
@@ -90,6 +92,8 @@ const response = await connection.handle({
 
 - `plugin.*` 直接调用宿主 `enablePlugin` / `disablePlugin` / `reloadPlugin`，因此完整继承 drain、活跃 turn 拒绝、store 特例与 `plugins.changed` 行为。
 - 会话只登记通过协议 `session.create` / `session.resume` 创建的句柄；未知会话返回 `invalid_params`，`data.code = unknown_session`。
+- `models.list` 汇总注册表中 Provider 的 `listModels()` 与 `isConfigured()`；`configured=false` 表示插件已装载但缺少凭据，客户端据此引导配置，密钥本身永远不会出现在结果里。
+- `session.setModel` 写入 durable 的 `session.model.changed`；活跃 turn 中拒绝并返回错误，客户端应在 turn 结束后再切换。
 - `config.get` 要求 admin，并对疑似凭据字段递归脱敏（M4-01）；admin 客户端也拿不到 `${env:...}` / `${keychain:...}` 解析后的值。
 - 参数校验失败 → `invalid_params`（-32602）；宿主生命周期错误 → `plugin_error`（-32010）；宿主安装/存储/配置错误 → `host_error`（-32013），`data.code` 为 `install_error` / `plugin_builtin` / `store_unavailable` 等。
 

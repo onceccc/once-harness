@@ -45,7 +45,8 @@
 | 无 Node | `nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`、无 webview | `apps/desktop/test/security.test.ts`、Electron smoke |
 | 加载协议 | 渲染层使用 `app://once`，只服务 `renderer/`、`dist/client/` 与构建产物 `/plugin-docs.json`；目录穿越 403，其余 404 | `apps/desktop/src/app-protocol.ts`、Electron smoke |
 | CSP | `default-src 'none'`；脚本/样式仅 `'self'`；`connect-src` 仅同源静态文档与本机 WS；无内联脚本 | `apps/desktop/test/security.test.ts`、`scripts/check-kernel.mjs` |
-| preload 最小面 | 只暴露 `bootstrap()` 与 `onHostState()`；不暴露 `ipcRenderer` | `apps/desktop/test/security.test.ts`、静态门禁 |
+| preload 最小面 | 只暴露 `bootstrap()`、`onHostState()` 与受校验的 `configureProvider()`；不暴露 `ipcRenderer` 或通用 invoke | `apps/desktop/test/security.test.ts`、静态门禁 |
+| 应用内配置密钥 | main 校验 IPC 发送者、Provider 白名单、ASCII 字符集与 Base URL；Key 只进系统钥匙串，配置仅写 `${keychain:NAME}`（0600，临时文件 + rename），错误与日志不回显 Key | `apps/desktop/test/provider-setup.test.ts` |
 | 导航与新窗口 | 拒绝 `window.open`；只允许 `file:` / `app://once` 导航；权限请求一律拒绝 | `apps/desktop/test/security.test.ts` |
 | 模型输出渲染 | 所有消息、工具参数/结果与 diff 只经 `textContent`；门禁禁止 `innerHTML`/`insertAdjacentHTML`/`eval` | `scripts/check-kernel.mjs`、`apps/desktop/src/client/app.ts` |
 | 渲染客户端 | 不导入 `node:`/`electron`、不使用 `process.`；JSON-RPC 客户端只走 WebSocket | `apps/desktop/test/client-protocol.test.ts`、静态门禁 |

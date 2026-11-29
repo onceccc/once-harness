@@ -4,7 +4,7 @@
 
 - 源码：`plugins/provider-openai/src`
 - 公开入口：`@once/plugin-provider-openai`
-- 体量预算：≤ 800 行（当前 377 行）
+- 体量预算：≤ 800 行（当前 392 行）
 - 状态：**M1-03 已实现**；真实 API 实跑需要 `OPENAI_API_KEY`（录制夹具已覆盖协议）
 
 ---
@@ -33,7 +33,7 @@
 | `headers` | — | 额外请求头（工厂参数） |
 | `includeUsage` | true | 是否发送 `stream_options.include_usage`；部分网关不支持时置 false |
 
-Provider id 为 `openai`，模型解析使用 `openai/<modelId>`。
+Provider id 为 `openai`，模型解析使用 `openai/<modelId>`。`isConfigured()` 在配置或环境变量提供 `apiKey` 时为 true；桌面 `models.list` 用它标记「已装载但未配置」。`models` 配置项也用于桌面兼容网关引导写入自定义模型 id。
 
 ### DeepSeek（OpenAI 兼容）
 
@@ -52,8 +52,9 @@ DeepSeek 可直接复用本 Provider：
 }
 ```
 
-- 默认模型 `deepseek-chat` 支持工具调用；`deepseek-reasoner` 会通过 `reasoning_content` 映射为推理增量（工具支持随官方版本变化）。
+- 默认模型 `deepseek-chat` 支持工具调用；`deepseek-reasoner` 会通过 `reasoning_content` 映射为推理增量（工具支持随官方版本变化）。模型 id 以 `GET /models` 返回为准，例如 `deepseek-flash`。
 - `baseUrl` 不含 `/v1`；Provider 会追加 `/chat/completions`。
+- **不要填 `https://api.deepseek.com/anthropic`**：那是 Anthropic 兼容端点，只适用于 Anthropic Provider；本 Provider 会追加 `/chat/completions` 并得到 404。桌面引导会直接拒绝这个地址。
 - 如网关支持 usage，可去掉 `includeUsage: false`。
 
 真实模型验收：

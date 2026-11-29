@@ -14,7 +14,7 @@ M3-01（薄壳/监管）、M3-02（对话客户端）与 M3-03（打包）已实
 Electron main（dist/main.js）
 ├─ app://once 本地协议（只服务 renderer/、dist/client/ 与 plugin-docs.json）
 ├─ BrowserWindow（sandbox + contextIsolation，无 Node）
-│    └─ preload.cjs：仅暴露 window.once.bootstrap / onHostState
+│    └─ preload.cjs：仅暴露 window.once.bootstrap / onHostState / configureProvider
 ├─ HostSupervisor（纯 Node 逻辑）
 │    └─ utilityProcess.fork(runtime/host-entry.cjs)
 │         └─ dynamic import(dist/host-main.js)
@@ -41,6 +41,7 @@ Electron main（dist/main.js）
 | `src/node-child.ts` | `node:child_process.fork` 适配器，测试用 |
 | `src/host-main.ts` | 宿主子进程入口：createHost + WS + ready/error 上报 + 优雅关闭 |
 | `src/security.ts` | `webPreferences` 基线、导航/新窗口守卫 |
+| `src/provider-setup.ts` | Provider 引导：校验输入、写系统钥匙串、合并 `~/.once/config.json`（0600），不落明文 |
 | `src/app-protocol.ts` | `app://once` 协议：路径白名单、内容类型、防目录穿越 |
 | `src/window.ts` | 创建窗口并加载 `app://once/index.html` |
 | `src/client/` | 渲染层纯逻辑 + DOM 客户端（见第 6 节） |
@@ -127,7 +128,7 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - `guardWebContents()`：拒绝所有 `window.open`；`will-navigate` 只允许 `file:` 与 `app://once`。
 - `session.defaultSession` 的权限请求与权限检查一律拒绝。
 - CSP：`default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; form-action 'none'; frame-src 'none'`。
-- preload 只暴露 `bootstrap()` 与 `onHostState(callback)`；不暴露 `ipcRenderer`、`require` 或 Node API。
+- preload 只暴露 `bootstrap()`、`onHostState(callback)` 与 `configureProvider(input)`；不暴露 `ipcRenderer`、`require` 或 Node API。`configureProvider` 只转发到 main 的白名单 handler，参数在 main 侧再次校验。
 - 所有模型/工具内容通过 `textContent` 写入；静态门禁禁止 `innerHTML`、`insertAdjacentHTML`、`eval`、`new Function`。
 
 ## 6. 对话客户端（M3-02）
@@ -138,6 +139,7 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 
 | 事件 | 客户端行为 |
 | --- | --- |
+| `session.model.changed` | 更新当前会话模型与侧栏摘要 |
 | `turn.started` | 追加 user 消息；status = running；新建 live turn |
 | `text.delta` / `reasoning.delta` | 追加到 live 文本（按 `seq` 去重） |
 | `tool_call.start` / `tool_call.delta` | 生成/增长实时工具参数 |
@@ -156,6 +158,18 @@ ready/restarting → stopping → stopped（显式 stop；不重启）
 - 恢复历史与 `pendingApproval` 以 subscribe 快照为准。
 - 提交：`turn.submit`；运行中禁用输入并显示取消按钮（`turn.cancel`）。
 - `turn.finished` 后刷新会话列表。
+
+### 模型选择与 API Key 引导
+
+- 输入框左侧是模型下拉框：连接后调用 `models.list`，按 `<provider>/<model>` 分组，只列已配置 Provider 的模型；未配置 Provider 不展示。当前会话/默认模型若来自未配置 Provider（例如已有 mock 会话），只保留该一个回退项。
+- 无会话时选择只影响下一个 `session.create({ model })`；有会话且空闲时调用 `session.setModel`，服务端写入 durable 的 `session.model.changed`，侧栏与重开后的会话都沿用。turn 运行中禁用切换，避免请求被内核拒绝。
+- 最后一次选择写入 `localStorage`（`once.model.selected`），仅用于无会话时的默认值；会话自身的模型以服务端事件为准。
+- `configured=false` 的 Provider 不阻止选择，但发送时 Provider 会报缺少 Key；引导弹窗负责修复。
+- 没有任何已配置 Provider（或宿主因缺少钥匙串/环境变量启动失败）时自动弹出「配置模型」：Anthropic / OpenAI / OpenAI 兼容网关三选一，输入 Key；兼容网关额外要求 Base URL 与模型名。
+- 保存走 `window.once.configureProvider` → main 的 `once:provider-setup` handler：校验发送者与字符集 → `keychainSet` → 合并配置文件（只写 `${keychain:NAME}`）→ 重启宿主。密钥不进入渲染层存储、配置或日志。
+- 模型跟随规则：换 Provider（含 Anthropic ↔ OpenAI 兼容）或模型不再属于新配置时，`model` 切到目标模型；同一 Provider 下保留用户已选模型（Anthropic 任意模型、OpenAI 默认列表、兼容网关同一 id）。OpenAI / DeepSeek / 兼容网关共用 `@once/plugin-provider-openai` 与 `OPENAI_API_KEY`，后配置的会替换前一个端点。
+- 重启重连后，若当前是**没有消息**的会话，自动切到引导写入的模型一次；已有历史的会话保持原模型，由用户显式切换。
+- 用户关闭引导后记录 `once.setup.dismissed`，不再自动打扰；齿轮按钮随时可重新打开。宿主的配置/钥匙串错误会强制重新打开并显示错误。
 
 ### 审批
 
@@ -255,9 +269,10 @@ CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未�
 | `test/supervisor.test.ts` | 握手、非本机 endpoint 拒绝、崩溃重启与退避、error/超时、failed、stop 与强制终止、等待重启时 stop |
 | `test/host-process.test.ts` | 真实宿主子进程：WS initialize、会话提交、JSONL 落盘、SIGKILL 重启、`session.resume`、endpoint 删除 |
 | `test/security.test.ts` | 窗口选项、导航守卫、CSP/无内联脚本、渲染层无 Node、preload 最小面 |
+| `test/provider-setup.test.ts` | 引导写钥匙串/占位符、兼容网关字段、已有模型保留、输入校验与 0600 权限 |
 | `test/client-state.test.ts` | 事件折叠、seq 去重、工具卡回填、审批快照、diff/JSON/标题辅助 |
 | `test/client-protocol.test.ts` | token query、initialize、请求/通知/服务端请求、超时、关闭、错误响应 |
-| `apps/desktop/scripts/smoke.mjs` | 开发态 Electron 端到端：新建会话、echo 工具轮次、审批允许、审批拒绝后继续、第二个会话与切换、杀宿主重启、两个会话的恢复、会话/插件 DOM 校验 |
+| `apps/desktop/scripts/smoke.mjs` | 开发态 Electron 端到端：模型下拉框非空、新建会话、echo 工具轮次、审批允许、审批拒绝后继续、第二个会话与切换、杀宿主重启、两个会话的恢复、会话/插件 DOM 校验；smoke 使用独立 userData 隔离 localStorage，宿主以 `configFiles:false` 跳过用户 `~/.once/config.json` |
 | `apps/desktop/scripts/smoke-packaged.mjs` | 打包后的 `.app` / `win-unpacked`：asar 存在、完整对话与重启恢复 |
 | `apps/desktop/scripts/smoke-installer.mjs` | 挂载 dmg / 静默安装 NSIS 后启动已安装应用 |
 | `apps/desktop/scripts/report-signature.mjs` | codesign/stapler/spctl 或 Authenticode 签名状态；`--require-signed` 用于发布 |

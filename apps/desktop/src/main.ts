@@ -3,12 +3,14 @@
  * main 不承载业务协议；渲染层直接连宿主 WebSocket，只通过 preload 取启动信息。
  */
 
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { PROTOCOL_VERSION } from '@once/protocol';
 import { installAppProtocol, registerAppScheme } from './app-protocol.js';
 import { createElectronHostChildFactory } from './electron-child.js';
+import { configureProvider, parseProviderSetupInput } from './provider-setup.js';
 import { guardWebContents } from './security.js';
 import { HostSupervisor, type HostSupervisorSnapshot } from './supervisor.js';
 import { createMainWindow } from './window.js';
@@ -18,7 +20,13 @@ registerAppScheme();
 const SMOKE = process.env['ONCE_DESKTOP_SMOKE'] === '1' || process.argv.includes('--smoke');
 const DATA_DIR = process.env['ONCE_DESKTOP_DATA_DIR'] ?? join(homedir(), '.once');
 
-if (SMOKE) app.disableHardwareAcceleration();
+if (SMOKE) {
+  app.disableHardwareAcceleration();
+  // 冒烟使用临时数据目录，隔离 localStorage 里的模型选择与真实用户设置。
+  const smokeUserData = join(DATA_DIR, 'electron-user-data');
+  mkdirSync(smokeUserData, { recursive: true });
+  app.setPath('userData', smokeUserData);
+}
 
 const logger = {
   info: (message: string, detail?: unknown) => console.log(`[once:desktop] ${message}`, detail ?? ''),
@@ -28,6 +36,7 @@ const logger = {
 
 let mainWindow: BrowserWindow | undefined;
 let supervisor: HostSupervisor | undefined;
+let restarting: Promise<void> | undefined;
 let quitting = false;
 
 const hasLock = SMOKE || app.requestSingleInstanceLock();
@@ -65,6 +74,15 @@ async function start(): Promise<void> {
   });
 
   ipcMain.handle('once:bootstrap', () => bootstrap());
+  ipcMain.handle('once:provider-setup', async (event, input) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) {
+      throw new Error('拒绝来自非主窗口的配置请求');
+    }
+    const parsed = parseProviderSetupInput(input);
+    const result = await configureProvider(parsed);
+    void restartHost();
+    return result;
+  });
   installAppProtocol(app.getAppPath());
   openWindow();
   startHost();
@@ -126,6 +144,17 @@ async function stopHost(): Promise<void> {
   }
 }
 
+/** 配置写盘后重启宿主，让新的插件配置与模型生效；渲染层会自动重连。 */
+function restartHost(): Promise<void> {
+  restarting ??= (async () => {
+    await stopHost();
+    startHost();
+  })().finally(() => {
+    restarting = undefined;
+  });
+  return restarting;
+}
+
 function bootstrap(): unknown {
   return {
     protocolVersion: PROTOCOL_VERSION,
@@ -155,6 +184,20 @@ async function runSmoke(): Promise<void> {
     logger.info('smoke: 等待渲染层连接');
     await waitForRenderer(window, (status) => status.connected === true, 20_000);
 
+    const picker = await evaluate<{ options: number; value: string }>(
+      window,
+      `(() => {
+        const select = document.getElementById('model-select');
+        return {
+          options: select instanceof HTMLSelectElement ? select.querySelectorAll('option').length : 0,
+          value: select instanceof HTMLSelectElement ? select.value : '',
+        };
+      })()`,
+    );
+    if (picker.options === 0 || picker.value === '') {
+      throw new Error(`模型下拉框未初始化：${JSON.stringify(picker)}`);
+    }
+
     const isolation = await evaluate<{
       requireType: string;
       moduleType: string;
@@ -175,7 +218,7 @@ async function runSmoke(): Promise<void> {
     if (isolation.protocol !== 'app:') {
       throw new Error(`渲染层未从 app://once 加载：${isolation.protocol}`);
     }
-    if (isolation.bridge.join(',') !== 'bootstrap,onHostState') {
+    if (isolation.bridge.join(',') !== 'bootstrap,configureProvider,onHostState') {
       throw new Error(`preload 暴露了意外的 API：${isolation.bridge.join(',')}`);
     }
 

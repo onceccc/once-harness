@@ -75,7 +75,7 @@ client.submit(text)
 
 ## 4. 事件与状态
 
-- **唯一事实来源**是 durable 事件：`session.created`、`turn.started`、`message.committed`、`tool.requested`、`tool.decided`、`tool.completed`、`turn.finished`。
+- **唯一事实来源**是 durable 事件：`session.created`、`session.model.changed`、`turn.started`、`message.committed`、`tool.requested`、`tool.decided`、`tool.completed`、`turn.finished`。
 - transient 事件只服务 UI：`text.delta`、`reasoning.delta`、`tool_call.start`、`tool_call.delta`，插件自定义的 `plugin:*`（durable 与否由插件声明），以及宿主级的 `plugins.changed`（`sessionId` 为空串，携带插件状态与当前能力名）。
 - 每个事件带 `seq`（会话内单调）、`at`、`sessionId`、可选 `turnId`、`durable`。
 - 会话消息历史 = durable 事件的折叠结果。重放按 `seq` 排序，未知类型忽略。

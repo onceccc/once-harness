@@ -58,6 +58,7 @@ export function createOpenAIProvider(options: OpenAIProviderOptions = {}): Provi
   return {
     id: OPENAI_PROVIDER_ID,
     listModels: () => models,
+    isConfigured: () => Boolean(options.apiKey || process.env['OPENAI_API_KEY']),
     async *stream(req, signal): AsyncIterable<ProviderEvent> {
       const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
       if (!apiKey) {

@@ -43,6 +43,7 @@ interface Harness {
 
   subscribe(handler: (event: HarnessEvent) => void): () => void;
   createSession(input: { cwd: string; model: string; id?: string }): Promise<SessionHandle>;
+  setSessionModel(sessionId: string, model: string): string; // durable session.model.changed
   replaySession(events: readonly StoredEvent[], fallback: SessionFallback): Promise<SessionHandle>;
   runTurn(sessionId: string, input: UserInput | string): Promise<TurnResult>;
   cancelTurn(turnId: string): boolean;
@@ -332,6 +333,7 @@ interface BaseEvent {
 | 事件 | durable | 关键字段 |
 | --- | :---: | --- |
 | `session.created` | ✅ | `cwd`、`model`、`harnessVersion`、`plugins` |
+| `session.model.changed` | ✅ | `model` |
 | `turn.started` | ✅ | `turnId`、`input` |
 | `message.committed` | ✅ | `message` |
 | `tool.requested` | ✅ | `call` |
@@ -386,11 +388,13 @@ type ProviderEvent =
 interface Provider {
   readonly id: string;
   listModels(): ModelInfo[];
+  isConfigured?(): boolean; // 缺省视为已配置
   stream(req: ChatRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
 }
 ```
 
 - Provider 不解析工具 JSON、不执行工具、不重试。
+- `isConfigured` 供 `models.list` 标记「已装载但缺少凭据」，不得暴露密钥或其长度。
 - `index` 是内容块序号；内核按首次出现顺序组装。
 - `signal` 必须传到网络层；取消时抛 AbortError。
 - 错误直接抛出：turn 标记 `error`，历史保留。
@@ -479,7 +483,7 @@ interface SessionView {
 ```ts
 class HarnessError extends Error {
   code:
-    | 'session_busy' | 'no_provider' | 'provider_error' | 'aborted'
+    | 'session_busy' | 'invalid_model' | 'no_provider' | 'provider_error' | 'aborted'
     | 'tool_not_found' | 'tool_timeout' | 'conflict' | 'staging_closed'
     | 'invalid_plugin_event' | 'plugin_unloaded' | 'unknown_session' | 'unknown_command';
 }

@@ -150,11 +150,18 @@ export class JsonlSessionStore implements SessionStore {
         | undefined;
       if (!created) continue;
       let updatedAt = created.at;
-      for (const event of events) updatedAt = Math.max(updatedAt, event.at);
+      let model = created.model;
+      for (const event of events) {
+        updatedAt = Math.max(updatedAt, event.at);
+        if (event.type === 'session.model.changed') {
+          const changed = event as HarnessEvent & { type: 'session.model.changed' };
+          if (typeof changed.model === 'string' && changed.model !== '') model = changed.model;
+        }
+      }
       summaries.push({
         id: created.sessionId,
         cwd: created.cwd,
-        model: created.model,
+        model,
         createdAt: created.at,
         updatedAt,
       });

@@ -25,6 +25,17 @@ function created(seq: number, sessionId = 's1'): HarnessEvent {
   };
 }
 
+function modelChanged(seq: number, model: string, sessionId = 's1'): HarnessEvent {
+  return {
+    type: 'session.model.changed',
+    seq,
+    at: 1000 + seq,
+    sessionId,
+    durable: true,
+    model,
+  };
+}
+
 function started(seq: number, sessionId = 's1'): HarnessEvent {
   return {
     type: 'turn.started',
@@ -77,6 +88,23 @@ test('append / load / list 往返，缺失会话报告明确错误', async () =>
     assert.equal(summaries[0]?.updatedAt, 1003);
 
     await assert.rejects(store.load('missing'), SessionNotFoundError);
+    await store.close();
+  });
+});
+
+test('list 使用最后一次 session.model.changed 的模型', async () => {
+  await withRoot(async (root) => {
+    const store = createJsonlStore({ root });
+    await store.init();
+    await store.append('s1', [
+      created(1),
+      modelChanged(2, 'prov/next'),
+      started(3),
+      modelChanged(4, 'prov/final'),
+    ]);
+    const summaries = await store.list();
+    assert.equal(summaries[0]?.model, 'prov/final');
+    assert.equal(summaries[0]?.updatedAt, 1004);
     await store.close();
   });
 });

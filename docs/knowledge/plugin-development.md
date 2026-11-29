@@ -142,6 +142,7 @@ export default definePlugin({
 - 错误直接抛出：内核把当前 turn 标记 `error` 并保留历史；不要静默重试。
 - 模型解析：配置 `model` 为 `<providerId>/<modelId>`；无前缀时用 `defaultProviderId`，或唯一活跃 Provider。
 - `listModels()` 至少声明 `contextWindow` 与 `supportsTools`；token 预算插件依赖它。
+- 可选实现 `isConfigured()`：返回是否已有可用凭据（如 `apiKey` 或环境变量），桌面 `models.list` 据此提示配置；缺省视为已配置，不要返回密钥或其长度。
 
 ---
 
