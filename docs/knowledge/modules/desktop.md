@@ -228,7 +228,7 @@ npm run smoke:installer        # 挂载 dmg / 静默安装 NSIS 后运行
 ONCE_DESKTOP_VERSION=v0.3.0 npm run package:desktop:dir   # 注入发布版本
 ```
 
-CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未签名构建使用 `CSC_IDENTITY_AUTO_DISCOVERY=false`。tag 发布、checksum 与 draft release 见 [release.md](../release.md)。
+CI 在双平台 `verify` 之后执行对应平台的打包与安装冒烟；未签名构建使用 `CSC_IDENTITY_AUTO_DISCOVERY=false`。打包通过 `scripts/pack.mjs` 调用 electron-builder：过滤空字符串签名变量（CI 未配置 secret 时会以 `""` 注入，否则会被当成证书路径）并显式 `--publish never`（发布由 release workflow 负责）。tag 发布、checksum 与 draft release 见 [release.md](../release.md)。
 
 ## 9. 测试与验证
 
