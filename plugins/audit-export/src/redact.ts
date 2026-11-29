@@ -27,9 +27,8 @@ export function isSecretKey(key: string): boolean {
   );
 }
 
-/** 常见凭据形态：私钥块、Bearer、供应商前缀 token、AWS Access Key。 */
+/** 常见凭据形态：Bearer、供应商前缀 token、AWS Access Key。 */
 const PATTERNS: readonly RegExp[] = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
@@ -38,9 +37,35 @@ const PATTERNS: readonly RegExp[] = [
 ];
 
 export function redactText(text: string): string {
-  let result = text;
+  let result = redactPrivateKeyBlocks(text);
   for (const pattern of PATTERNS) result = result.replace(pattern, REDACTED);
   return result;
+}
+
+/**
+ * 私钥块用逐行状态机处理，而不是正则：输入来自事件内容，避免回溯放大。
+ * BEGIN 与 END 在同一行时整行替换；跨行时把整块折叠成一行 [redacted]。
+ */
+function redactPrivateKeyBlocks(text: string): string {
+  if (!text.includes('-----BEGIN ') || !text.includes('PRIVATE KEY-----')) return text;
+  const lines = text.split('\n');
+  const output: string[] = [];
+  let inKey = false;
+  for (const line of lines) {
+    const begin = line.includes('-----BEGIN ') && line.includes('PRIVATE KEY-----');
+    if (inKey) {
+      if (line.includes('-----END ') && line.includes('PRIVATE KEY-----')) inKey = false;
+      continue;
+    }
+    if (begin) {
+      output.push(REDACTED);
+      const end = line.includes('-----END ') && line.includes('PRIVATE KEY-----');
+      inKey = !end;
+      continue;
+    }
+    output.push(line);
+  }
+  return output.join('\n');
 }
 
 /** 递归脱敏：字段名命中直接替换；字符串可选按凭据形态替换。 */
