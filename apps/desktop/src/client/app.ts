@@ -17,6 +17,7 @@ import {
 import {
   applySessionEvent,
   createSessionState,
+  mergeSessionSummaries,
   type ClientSessionState,
 } from './state.js';
 import {
@@ -302,7 +303,12 @@ async function refreshSessions(): Promise<void> {
   try {
     const result = await active.request<{ sessions: SessionSummary[] }>('session.list', {});
     if (active !== client) return;
-    sessions = [...result.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    sessions = mergeSessionSummaries(
+      result.sessions,
+      session ? { id: session.id, cwd: session.cwd, model: session.model } : undefined,
+      sessions,
+      Date.now(),
+    );
   } catch (err) {
     if (active !== client) return;
     bannerText = `读取会话列表失败：${messageOf(err)}`;
@@ -352,6 +358,13 @@ async function attachSession(id: string): Promise<void> {
       model: result.model,
       snapshot: result.snapshot,
     });
+    // 新会话的 session.created 可能还没落盘，先放进侧栏；refreshSessions 会保留当前会话。
+    sessions = mergeSessionSummaries(
+      sessions,
+      { id: session.id, cwd: session.cwd, model: session.model },
+      sessions,
+      Date.now(),
+    );
     if (result.snapshot.pendingApproval) requestApproval(result.snapshot.pendingApproval);
     bannerText = '';
     scheduleRender();
